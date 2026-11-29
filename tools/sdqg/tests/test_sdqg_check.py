@@ -802,6 +802,69 @@ class SdqgReviewRoundTests(Base):
         self.assertLess(unset, wf.find("npm ci >"))
 
 
+
+class SdqgReviewRound2Tests(Base):
+    """Findings BT68-F10 to F12 from the SD-QG re-gate of PR 68."""
+
+    def test_url_and_regex_literals_do_not_hide_a_write(self):
+        lines = ['<p>See https://fleet.example <button onClick={()=>fetch(u,{method:"DELETE"})}>x</button></p>',
+                 'const re=/a\\/*/; export const s=(u:string)=>fetch(u,{method:"POST"});',
+                 "const re = /[//]/; fetch('/api/x', { method: 'POST' });",
+                 '<Img src={a} /><a href="/x">x</a><a href="//cdn.example/y">y</a><button onClick={()=>fetch(u,{method:"POST"})}/>',
+                 '<Img src={a} /><input accept="image/*" /><button onClick={()=>fetch(u,{method:"POST"})}/>',
+                 'i++ / 2, s = "a/b//c"; fetch(u,{method:"POST"});',
+                 'const v = myreturn / 2, s = "a//b"; fetch(u,{method:"POST"});']
+        for line in lines:
+            with self.subTest(line=line):
+                r = self.repo({"app/x.tsx": "export {}\n"}).pr({"app/x.tsx": line + "\n"})
+                code, _, res = r.run()
+                self.assertEqual(code, 1)
+                self.assertIn("FAIL", status_of(res, "PM1"))
+
+    def test_commented_write_and_division_still_read_as_comments(self):
+        import sdqg_check as sc
+        self.assertEqual(sc._comment_spans("const x = a / b; // old"), [(17, 23)])
+        r = self.repo({"app/x.tsx": "export {}\n"}).pr({"app/x.tsx": '// old: fetch(u,{method:"POST"})\n'})
+        _, _, res = r.run()
+        self.assertNotIn("FAIL", status_of(res, "PM1"))
+        self.assertIn("REVIEW", status_of(res, "PM1"))
+
+    def test_closing_star_slash_is_not_a_regex(self):
+        import sdqg_check as sc
+        line = "end of an old note. */}{/* a new note */}"
+        self.assertEqual(sc._comment_spans(line), [(24, 40)])
+
+    def test_html_comment_is_a_comment(self):
+        import sdqg_check as sc
+        self.assertEqual(sc._comment_spans("<div><!-- note --></div>"), [(5, 18)])
+
+    def test_policy_and_rls_changes_are_review(self):
+        cases = ["alter policy p on t using (true);\n",
+                 "alter\n  policy p on t\n  using (true);\n",
+                 "alter table t disable row level security;\n"]
+        for text in cases:
+            with self.subTest(text=text):
+                r = self.repo({"supabase/migrations/1.sql": "select 1;\n"}).pr(
+                    {"supabase/migrations/1.sql": "select 1;\n" + text})
+                _, out, res = r.run()
+                self.assertIn("REVIEW", status_of(res, "D2.5"))
+                self.assertIn("policy or RLS changed", out + json.dumps(res))
+
+    def test_e2e_path_loads_c3(self):
+        r = self.repo({"tests/e2e/x.ts": "export {}\n"}).pr({"tests/e2e/x.ts": "export const a = 1;\n"})
+        _, _, res = r.run()
+        self.assertTrue(any("C3-browser-guard" in m for m in res["modules"]))
+
+    def test_long_importer_list_is_capped(self):
+        files = {"src/components/widget.tsx": "export const W = 1;\n"}
+        files.update({f"app/p{i}.tsx": "import { W } from '../src/components/widget';\n" for i in range(41)})
+        r = self.repo(files).pr({"src/components/widget.tsx": "export const W = 2;\n"})
+        _, out, res = r.run()
+        text = out + json.dumps(res)
+        self.assertIn("imported by 41 files", text)
+        self.assertIn("and 1 more (the AI finds them with git grep)", text)
+
+
 class PriorRunTests(unittest.TestCase):
     def runs(self, runs):
         from unittest import mock

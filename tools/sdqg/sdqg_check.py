@@ -773,6 +773,11 @@ def _code_only(text: str) -> str:
 TRADE_WORDS = re.compile(r"\b(buy|sell|short|go long|enter now|guarantee)", re.IGNORECASE)
 
 
+# A / after one of these (or after return) starts a regex literal, not a division.
+# A / right after * is the */ that closes a comment begun on an earlier line.
+REGEX_BEFORE = ("", "(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "~", "^")
+
+
 def _comment_spans(text: str):
     """Where this one line holds a comment, as (start, end) spans, found outside
     string literals. A // or /* inside '...', "..." or `...` (a URL, '*/*') is not
@@ -791,7 +796,26 @@ def _comment_spans(text: str):
                 quote = None
         elif ch in "'\"`":
             quote = ch
-        elif text.startswith("//", i):
+        elif ch == "/" and text[i + 1:i + 2] not in ("/", "*", ">") and text[i - 1:i] != "*" and (
+                text[:i].rstrip()[-1:] in REGEX_BEFORE or re.search(r"(?<![\w.$])return\s*$", text[:i])):
+            # A regex literal such as /a\/*/ or /[//]/ holds no comment. The skip gives
+            # up, and the / reads as a plain character, if it would cross a quote or
+            # runs off the line: a guess that is wrong must never swallow a quote and
+            # turn string text into a fake comment over real code.
+            j, in_class = i + 1, False
+            while j < n and (text[j] != "/" or in_class) and text[j] not in "'\"`":
+                if text[j] == "\\":
+                    j += 1
+                elif text[j] == "[":
+                    in_class = True
+                elif text[j] == "]":
+                    in_class = False
+                j += 1
+            if j < n and text[j] == "/":
+                i = j + 1
+                continue
+        elif text.startswith("//", i) and text[i - 1:i] != ":":
+            # The // of https:// in JSX text is not a comment.
             spans.append((i, n))
             break
         elif text.startswith("/*", i):
@@ -1107,10 +1131,15 @@ def check_sql_policies(diff: Diff):
         for t in c.removed_lines:
             if t.strip() and not t.strip().startswith("--"):
                 review.append(f"{c.path}: line removed, the AI reads the full statement at head: {' '.join(t.split())[:120]}")
-        for no, t in c.added_lines:
-            if re.search(r"\b(?:alter|drop)\s+policy\b|\b(?:disable|no\s+force)\s+row\s+level\s+security\b", t, re.I):
-                review.append(f"{c.path}:{no} policy or RLS changed: {' '.join(t.split())[:120]}")
+        # Matched across the joined lines, so "alter\n  policy" split over two lines counts.
         text = "\n".join(t for _, t in c.added_lines)
+        for m in re.finditer(r"\b(?:alter|drop)\s+policy\b|\b(?:disable|no\s+force)\s+row\s+level\s+security\b", text, re.I):
+            no = c.added_lines[text.count("\n", 0, m.start())][0]
+            line_start = text.rfind("\n", 0, m.start()) + 1
+            stmt = text[line_start:text.find(";", m.start()) + 1 or len(text)]
+            entry = f"{c.path}:{no} policy or RLS changed: {' '.join(stmt.split())[:120]}"
+            if entry not in review:
+                review.append(entry)
         for stmt in re.findall(r"create\s+policy[\s\S]*?;", text, re.IGNORECASE):
             low = stmt.lower()
             needs_check = re.search(r"\bfor\s+(insert|update|all)\b", low) or not re.search(r"\bfor\s+(select|delete)\b", low)
