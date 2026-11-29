@@ -863,6 +863,7 @@ class SdqgReviewRound2Tests(Base):
         text = out + json.dumps(res)
         self.assertIn("imported by 41 files", text)
         self.assertIn("and 1 more (the AI finds them with git grep)", text)
+        self.assertIn("app/p39.tsx", text)
 
 
 
@@ -1008,6 +1009,67 @@ class CodeRabbitBf6Tests(Base):
     def test_rules_json_says_the_importer_list_is_capped(self):
         rules = (HERE.parent / "rules.json").read_text(encoding="utf-8")
         self.assertNotIn("lists every importer", rules)
+
+
+class OwnerReview6101618565Tests(Base):
+    """The owner's review of bf6cb5e on PR 68 (F13 to F16) and CodeRabbit 4730202064."""
+
+    def pm1(self, text, base="export {}\n"):
+        r = self.repo({"app/x.tsx": base}).pr({"app/x.tsx": text})
+        return status_of(r.run()[2], "PM1")
+
+    def test_a_quote_inside_a_regex_does_not_hide_a_write(self):
+        for text in ['const re = /"/; const s = "a//b"; fetch(u,{method:"POST"});\n',
+                     'x = y.replace(/"/g,""); const s = "a//b"; fetch(u,{method:"POST"});\n',
+                     "const r = /[\"']/g; const s = \"a//b\"; fetch(u,{method:\"POST\"})\n",
+                     'const r = /"/g // note\nfetch(u,{method:"POST"})\n',
+                     'return /a\\//.test(s) && fetch(u,{method:"POST"})\n',
+                     'arr.map(s => /"/.test(s)); u = "a//b"; fetch(u,{method:"POST"})\n',
+                     'if (typeof /"/ === "x") {} u = "a//b"; fetch(u,{method:"POST"})\n',
+                     'const n = i++ / 2, s = "/.", t = "a//b"; fetch(u,{method:"POST"})\n',
+                     'x = a.b-- / 2; y = "/,"; z = "q//r"; fetch(u,{method:"POST"})\n',
+                     'x = [/"/ /* c */; fetch(u,{method:"POST"})\n']:
+            with self.subTest(text=text):
+                self.assertIn("FAIL", self.pm1(text))
+
+    def test_an_edited_chain_whose_head_is_unchanged_fails(self):
+        base = 'export async function f(row) {\n  await supabase\n    .from("t")\n    .select("*");\n}\n'
+        head = 'export async function f(row) {\n  await supabase\n    .from("t")\n    .update(row);\n}\n'
+        self.assertIn("FAIL", self.pm1(head, base))
+
+    def test_array_from_beside_a_set_delete_is_not_fail(self):
+        st = self.pm1('const next = new Set(Array.from("abc"));\nnext.delete(n);\n')
+        self.assertNotIn("FAIL", st)
+
+    def env(self, path, text, base="export {}\n"):
+        r = self.repo({path: base}).pr({path: text})
+        return status_of(r.run()[2], "D2.5")
+
+    def test_a_wrapped_destructure_is_checked(self):
+        text = "const {\n  SUPABASE_SERVICE_ROLE_KEY,\n} = process.env;\n"
+        self.assertIn("FAIL", self.env("src/lib/admin.ts", text))
+        self.assertIn("REVIEW", self.env("app/api/x/route.ts", text))
+        self.assertIn("FAIL", self.env("app/api/x/route.ts",
+                                       "const {\n  NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY,\n} = process.env;\n"))
+
+    def test_a_server_only_module_is_review(self):
+        text = 'import "server-only";\nconst k = process.env.SUPABASE_SERVICE_ROLE_KEY;\n'
+        st = self.env("src/lib/admin.ts", text)
+        self.assertNotIn("FAIL", st)
+        self.assertIn("REVIEW", st)
+        self.assertIn("FAIL", self.env("src/lib/admin.ts",
+                                       'import "server-only";\nconst k = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;\n'))
+        self.assertIn("FAIL", self.env("src/lib/admin.ts",
+                                       '// import "server-only";\nconst k = process.env.SUPABASE_SERVICE_ROLE_KEY;\n'))
+        for text in ['const doc = `\nimport "server-only";\n`;\nexport const k = process.env.SUPABASE_SERVICE_ROLE_KEY;\n',
+                     'export const P = () => (<pre>\n  import "server-only";\n</pre>);\nconst k = process.env.SUPABASE_SERVICE_ROLE_KEY;\n']:
+            with self.subTest(text=text):
+                self.assertIn("FAIL", self.env("src/lib/admin.tsx", text))
+
+    def test_a_name_added_to_an_unchanged_destructure_is_checked(self):
+        base = "const {\n  OTHER,\n} = process.env;\n"
+        head = "const {\n  OTHER,\n  SUPABASE_SERVICE_ROLE_KEY,\n} = process.env;\n"
+        self.assertIn("FAIL", self.env("src/lib/admin.ts", head, base))
 
 
 class PriorRunTests(unittest.TestCase):

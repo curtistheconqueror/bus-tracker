@@ -832,6 +832,18 @@ TRADE_WORDS = re.compile(r"\b(buy|sell|short|go long|enter now|guarantee)", re.I
 REGEX_BEFORE = ("", "(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "~", "^")
 
 
+VALUE_WORD = re.compile(r"(?:(?<![\w.$])(?:return|typeof|case|void|delete|throw|yield|await|in|of|instanceof|new)"
+                        r"|=>)\s*$")
+
+
+def _value_pos(before: str) -> bool:
+    """A value (a regex or a string) can start here. After i++ or i-- a / is a
+    division, so it is not one."""
+    if re.search(r"(?:\+\+|--)\s*$", before):
+        return False
+    return before.rstrip()[-1:] in REGEX_BEFORE or bool(VALUE_WORD.search(before))
+
+
 def _comment_spans(text: str):
     """Where this one line holds a comment, as (start, end) spans. See _scan."""
     return _scan(text)[0]
@@ -852,6 +864,7 @@ def _scan(text: str, in_block: bool = False):
     as Don't never makes the code after it read as a string."""
     spans, strings, i, n, quote, q_start, q_ok = [], [], 0, len(text), None, 0, False
     unsure = False   # a / the scan could not read as a regex or a division
+    unsure_at = None  # where; a comment that starts after it is not trusted
     if in_block:
         close = text.find("*/")
         if close < 0:
@@ -871,26 +884,30 @@ def _scan(text: str, in_block: bool = False):
         elif ch in "'\"`":
             # Only '...' and "..." count as strings: a `...` template runs code in ${}.
             quote, q_start = ch, i
-            q_ok = ch != "`" and (text[:i].rstrip()[-1:] in REGEX_BEFORE
-                                  or bool(re.search(r"(?<![\w.$])return\s*$", text[:i])))
-        elif ch == "/" and text[i + 1:i + 2] not in ("/", "*", ">") and text[i - 1:i] != "*" and (
-                text[:i].rstrip()[-1:] in REGEX_BEFORE or re.search(r"(?<![\w.$])return\s*$", text[:i])):
+            q_ok = ch != "`" and _value_pos(text[:i])
+        elif ch == "/" and text[i + 1:i + 2] not in ("/", "*", ">") and text[i - 1:i] != "*" and _value_pos(text[:i]):
             # A regex literal such as /a\/*/ or /[//]/ holds no comment. The skip gives
             # up, and the / reads as a plain character, if it would cross a quote or
             # runs off the line: a guess that is wrong must never swallow a quote and
             # turn string text into a fake comment over real code.
-            j, in_class = i + 1, False
-            while j < n and (text[j] != "/" or in_class) and text[j] not in "'\"`":
+            j, in_class, crossed = i + 1, False, False
+            while j < n and (text[j] != "/" or in_class):
                 if text[j] == "\\":
                     j += 1
                 elif text[j] == "[":
                     in_class = True
                 elif text[j] == "]":
                     in_class = False
+                elif text[j] in "'\"`" and not in_class:
+                    crossed = True
                 j += 1
-            if j < n and text[j] == "/":
+            # A quote inside the regex (/"/, /["']/g) is fine when the regex then
+            # clearly ends: flags, then , ) . ; or the end of the line.
+            if j < n and (not crossed or re.match(r"[dgimsuvy]*\s*(?:[,).;]|$)", text[j + 1:])):
                 i = j + 1
                 continue
+            if unsure_at is None:
+                unsure_at = i
             unsure = True
         elif text.startswith("//", i) and text[i - 1:i] != ":":
             # The // of https:// in JSX text is not a comment.
@@ -900,6 +917,8 @@ def _scan(text: str, in_block: bool = False):
             close = text.find("*/", i + 2)
             spans.append((i, n if close < 0 else close + 2))
             if close < 0:
+                if unsure_at is not None:
+                    return [sp for sp in spans if sp[0] < unsure_at], [], False
                 return spans, [], True
             i = close + 2
             continue
@@ -916,6 +935,10 @@ def _scan(text: str, in_block: bool = False):
     # JSX text can hold a lone quote that pairs with a real one, so a line with a
     # tag keeps no string spans either.
     clean = not unsure and quote is None and not re.search(r"</?[A-Za-z]", text)
+    if unsure_at is not None:
+        # Past a / the scan could not read, quotes may be out of step, so a // or
+        # /* there may sit inside a string: it reads as code, the stricter way.
+        spans = [sp for sp in spans if sp[0] < unsure_at]
     return spans, (strings if clean else []), False
 
 
@@ -944,6 +967,24 @@ def _file_scans(c):
     return out
 
 
+def _server_only(text):
+    """True when the file opens with import "server-only": only comments, blank
+    lines, "use ..." directives and other imports may come before it, so the same
+    words inside a template string or JSX text never count."""
+    carry = False
+    for line in text.split("\n"):
+        comments, _, carry_next = _scan(line, in_block=carry)
+        code = _blank(line, comments).strip()
+        carry = carry_next
+        if not code:
+            continue
+        if re.fullmatch(r"""import\s+['"]server-only['"]\s*;?""", code):
+            return True
+        if not re.match(r"""(?:import\b|['"]use [a-z ]+['"]\s*;?$)""", code) or "`" in code:
+            return False
+    return False
+
+
 def _blank(text, spans):
     out = list(text)
     for a, b in spans:
@@ -970,8 +1011,13 @@ def _write_hits(diff, pred, repo=None):
             continue
         scans = _file_scans(c)
         code = "\n".join(_blank(text, comments) for _, text, comments, _ in scans)
-        has_db = bool(DB_CONTEXT.search(code))
         head = (git_show(repo, diff.head, c.path) or "") if repo is not None else ""
+        # The head file counts too: a changed line such as .update(row) may continue
+        # a supabase.from("t") chain that sits on an unchanged line above it.
+        # Head comments are blanked one line at a time, never carried, so the inside
+        # of a multi-line block still counts: the stricter reading.
+        head_code = "\n".join(_code_only(line) for line in head.split("\n"))
+        has_db = bool(DB_CONTEXT.search(code)) or bool(DB_CONTEXT.search(head_code))
         text_all = code + "\n" + head
         not_db = {name for name in set(NOT_DB.findall(code)) | set(NOT_DB.findall(head))
                   # trusted only if never assigned again or taken as a parameter
@@ -1200,22 +1246,48 @@ SERVER_ONLY = ["app/api/**", "app/**/route.*", "pages/api/**", "src/pages/api/**
                "src/app/**/route.*"]
 
 
-def check_service_env(diff: Diff):
+def check_service_env(diff: Diff, repo=None):
     """D2.5 at the source. CI builds without secrets, so a client read of the
     service-role key builds to undefined and the bundle check cannot see it."""
     fails, review = [], []
-    for c, no, text in added(diff, lambda p: path_matches(p, "app/**") or path_matches(p, "src/**")):
-        code = _code_only(text)
-        names = [m.group(1) for m in SECRET_ENV.finditer(code)]
-        for m in SECRET_DESTRUCTURE.finditer(code):
-            names += SECRET_NAME.findall(m.group(1))
-        if not names:
+    for c in diff.changes:
+        if not (path_matches(c.path, "app/**") or path_matches(c.path, "src/**")):
             continue
-        for name in dict.fromkeys(names):   # every distinct name, in order
+        lines = [(no, _code_only(text)) for no, text in c.added_lines]
+        found = []
+        for no, code in lines:
+            found += [(no, m.group(1)) for m in SECRET_ENV.finditer(code)]
+            for m in SECRET_DESTRUCTURE.finditer(code):
+                found += [(no, n) for n in SECRET_NAME.findall(m.group(1))]
+        # A destructure wrapped over several lines: const {\n KEY,\n} = process.env
+        joined, starts, pos = "", [], 0
+        for no, code in lines:
+            starts.append((pos, no))
+            joined += code + "\n"
+            pos += len(code) + 1
+        for m in SECRET_DESTRUCTURE.finditer(joined):
+            for n in SECRET_NAME.finditer(m.group(1)):
+                at = m.start(1) + n.start()
+                found.append((max(no for p, no in starts if p <= at), n.group(1)))
+        head = (git_show(repo, diff.head, c.path) or "") if repo is not None else ""
+        if head:
+            # An added name inside a destructure whose other lines are unchanged.
+            added_nos = {no for no, _ in lines}
+            for m in SECRET_DESTRUCTURE.finditer(head):
+                for n in SECRET_NAME.finditer(m.group(1)):
+                    no = head.count("\n", 0, m.start(1) + n.start()) + 1
+                    if no in added_nos:
+                        found.append((no, n.group(1)))
+        if not found:
+            continue
+        server_only = _server_only(head if head else "\n".join(t for _, t in c.added_lines))
+        for no, name in dict.fromkeys(found):   # every distinct name, in order
             if name.startswith(PUBLIC_ENV):
                 fails.append(f"{c.path}:{no} {name}: a public env value is built into the browser bundle")
             elif any_glob(c.path, SERVER_ONLY):
                 review.append(f"{c.path}:{no} {name} read in a server route; the AI confirms no client file imports it")
+            elif server_only:
+                review.append(f"{c.path}:{no} {name} read in a module that imports server-only; the AI confirms it")
             else:
                 fails.append(f"{c.path}:{no} {name} read outside a server route, where client code can reach it")
     out = []
@@ -1702,7 +1774,7 @@ def run(args) -> int:
             lambda: check_deps(repo_dir, diff),
             lambda: check_storage_keys(repo_dir, diff),
             lambda: check_bundle(Path(args.bundle_dir) if args.bundle_dir else None, bool(args.results_dir)),
-            lambda: check_service_env(diff),
+            lambda: check_service_env(diff, repo_dir),
             lambda: check_sql_policies(diff),
             lambda: check_ui_patterns(diff, j_loaded),
             lambda: check_z_literals(diff), lambda: check_sw(diff),
