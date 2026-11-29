@@ -958,7 +958,7 @@
    "bucket": "MIXED",
    "built": "Y",
    "module": "core/I-keep-list.md",
-   "reason": "Code: lists every importer of a changed shared control. AI: driving the same trigger on each."
+   "reason": "Code: lists the importers of a changed shared control, the first 40 by name, and says how many more there are. AI: finding any past 40 with git grep, then driving the same trigger on each."
   },
   {
    "id": "S8",
@@ -1980,7 +1980,7 @@
    "bucket": "MIXED",
    "built": "Y",
    "module": "repo/Q2-bus-tracker.md",
-   "reason": "Code: changes to the named picker files list every importer (S7b). AI: driving each field."
+   "reason": "Code: changes to the named picker files list their importers, the first 40 by name, with a count of the rest (S7b). AI: finding any past 40 with git grep, then driving each field."
   },
   {
    "id": "L-020",
@@ -2113,7 +2113,7 @@
    "bucket": "CODE",
    "built": "Y",
    "module": "core/00-tiering-rules.md",
-   "reason": "Shared-control paths force full, and code lists every importer of a changed shared control."
+   "reason": "Shared-control paths force full, and code lists the importers of a changed shared control, the first 40 by name with a count of the rest for the AI to find."
   },
   {
    "id": "T12",

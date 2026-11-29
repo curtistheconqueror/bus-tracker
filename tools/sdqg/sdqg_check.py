@@ -685,15 +685,63 @@ SECRETS_USE = re.compile(r"\$\{\{[^}]*\bsecrets\b|\bsecrets\s*:\s*inherit\b")
 def _permission_blocks(doc):
     if "permissions" in doc:
         yield "top level", doc["permissions"]
-    for name, job in (doc.get("jobs") or {}).items():
+    jobs = doc.get("jobs")
+    for name, job in (jobs.items() if isinstance(jobs, dict) else []):
         if isinstance(job, dict) and "permissions" in job:
             yield f"job {name}", job["permissions"]
 
 
 def _runs_on(doc):
-    for name, job in (doc.get("jobs") or {}).items():
+    jobs = doc.get("jobs")
+    for name, job in (jobs.items() if isinstance(jobs, dict) else []):
         if isinstance(job, dict) and "runs-on" in job:
             yield name, job["runs-on"]
+
+
+BASE_REF = re.compile(r"^\$\{\{\s*github\.(?:event\.pull_request\.base\.(?:sha|ref)|sha|base_ref)\s*\}\}$")
+
+
+# gh commands that only label, comment on or read a PR's page, never its code.
+GH_SAFE = re.compile(r"\bgh\s+(?:pr\s+(?:edit|comment|view)|issue|label)\b")
+
+
+def _no_other_way_in(doc, text: str) -> bool:
+    """For a workflow with no checkout or fetch: True only when nothing else in it
+    can bring the PR's code in. No other action, reusable workflow, container or
+    service is used, and no run line calls git, curl, wget or a gh command other
+    than labelling or commenting, by bare name or by path (/usr/bin/git). This is
+    a list of known ways in, not a proof, so the result is REVIEW, never PASS."""
+    if re.search(r"(?<![\w.-])(?:git|curl|wget\w*)\b", text):
+        return False
+    if any(not GH_SAFE.match(text, m.start()) for m in re.finditer(r"(?<![\w.-])gh\b", text)):
+        return False
+    jobs = doc.get("jobs")
+    if not isinstance(jobs, dict):
+        return False
+    for job in jobs.values():
+        if not isinstance(job, dict) or any(k in job for k in ("uses", "container", "services")):
+            return False
+        steps = job.get("steps", [])
+        if not isinstance(steps, list):
+            return False
+        for step in steps:
+            if not isinstance(step, dict):
+                return False
+            uses = step.get("uses")
+            if uses is None:
+                continue
+            if not str(uses).startswith("actions/checkout@"):
+                return False
+            args = step.get("with") or {}
+            if not isinstance(args, dict):
+                return False
+            for key, val in args.items():
+                key, val = str(key).lower(), str(val).strip()   # input names ignore case
+                if key == "ref" and not BASE_REF.match(val):
+                    return False
+                if key == "repository" and not re.fullmatch(r"\$\{\{\s*github\.repository\s*\}\}", val):
+                    return False
+    return True
 
 
 def check_workflows(repo: Path, diff: Diff, public: bool):
@@ -720,8 +768,11 @@ def check_workflows(repo: Path, diff: Diff, public: bool):
             if PR_CODE_REF.search(text):
                 fails.append(f"{c.path}: {trig} with a checkout or ref of the PR's code (SEC10)")
             elif PR_NUMBER_REF.search(text):
-                if FETCHES_CODE.search(text):
-                    fails.append(f"{c.path}: {trig} uses the PR's number and also checks out or fetches code (SEC10)")
+                # Any checkout or fetch beside the number FAILs, even one pinned to the
+                # base: no list of safe steps can prove a shell line never fetches the PR.
+                if FETCHES_CODE.search(text) or not _no_other_way_in(doc, text):
+                    fails.append(f"{c.path}: {trig} uses the PR's number and has a step that could bring in the "
+                                 "PR's code (a checkout, git, curl, gh, a container or another action) (SEC10)")
                 else:
                     sec_review.append(f"{c.path}: {trig} uses the PR's number with no checkout; the AI confirms "
                                   "it never runs the PR's code (SEC10)")
@@ -747,7 +798,7 @@ def check_workflows(repo: Path, diff: Diff, public: bool):
         out.append(Result(["SEC10", "SEC11"], PASS, "changed workflows: no pull_request_target misuse, write-all or self-hosted runner",
                           [c.path for c in wf]))
     if sec_review:
-        out.append(Result(["SEC10"], REVIEW, "a risky trigger names the PR but does not fetch it", sec_review,
+        out.append(Result(["SEC10"], REVIEW, "a risky trigger names the PR but brings in none of its code", sec_review,
                           escalate=True))
     if review:
         out.append(Result(["H10"], REVIEW, "workflow runner drift for the AI to judge", review))
@@ -757,11 +808,14 @@ def check_workflows(repo: Path, diff: Diff, public: bool):
 
 
 # --- PM1 / PM3 / PM4 ---------------------------------------------------------------
-WRITE_METHOD = re.compile(r"""method:\s*['"`](POST|PUT|PATCH|DELETE)|\bsendBeacon\s*\(""", re.IGNORECASE)
+WRITE_METHOD = re.compile(r"""['"]?\bmethod['"]?\s*:\s*['"`](POST|PUT|PATCH|DELETE)|\bsendBeacon\s*\("""
+                          r"""|\baxios\s*\.\s*(?:post|put|patch|delete)\s*\(""", re.IGNORECASE)
 DB_WRITE = re.compile(r"\.(insert|update|upsert|delete|rpc)\(")
-# A database call: supabase, .rpc(, or .from("table") with a string table name.
+# A database call: supabase, .rpc(, a createClient( (supabase-js and its SSR helpers),
+# .from("table") with a string table name, or .from(anything) chained to a query.
 # Array.from( is not one, and neither is a mention inside a comment.
-DB_CONTEXT = re.compile(r"""(?<!Array)\.from\(\s*['"`]|\bsupabase\b|\.rpc\(""", re.IGNORECASE)
+DB_CONTEXT = re.compile(r"""(?<!Array)\.from\(\s*['"`]|\bsupabase\b|\.rpc\(|\bcreate(?:Browser|Server)?Client\s*\("""
+                        r"""|(?<!Array)\.from\([^()]*\)\s*\.\s*(?:insert|update|upsert|delete|select)\(""", re.IGNORECASE)
 
 
 def _code_only(text: str) -> str:
@@ -779,13 +833,31 @@ REGEX_BEFORE = ("", "(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", 
 
 
 def _comment_spans(text: str):
-    """Where this one line holds a comment, as (start, end) spans, found outside
-    string literals. A // or /* inside '...', "..." or `...` (a URL, '*/*') is not
-    a comment, and a /* that closes on the line ends its span there. A line that
-    starts with a bare * reads as code, as in tier-router.yaml: in a diff it may be
-    the inside of a block comment or a continued expression, and the code cannot
-    tell which, so the stricter reading wins."""
-    spans, i, n, quote = [], 0, len(text), None
+    """Where this one line holds a comment, as (start, end) spans. See _scan."""
+    return _scan(text)[0]
+
+
+def _scan(text: str, in_block: bool = False):
+    """One line's comment spans, its plain string-literal spans, and whether it
+    ends inside an open /* block. Comments are found outside string literals: a //
+    or /* inside '...', "..." or `...` (a URL, '*/*') is not a comment, and a /*
+    that closes on the line ends its span there. in_block says the line before it,
+    an added line just above, left a /* open. A line that starts with a bare * and
+    is not known to be in a block reads as code, as in tier-router.yaml: in a diff
+    it may be the inside of a block comment or a continued expression, and the
+    code cannot tell which, so the stricter reading wins.
+
+    A string span is kept only where the quote opens where a value goes (after =,
+    (, : and the like) and closes on the line, so the apostrophe in JSX text such
+    as Don't never makes the code after it read as a string."""
+    spans, strings, i, n, quote, q_start, q_ok = [], [], 0, len(text), None, 0, False
+    unsure = False   # a / the scan could not read as a regex or a division
+    if in_block:
+        close = text.find("*/")
+        if close < 0:
+            return [(0, n)], [], True
+        spans.append((0, close + 2))
+        i = close + 2
     while i < n:
         ch = text[i]
         if quote:
@@ -793,9 +865,14 @@ def _comment_spans(text: str):
                 i += 2
                 continue
             if ch == quote:
+                if q_ok:
+                    strings.append((q_start, i + 1))
                 quote = None
         elif ch in "'\"`":
-            quote = ch
+            # Only '...' and "..." count as strings: a `...` template runs code in ${}.
+            quote, q_start = ch, i
+            q_ok = ch != "`" and (text[:i].rstrip()[-1:] in REGEX_BEFORE
+                                  or bool(re.search(r"(?<![\w.$])return\s*$", text[:i])))
         elif ch == "/" and text[i + 1:i + 2] not in ("/", "*", ">") and text[i - 1:i] != "*" and (
                 text[:i].rstrip()[-1:] in REGEX_BEFORE or re.search(r"(?<![\w.$])return\s*$", text[:i])):
             # A regex literal such as /a\/*/ or /[//]/ holds no comment. The skip gives
@@ -814,6 +891,7 @@ def _comment_spans(text: str):
             if j < n and text[j] == "/":
                 i = j + 1
                 continue
+            unsure = True
         elif text.startswith("//", i) and text[i - 1:i] != ":":
             # The // of https:// in JSX text is not a comment.
             spans.append((i, n))
@@ -822,7 +900,7 @@ def _comment_spans(text: str):
             close = text.find("*/", i + 2)
             spans.append((i, n if close < 0 else close + 2))
             if close < 0:
-                break
+                return spans, [], True
             i = close + 2
             continue
         elif text.startswith("<!--", i):
@@ -833,38 +911,98 @@ def _comment_spans(text: str):
             i = close + 3
             continue
         i += 1
-    return spans
+    # A string span hides a write call, so it is kept only where the whole line
+    # read cleanly: every quote closed and no / left in doubt.
+    # JSX text can hold a lone quote that pairs with a real one, so a line with a
+    # tag keeps no string spans either.
+    clean = not unsure and quote is None and not re.search(r"</?[A-Za-z]", text)
+    return spans, (strings if clean else []), False
 
 
-def _write_hits(diff, pred):
-    """A hit inside a comment is REVIEW. Any hit in code decides the line, so a
-    real call with a comment after it still counts."""
+def _file_scans(c):
+    """(line number, text, comment spans, string spans) for each added line of one
+    change, so a block comment that spans added lines reads as one."""
+    lines = c.added_lines
+    out, carry = [], False
+    for k, (no, text) in enumerate(lines):
+        comments, strings, open_ = _scan(text, in_block=carry)
+        out.append((no, text, comments, strings))
+        # A /* carries over only in the usual shape: the opener line starts with /*,
+        # each next added line (no gap) starts with *, and one of them ends with */.
+        # A /* in a template string or JSX text never does, so code stays code.
+        if open_ and (carry or re.match(r"\s*/\*", text)):
+            carry = False
+            for no2, text2 in lines[k + 1:]:
+                if no2 != no + 1 or not re.match(r"\s*\*", text2):
+                    break
+                if re.search(r"\*/\s*$", text2):
+                    carry = True
+                    break
+                no = no2
+        else:
+            carry = False
+    return out
+
+
+def _blank(text, spans):
+    out = list(text)
+    for a, b in spans:
+        out[a:b] = " " * (b - a)
+    return "".join(out)
+
+
+# A receiver declared as one of these is not a database client, so its .delete(
+# or .update( is REVIEW even in a file that also queries the database.
+NOT_DB = re.compile(r"\b(?:const|let|var)\s+(\w+)\s*(?::[^=]*)?=\s*new\s+"
+                    r"(?:Set|Map|WeakSet|WeakMap|URLSearchParams|Headers|FormData)\b")
+
+
+def _write_hits(diff, pred, repo=None):
+    """A hit inside a comment or a plain string literal is REVIEW. Any hit in code
+    decides the line, so a real call with a comment after it still counts. A
+    database-named call (.insert(, .delete() fails in a file whose added code names
+    the database (a client held in a variable is common, so the whole file counts,
+    not one statement), unless its receiver is declared in the file as a Set, Map
+    or the like."""
     fails, review = [], []
-    # A chained call puts .insert( on a later line than supabase.from(, so the
-    # database context is read from the file's added lines together, not one line.
-    context = {c.path for c in diff.changes if pred(c.path)
-               and DB_CONTEXT.search("\n".join(_code_only(t) for _, t in c.added_lines))}
-    for c, no, text in added(diff, pred):
-        spans = _comment_spans(text)
-        in_code = lambda m: not any(a <= m.start() < b for a, b in spans)
-        methods = list(WRITE_METHOD.finditer(text))
-        writes = list(DB_WRITE.finditer(text))
-        if any(in_code(m) for m in methods):
-            fails.append(f"{c.path}:{no} write method in a request")
-        elif any(in_code(m) for m in writes):
-            db = c.path in context
-            (fails if db else review).append(
-                f"{c.path}:{no} {'database write call' if db else 'call named like a write (for example Set.delete); read it'}")
-        elif methods or writes:
-            review.append(f"{c.path}:{no} write method or call named in a comment; the AI confirms it is not code")
+    for c in diff.changes:
+        if not pred(c.path):
+            continue
+        scans = _file_scans(c)
+        code = "\n".join(_blank(text, comments) for _, text, comments, _ in scans)
+        has_db = bool(DB_CONTEXT.search(code))
+        head = (git_show(repo, diff.head, c.path) or "") if repo is not None else ""
+        text_all = code + "\n" + head
+        not_db = {name for name in set(NOT_DB.findall(code)) | set(NOT_DB.findall(head))
+                  # trusted only if never assigned again or taken as a parameter
+                  if len(re.findall(rf"(?<![\w.$]){name}\s*=(?![=>])", text_all)) == len(re.findall(
+                      rf"\b(?:const|let|var)\s+{name}\b", text_all))
+                  and not re.search(rf"[(,]\s*{name}\s*(?:[,):=]|\)\s*=>)", text_all)}
+        for no, text, comments, strings in scans:
+            # A method hit is placed at its colon, so a quoted key ("method": "POST")
+            # still reads as code while the same words inside a string do not.
+            at = lambda m: m.start() + max(m.group(0).find(":"), 0)
+            in_code = lambda m: not any(a <= at(m) < b for a, b in comments + strings)
+            methods = list(WRITE_METHOD.finditer(text))
+            writes = list(DB_WRITE.finditer(text))
+            code_writes = [m for m in writes if in_code(m)]
+            if any(in_code(m) for m in methods):
+                fails.append(f"{c.path}:{no} write method in a request")
+            elif code_writes:
+                receivers = [re.search(r"(\w+)\s*$", text[:m.start()]) for m in code_writes]
+                db = has_db and not all(r and r.group(1) in not_db for r in receivers)
+                (fails if db else review).append(
+                    f"{c.path}:{no} {'database write call' if db else 'call named like a write (for example Set.delete); read it'}")
+            elif methods or writes:
+                review.append(f"{c.path}:{no} write method or call named in a comment or string; the AI confirms it is not code")
     return fails, review
 
 
-def check_pm1(diff: Diff):
+def check_pm1(diff: Diff, repo=None):
     ui = [c.path for c in diff.changes if is_ui(c.path)]
     if not ui:
         return [Result(["PM1"], NA, "no UI, dashboard or /api file changed (T12)")]
-    fails, review = _write_hits(diff, is_ui)
+    fails, review = _write_hits(diff, is_ui, repo)
     out = [Result(["PM1"], FAIL if fails else PASS,
                   "new write calls in UI files" if fails else "no new write method or database write in changed UI lines",
                   cap(fails) + ["stubbed /api e2e with 0 non-GET is still owed by the AI or agent run"])]
@@ -1073,13 +1211,13 @@ def check_service_env(diff: Diff):
             names += SECRET_NAME.findall(m.group(1))
         if not names:
             continue
-        name = names[0]
-        if name.startswith(PUBLIC_ENV):
-            fails.append(f"{c.path}:{no} {name}: a public env value is built into the browser bundle")
-        elif any_glob(c.path, SERVER_ONLY):
-            review.append(f"{c.path}:{no} {name} read in a server route; the AI confirms no client file imports it")
-        else:
-            fails.append(f"{c.path}:{no} {name} read outside a server route, where client code can reach it")
+        for name in dict.fromkeys(names):   # every distinct name, in order
+            if name.startswith(PUBLIC_ENV):
+                fails.append(f"{c.path}:{no} {name}: a public env value is built into the browser bundle")
+            elif any_glob(c.path, SERVER_ONLY):
+                review.append(f"{c.path}:{no} {name} read in a server route; the AI confirms no client file imports it")
+            else:
+                fails.append(f"{c.path}:{no} {name} read outside a server route, where client code can reach it")
     out = []
     if fails:
         out.append(Result(["D2.5"], FAIL, "service-role or secret key read where the browser can get it", cap(fails),
@@ -1560,7 +1698,7 @@ def run(args) -> int:
             lambda: check_secrets(diff),
             lambda: check_security_patterns(diff),
             lambda: check_workflows(repo_dir, diff, public),
-            lambda: check_pm1(diff), lambda: check_pm3(diff), lambda: check_pm4(diff),
+            lambda: check_pm1(diff, repo_dir), lambda: check_pm3(diff), lambda: check_pm4(diff),
             lambda: check_deps(repo_dir, diff),
             lambda: check_storage_keys(repo_dir, diff),
             lambda: check_bundle(Path(args.bundle_dir) if args.bundle_dir else None, bool(args.results_dir)),
