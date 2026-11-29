@@ -665,6 +665,143 @@ class CodeRabbitRoundTests(Base):
         self.assertIn("- trigger: J-layout (`UI files changed: app/*bold*.tsx`)", md)
 
 
+class SdqgReviewRoundTests(Base):
+    """Findings BT68-F2 to F9 from the SD-QG review of PR 68."""
+
+    def wf(self, run_line: str) -> str:
+        return ("on: pull_request_target\npermissions:\n  contents: read\njobs:\n  a:\n    runs-on: ubuntu-24.04\n"
+                f"    steps:\n      - run: {run_line}\n")
+
+    def test_pwn_request_spellings_fail(self):
+        lines = ["gh pr checkout 5 && npm ci",
+                 "git fetch origin pull/${{ inputs.n }}/head && npm ci",
+                 "git fetch origin refs/pull/1/head && npm ci",
+                 "git fetch origin ${{ github.event.number }} && npm ci"]
+        for line in lines:
+            with self.subTest(line=line):
+                code, _, res = self.repo().pr({".github/workflows/x.yml": self.wf(line)}).run()
+                self.assertEqual(code, 1)
+                self.assertIn("FAIL", status_of(res, "SEC10"))
+
+    def test_labeler_that_only_names_the_pr_is_review(self):
+        code, _, res = self.repo().pr(
+            {".github/workflows/x.yml": self.wf("gh pr edit ${{ github.event.number }} --add-label x")}).run()
+        self.assertNotIn("FAIL", status_of(res, "SEC10"))
+        self.assertIn("REVIEW", status_of(res, "SEC10"))
+
+    def test_whole_secrets_object_fails(self):
+        inherit = ("on: pull_request_target\njobs:\n  a:\n    uses: ./.github/workflows/r.yml\n"
+                   "    secrets: inherit\n")
+        for wf in [self.wf("echo '${{ toJSON(secrets) }}'"), inherit]:
+            with self.subTest(wf=wf):
+                code, out, res = self.repo().pr({".github/workflows/x.yml": wf}).run()
+                self.assertEqual(code, 1)
+                self.assertIn("secrets used on pull_request_target", out)
+
+    def test_array_from_is_not_database_context(self):
+        r = self.repo({"app/x.tsx": "export {}\n"}).pr(
+            {"app/x.tsx": "const a = Array.from(s);\n// supabase note\nnext.delete(n);\n"})
+        code, _, res = r.run()
+        self.assertNotIn("FAIL", status_of(res, "PM1"))
+        self.assertIn("REVIEW", status_of(res, "PM1"))
+
+    def test_backtick_method_and_beacon_route_full(self):
+        for line in ["fetch(u, { method: `DELETE` });", "navigator.sendBeacon(u, b);"]:
+            with self.subTest(line=line):
+                _, _, res = self.repo({"src/lib/a.ts": "export {}\n"}).pr({"src/lib/a.ts": line + "\n"}).run()
+                self.assertEqual(res["tier"], "full")
+
+    def test_write_spellings_in_ui_fail(self):
+        cases = {"chain": "await supabase\n  .from(\"defects\")\n  .insert(row);\n",
+                 "backtick": "fetch(u, { method: `DELETE` });\n",
+                 "beacon": "navigator.sendBeacon(u, b);\n"}
+        for name, text in cases.items():
+            with self.subTest(name=name):
+                r = self.repo({"app/defect-log/_components/x.tsx": "export {}\n"}).pr(
+                    {"app/defect-log/_components/x.tsx": text})
+                code, _, res = r.run()
+                self.assertEqual(code, 1)
+                self.assertIn("FAIL", status_of(res, "PM1"))
+
+    def test_new_single_quoted_key_needs_claude_md_and_routes_full(self):
+        r = self.repo({"src/lib/settings/a.ts": "export {}\n", "CLAUDE.md": "keys\n"}).pr(
+            {"src/lib/settings/a.ts": "export const ZZ_KEY = 'pace-zz-notes-v1';\n"})
+        _, out, res = r.run()
+        self.assertIn("FAIL", status_of(res, "L-049"))
+        md = (Path(r._td.name) / "out" / "sdqg-summary.md").read_text()
+        self.assertIn("pace-[a-z0-9-]+-v[0-9]+", md, "the router's storage-key regex fired on a single-quoted key")
+
+    def test_rename_in_one_file_is_flagged_when_old_key_lives_elsewhere(self):
+        r = self.repo({"src/lib/storage/storage.ts": 'const K = "pace-board-v1";\n',
+                       "src/lib/settings/app-mode.ts": 'const OLD = "pace-board-v1";\n',
+                       "CLAUDE.md": "pace-board-v1\n"}).pr(
+            {"src/lib/storage/storage.ts": 'const K = "pace-board-v2";\n',
+             "CLAUDE.md": "pace-board-v1\npace-board-v2\n"})
+        _, _, res = r.run()
+        self.assertIn("REVIEW", status_of(res, "D2.6"))
+
+    def bundle_with(self, text: str) -> Path:
+        d = Path(tempfile.mkdtemp())
+        (d / "a.js").write_text(text, encoding="utf-8")
+        self.addCleanup(lambda: ((d / "a.js").unlink(), d.rmdir()))
+        return d
+
+    @staticmethod
+    def jwt(role: str) -> str:
+        import base64
+        enc = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip("=")
+        return enc({"alg": "HS256"}) + "." + enc({"iss": "supabase", "role": role}) + "." + "x" * 20
+
+    def test_bundle_secret_shapes(self):
+        cases = [(self.jwt("service" + "_role"), "FAIL"), (self.jwt("anon"), "PASS"),
+                 ("sb_" + "secret_" + "abcdefgh1234", "FAIL")]
+        for text, want in cases:
+            with self.subTest(want=want):
+                res = sc.check_bundle(self.bundle_with(f'var k="{text}";'), True)
+                self.assertEqual(res[0].status, want)
+
+    def test_secret_env_read_in_app_code(self):
+        name = "SUPABASE_" + "SERVICE_ROLE_KEY"
+        r = self.repo({"src/lib/a.ts": "export {}\n", "app/api/x/route.ts": "export {}\n",
+                       "app/b/route.ts": "export {}\n", "src/lib/c.ts": "export {}\n"}).pr(
+            {"src/lib/a.ts": f"export const k = process.env.{name};\n",
+             "app/api/x/route.ts": f"const k = process.env.{name};\n",
+             "app/b/route.ts": f"const {{ {name} }} = process.env;\n",
+             "src/lib/c.ts": f"// process.env.{name} lives on the server\n"})
+        _, out, res = r.run()
+        self.assertIn("FAIL", status_of(res, "D2.5"))
+        self.assertIn("REVIEW", status_of(res, "D2.5"))
+        ev = " ".join(e for x in res["results"] if "D2.5" in x["rules"] for e in x.get("evidence", []))
+        self.assertIn("src/lib/a.ts", ev)
+        self.assertIn("app/b/route.ts", ev)
+        self.assertNotIn("src/lib/c.ts", ev)
+
+    def test_commenting_code_out_is_not_light(self):
+        r = self.repo({"lib/a.ts": "guard();\n"}).pr({"lib/a.ts": "/*\nguard();\n*/\n"})
+        _, _, res = r.run()
+        self.assertNotEqual(res["tier"], "light")
+
+    def test_removed_code_with_added_comment_is_not_light(self):
+        r = self.repo({"lib/a.ts": "guard();\nrest();\n"}).pr({"lib/a.ts": "// guard moved\nrest();\n"})
+        _, _, res = r.run()
+        self.assertNotEqual(res["tier"], "light")
+
+    def test_regate_label_only_adds_modules(self):
+        files = {"lib/a.mjs": "a\n"}
+        _, _, plain = self.repo(files).pr({"lib/a.mjs": "b\n"}).run()
+        _, _, labelled = self.repo(files).pr({"lib/a.mjs": "b\n"}).run("--label", "sdqg:regate")
+        self.assertTrue(set(plain["modules"]) <= set(labelled["modules"]),
+                        set(plain["modules"]) - set(labelled["modules"]))
+        self.assertIn("trigger/P-github-review.md", labelled["modules"])
+        self.assertIn("trigger/L-regate.md", labelled["modules"])
+
+    def test_gates_step_drops_the_runner_files_before_pr_code_runs(self):
+        wf = (HERE.parents[2] / ".github" / "workflows" / "sdqg.yml").read_text(encoding="utf-8")
+        unset = wf.find("unset GITHUB_STEP_SUMMARY GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH")
+        self.assertGreater(unset, 0)
+        self.assertLess(unset, wf.find("npm ci >"))
+
+
 class PriorRunTests(unittest.TestCase):
     def runs(self, runs):
         from unittest import mock

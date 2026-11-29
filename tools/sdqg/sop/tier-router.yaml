@@ -70,8 +70,8 @@ full_if:                             # ANY one fires -> full
     # Applied to added lines of CODE files only (not *.md/*.txt/*.css/*.scss), so a doc that
     # mentions "token" or a CSS `fill:` does not force full. Docs get H10 and secrets get PM2 instead.
     - "localStorage|sessionStorage|indexedDB|setItem\\(|removeItem\\("
-    - "\"pace-[a-z0-9-]+-v[0-9]+\""  # storage key literal (never rename, CLAUDE.md)
-    - "method:\\s*['\"](POST|PUT|PATCH|DELETE)"
+    - "[\"'`]pace-[a-z0-9-]+-v[0-9]+[\"'`]"  # storage key literal, any quote (never rename, CLAUDE.md)
+    - "method:\\s*['\"`](POST|PUT|PATCH|DELETE)|\\bsendBeacon\\s*\\("
     - "\\.(insert|update|upsert|delete|rpc)\\("
     - "\\b(eval|new Function|exec|execSync|spawn|child_process)\\b"
     - "innerHTML|dangerouslySetInnerHTML|document\\.write|postMessage"
@@ -107,7 +107,10 @@ light_only_if:                       # ALL must hold, else standard
       # that start with a letter right after # now read as code (stricter, so standard tier).
       # A line that starts with a bare * also reads as code: in a diff it can be the inside of
       # a block comment or the second line of "a\n  * 3", and the router cannot tell which.
-      line_must_match: "^\\s*(?:$|//|/\\*(?:(?!\\*/).)*(?:\\*/)?\\s*$|\\*/\\s*$|#(?![A-Za-z_$]))"
+      # A /* that does not close on its line, or a bare */, reads as code too: wrapping code
+      # in /* and */ turns it off, which is not a comment-only change. A multi-line doc
+      # comment therefore routes standard (stricter).
+      line_must_match: "^\\s*(?:$|//|/\\*(?:(?!\\*/).)*\\*/\\s*$|#(?![A-Za-z_$]))"
   no_prior_fail_on_this_pr: true     # T7
   request_in: [gate, routine_pr, direct_push]
 

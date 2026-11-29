@@ -30,10 +30,11 @@ This folder is the **code half**. It runs on every pull request as the
    | `N/A` | The rule does not apply to this diff. |
    | `INFO` | Notes for the reviewer, such as the tier and why. |
 
-4. **Writes a summary** (the run's Summary tab, and `sdqg-summary.md` in the
-   run's artifact) listing the tier, the SOP modules to load, and every
+4. **Writes a summary** (the `SD-QG code checks` job's section of the run's
+   Summary tab, and `sdqg-summary.md` in the `sdqg-summary-<head sha>` artifact) listing the tier, the SOP modules to load, and every
    judgment rule that still applies at that tier. That list is the AI
-   reviewer's to-do list.
+   reviewer's to-do list. Read it only from those two places: the `gates` job
+   runs the PR's code, so anything shown under it is the PR's to write.
 
 A green run means only that the code half found nothing. **It is never a pass
 on its own**, and the workflow never approves or merges anything.
@@ -57,11 +58,14 @@ line.
 
 One gap the two jobs cannot close: GitHub runs a `pull_request` workflow from
 the PR's own copy of `.github/workflows/sdqg.yml`. A PR that edits that file
-can change how, or whether, the base checker runs. Such a PR always routes to
-full and gets a `REVIEW` line saying the gate itself changed. To close the gap
-fully, the repo owner protects that file and `tools/sdqg/` with a code owner
-review (CODEOWNERS plus a branch rule), or moves the deciding check to a
-workflow the PR cannot edit.
+can change how, or whether, the base checker runs, and still get a green
+`SD-QG code checks`. Nothing in this repo enforces otherwise today. When the
+base checker does run on such a PR, it routes to full and adds a `REVIEW` line
+saying the gate itself changed, but a PR that rewrites the `check` job can skip
+that too. So a reviewer reads every change to `.github/workflows/sdqg.yml` and
+`tools/sdqg/` by hand. Closing the gap needs a repo setting: a branch rule on
+`main` that requires the `SD-QG code checks` status and a code owner review for
+those two paths, or moving the deciding check to a workflow the PR cannot edit.
 
 ## Where the SOP module text lives
 

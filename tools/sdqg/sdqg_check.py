@@ -25,6 +25,8 @@ the earlier workflow steps (--results-dir).
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -318,7 +320,18 @@ def load_yaml(path: Path):
         return yaml.safe_load(fh)
 
 
-def compute_tier(diff: Diff | None, cfg: dict, repo: str, request: str, prior: str, escalate: bool):
+def _reqs(request) -> set:
+    """The requests this run answers. Labels add to the base request and never
+    replace it, so a label can only make the review stricter (A2, T4)."""
+    return {request} if isinstance(request, str) else set(request)
+
+
+def show_request(request) -> str:
+    return request if isinstance(request, str) else ", ".join(sorted(request))
+
+
+def compute_tier(diff: Diff | None, cfg: dict, repo: str, request, prior: str, escalate: bool):
+    reqs = _reqs(request)
     fired, misses = [], []
     if diff is None:
         return "full", ["on_error: the diff could not be read (T6)"], ["diff unavailable"]
@@ -354,8 +367,8 @@ def compute_tier(diff: Diff | None, cfg: dict, repo: str, request: str, prior: s
         for c in diff.changes:
             if c.status in ("D", "R") and not is_doc(c.old_path or c.path):
                 fired.append(f"full_if.status.any_deleted_or_renamed_source: {c.status} {c.old_path or c.path}")
-    if request in full.get("request_in", []):
-        fired.append(f"full_if.request_in: {request} (T8)")
+    for q in sorted(reqs & set(full.get("request_in", []))):
+        fired.append(f"full_if.request_in: {q} (T8)")
     for rule in (full.get("repo_rules") or {}).get(repo, []) or []:
         for p in diff.paths:
             g = any_glob(p, rule.get("risk_paths_any_of", []))
@@ -389,8 +402,8 @@ def compute_tier(diff: Diff | None, cfg: dict, repo: str, request: str, prior: s
             misses.append(f"{p}: not plain docs, styles or comment-only code")
     if light.get("no_prior_fail_on_this_pr") and prior == "fail":
         misses.append("an earlier run on this PR failed (T7)")
-    if request not in light["request_in"]:
-        misses.append(f"request {request} not in {light['request_in']}")
+    for q in sorted(reqs - set(light["request_in"])):
+        misses.append(f"request {q} not in {light['request_in']}")
     return ("standard" if misses else "light"), fired, misses
 
 
@@ -399,7 +412,8 @@ def compute_tier(diff: Diff | None, cfg: dict, repo: str, request: str, prior: s
 E2E_GLOBS = ["**/e2e/**", "**/*.e2e.*", "**/playwright/**", "**/playwright.config.*", "**/*.pw.*"]
 
 
-def compute_triggers(diff: Diff | None, cfg: dict, tier: str, repo: str, request: str, prior: str):
+def compute_triggers(diff: Diff | None, cfg: dict, tier: str, repo: str, request, prior: str):
+    reqs = _reqs(request)
     trig = cfg["triggers"]
     paths = diff.paths if diff else []
     fired = []
@@ -419,13 +433,15 @@ def compute_triggers(diff: Diff | None, cfg: dict, tier: str, repo: str, request
         fired.append(("H10-doc-claims", f"docs changed: {', '.join(docs[:5])}" if docs else "tier == full"))
     if repo == "tradenificent" or tier == "full":
         fired.append(("D3-tradenificent", "repo == tradenificent" if repo == "tradenificent" else "tier == full"))
-    if request == "regate" or prior in ("fail", "pass", "unknown"):
-        fired.append(("L-regate", "request == regate" if request == "regate" else
+    if "regate" in reqs or prior in ("fail", "pass", "unknown"):
+        fired.append(("L-regate", "request == regate" if "regate" in reqs else
                       "earlier runs on this PR could not be read (T6)" if prior == "unknown" else "earlier run on this PR"))
-    if request in ("deploy", "last_gate"):
-        fired.append(("M-deploy-gate", f"request == {request}"))
-    if request in ("routine_pr", "direct_push"):
-        fired.append(("P-github-review", f"request == {request}"))
+    dep = sorted(reqs & {"deploy", "last_gate"})
+    if dep:
+        fired.append(("M-deploy-gate", f"request == {dep[0]}"))
+    rev = sorted(reqs & {"routine_pr", "direct_push"})
+    if rev:
+        fired.append(("P-github-review", f"request == {rev[0]}"))
     for name in trig:
         if name not in known:  # an unknown trigger in the YAML: load it (stricter, T6)
             fired.append((name, "unknown trigger in tier-router.yaml, loaded to be safe"))
@@ -658,7 +674,12 @@ def check_security_patterns(diff: Diff):
 # Triggers that run with the base repo's token and secrets while a PR's code is near.
 RISKY_TRIGGERS = {"pull_request_target", "workflow_run"}
 PR_CODE_REF = re.compile(r"github\.event\.pull_request\.(?:head|merge_commit_sha)|github\.head_ref|refs/pull/"
-                         r"|github\.event\.workflow_run\.head")
+                         r"|\bpull/\$\{\{|\bgh\s+pr\s+checkout\b|github\.event\.workflow_run\.head")
+# A PR's number on its own is how a labeler or a comment bot names the PR, which
+# is safe. With a checkout or fetch in the same workflow it can fetch the PR's code.
+PR_NUMBER_REF = re.compile(r"github\.event\.(?:pull_request\.)?number|github\.event\.workflow_run\.pull_requests")
+FETCHES_CODE = re.compile(r"actions/checkout@|\bgit\s+(?:fetch|checkout|pull)\b")
+SECRETS_USE = re.compile(r"\$\{\{[^}]*\bsecrets\b|\bsecrets\s*:\s*inherit\b")
 
 
 def _permission_blocks(doc):
@@ -680,7 +701,7 @@ def check_workflows(repo: Path, diff: Diff, public: bool):
           and ext(c.path) in ("yml", "yaml")]
     if not wf:
         return [Result(["SEC10", "SEC11"], NA, "no workflow file changed")]
-    fails, review, info = [], [], []
+    fails, review, info, sec_review = [], [], [], []
     for c in wf:
         text = git_show(repo, diff.head, c.path) or ""
         try:
@@ -698,7 +719,13 @@ def check_workflows(repo: Path, diff: Diff, public: bool):
         for trig in risky:
             if PR_CODE_REF.search(text):
                 fails.append(f"{c.path}: {trig} with a checkout or ref of the PR's code (SEC10)")
-            if re.search(r"\$\{\{[^}]*\bsecrets\.", text):
+            elif PR_NUMBER_REF.search(text):
+                if FETCHES_CODE.search(text):
+                    fails.append(f"{c.path}: {trig} uses the PR's number and also checks out or fetches code (SEC10)")
+                else:
+                    sec_review.append(f"{c.path}: {trig} uses the PR's number with no checkout; the AI confirms "
+                                  "it never runs the PR's code (SEC10)")
+            if SECRETS_USE.search(text):
                 fails.append(f"{c.path}: secrets used on {trig}, so they can reach fork code (SEC11)")
         for where, perms in _permission_blocks(doc):
             if isinstance(perms, str) and perms.strip().lower() == "write-all":
@@ -719,6 +746,9 @@ def check_workflows(repo: Path, diff: Diff, public: bool):
     else:
         out.append(Result(["SEC10", "SEC11"], PASS, "changed workflows: no pull_request_target misuse, write-all or self-hosted runner",
                           [c.path for c in wf]))
+    if sec_review:
+        out.append(Result(["SEC10"], REVIEW, "a risky trigger names the PR but does not fetch it", sec_review,
+                          escalate=True))
     if review:
         out.append(Result(["H10"], REVIEW, "workflow runner drift for the AI to judge", review))
     if info:
@@ -727,9 +757,19 @@ def check_workflows(repo: Path, diff: Diff, public: bool):
 
 
 # --- PM1 / PM3 / PM4 ---------------------------------------------------------------
-WRITE_METHOD = re.compile(r"""method:\s*['"](POST|PUT|PATCH|DELETE)""", re.IGNORECASE)
+WRITE_METHOD = re.compile(r"""method:\s*['"`](POST|PUT|PATCH|DELETE)|\bsendBeacon\s*\(""", re.IGNORECASE)
 DB_WRITE = re.compile(r"\.(insert|update|upsert|delete|rpc)\(")
-DB_CONTEXT = re.compile(r"\.from\(|supabase|\.rpc\(", re.IGNORECASE)
+# A database call: supabase, .rpc(, or .from("table") with a string table name.
+# Array.from( is not one, and neither is a mention inside a comment.
+DB_CONTEXT = re.compile(r"""(?<!Array)\.from\(\s*['"`]|\bsupabase\b|\.rpc\(""", re.IGNORECASE)
+
+
+def _code_only(text: str) -> str:
+    """The line with its comments blanked out, so a comment cannot add context."""
+    out = list(text)
+    for a, b in _comment_spans(text):
+        out[a:b] = " " * (b - a)
+    return "".join(out)
 TRADE_WORDS = re.compile(r"\b(buy|sell|short|go long|enter now|guarantee)", re.IGNORECASE)
 
 
@@ -776,6 +816,10 @@ def _write_hits(diff, pred):
     """A hit inside a comment is REVIEW. Any hit in code decides the line, so a
     real call with a comment after it still counts."""
     fails, review = [], []
+    # A chained call puts .insert( on a later line than supabase.from(, so the
+    # database context is read from the file's added lines together, not one line.
+    context = {c.path for c in diff.changes if pred(c.path)
+               and DB_CONTEXT.search("\n".join(_code_only(t) for _, t in c.added_lines))}
     for c, no, text in added(diff, pred):
         spans = _comment_spans(text)
         in_code = lambda m: not any(a <= m.start() < b for a, b in spans)
@@ -784,8 +828,9 @@ def _write_hits(diff, pred):
         if any(in_code(m) for m in methods):
             fails.append(f"{c.path}:{no} write method in a request")
         elif any(in_code(m) for m in writes):
-            (fails if DB_CONTEXT.search(text) else review).append(
-                f"{c.path}:{no} {'database write call' if DB_CONTEXT.search(text) else 'call named like a write (for example Set.delete); read it'}")
+            db = c.path in context
+            (fails if db else review).append(
+                f"{c.path}:{no} {'database write call' if db else 'call named like a write (for example Set.delete); read it'}")
         elif methods or writes:
             review.append(f"{c.path}:{no} write method or call named in a comment; the AI confirms it is not code")
     return fails, review
@@ -931,6 +976,22 @@ def check_storage_keys(repo: Path, diff: Diff):
     out.append(Result(["D2.6"], FAIL if gone else PASS,
                       "storage key removed or renamed (add keys, never rename)" if gone else "no storage key removed or renamed",
                       gone + renamed_ok))
+    # A key can be renamed in one file while the old literal lives on in another,
+    # so the tree-wide sets miss it. Within one file, an old key on a removed line
+    # and a different key on an added line is a possible rename.
+    key_rx = re.compile(KEY_RX)
+    moved = []
+    for c in diff.changes:
+        if not (path_matches(c.path, "app/**") or path_matches(c.path, "src/**")):
+            continue
+        was = {m.group(0).strip("\"'`") for t in c.removed_lines for m in key_rx.finditer(t)}
+        now = {m.group(0).strip("\"'`") for _, t in c.added_lines for m in key_rx.finditer(t)}
+        for k in sorted(was - now):
+            if now - was:
+                moved.append(f"{c.path}: {k} left a line and {', '.join(sorted(now - was))} arrived; "
+                             "the AI checks this is not a rename (add keys, never rename)")
+    if moved:
+        out.append(Result(["D2.6"], REVIEW, "possible storage key rename inside one file", cap(moved)))
     new = sorted(after - before)
     undocumented = [f"{k}: not listed in CLAUDE.md" for k in new if k not in claude]
     out.append(Result(["L-049"], FAIL if undocumented else PASS,
@@ -945,6 +1006,66 @@ def check_storage_keys(repo: Path, diff: Diff):
 
 
 # --- D2.5 bundle and SQL policies -----------------------------------------------------
+JWT_RX = re.compile(rb"eyJ[A-Za-z0-9_-]{8,}\.([A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{8,}")
+ROLE_RX = re.compile(rb'"role"\s*:\s*"service_role"')
+
+
+def _service_secret(data: bytes) -> str | None:
+    """The build inlines env values, so the name may be gone and only the key is
+    left. A Supabase secret key starts sb_secret_; a service-role JWT says so in
+    its middle part. The anon JWT says "role":"anon" and passes."""
+    if re.search(rb"service_role", data, re.IGNORECASE):
+        return "service_role named"
+    if re.search(rb"sb_secret_[A-Za-z0-9_-]{8,}", data):
+        return "sb_secret_ key"
+    for m in JWT_RX.finditer(data):
+        part = m.group(1)
+        try:
+            body = base64.urlsafe_b64decode(part + b"=" * (-len(part) % 4))
+        except (ValueError, binascii.Error):
+            continue
+        if ROLE_RX.search(body):
+            return "JWT with role service_role"
+    return None
+
+
+SECRET_ENV = re.compile(r"""(?:\b(?:process|import\.meta)\.env(?:\.|\[\s*['"`])|\benv\s*\(\s*['"`])"""
+                        r"([A-Z0-9_]*(?:SERVICE_ROLE|SECRET_KEY)[A-Z0-9_]*)\b")
+SECRET_DESTRUCTURE = re.compile(r"\{([^}]*)\}\s*=\s*(?:process|import\.meta)\.env\b")
+SECRET_NAME = re.compile(r"\b([A-Z0-9_]*(?:SERVICE_ROLE|SECRET_KEY)[A-Z0-9_]*)\b")
+PUBLIC_ENV = ("NEXT_PUBLIC_", "VITE_", "EXPO_PUBLIC_", "REACT_APP_", "PUBLIC_")
+SERVER_ONLY = ["app/api/**", "app/**/route.*", "pages/api/**", "src/pages/api/**", "src/app/api/**",
+               "src/app/**/route.*"]
+
+
+def check_service_env(diff: Diff):
+    """D2.5 at the source. CI builds without secrets, so a client read of the
+    service-role key builds to undefined and the bundle check cannot see it."""
+    fails, review = [], []
+    for c, no, text in added(diff, lambda p: path_matches(p, "app/**") or path_matches(p, "src/**")):
+        code = _code_only(text)
+        names = [m.group(1) for m in SECRET_ENV.finditer(code)]
+        for m in SECRET_DESTRUCTURE.finditer(code):
+            names += SECRET_NAME.findall(m.group(1))
+        if not names:
+            continue
+        name = names[0]
+        if name.startswith(PUBLIC_ENV):
+            fails.append(f"{c.path}:{no} {name}: a public env value is built into the browser bundle")
+        elif any_glob(c.path, SERVER_ONLY):
+            review.append(f"{c.path}:{no} {name} read in a server route; the AI confirms no client file imports it")
+        else:
+            fails.append(f"{c.path}:{no} {name} read outside a server route, where client code can reach it")
+    out = []
+    if fails:
+        out.append(Result(["D2.5"], FAIL, "service-role or secret key read where the browser can get it", cap(fails),
+                          escalate=True))
+    if review:
+        out.append(Result(["D2.5"], REVIEW, "service-role or secret key read in a server route", cap(review),
+                          escalate=True))
+    return out
+
+
 def check_bundle(bundle_dir: Path | None, required: bool):
     if bundle_dir is None:
         return [Result(["D2.5"], BLOCKED if required else NA,
@@ -962,13 +1083,15 @@ def check_bundle(bundle_dir: Path | None, required: bool):
         except OSError as e:
             unread.append(f"could not read {p.relative_to(bundle_dir)}: {e.strerror}")
             continue
-        if re.search(rb"service_role", data, re.IGNORECASE):
-            hits.append(str(p.relative_to(bundle_dir)))
+        why = _service_secret(data)
+        if why:
+            hits.append(f"{p.relative_to(bundle_dir)}: {why}")
     if unread and not hits:
         return [Result(["D2.5"], BLOCKED, "part of the client bundle could not be read, so the check is incomplete",
                        cap(unread))]
     return [Result(["D2.5"], FAIL if hits else PASS,
-                   "service-role name found in the client bundle" if hits else "no service-role name in the client bundle",
+                   "service-role key or name found in the client bundle" if hits else
+                   "no service-role key, secret key or service-role name in the client bundle",
                    cap(hits))]
 
 
@@ -1301,7 +1424,7 @@ def build_summary(route: Route, results: list, rules: list, diff: Diff | None, p
     scope = (f"Reviewed patch `{patch_sha}` ({len(diff.changes)} files, +{diff.added_total}/-{diff.removed_total}) "
              f"on base `{diff.merge_base}`." if diff else "Diff could not be read.")
     md = [f"# SD-QG code checks: {code_verdict}", "",
-          f"**Tier:** {route.tier} · **Request:** {request} · **Repo:** {repo}", "",
+          f"**Tier:** {route.tier} · **Request:** {show_request(request)} · **Repo:** {repo}", "",
           "This is the code half of the SD-QG gate. It cannot PASS a PR by itself: every JUDGMENT and MIXED rule "
           "listed below still needs the AI reviewer (A3: untested is not passed).", "",
           "## Code results", "", "| Rule | Result | What the code saw |", "| --- | --- | --- |"]
@@ -1370,11 +1493,9 @@ def run(args) -> int:
     body = pr.get("body") or ""
     repo_name = args.repo or REPO_NAMES.get(((event.get("repository") or {}).get("name") or repo_dir.name).lower(), "other")
     public = (not (event.get("repository") or {}).get("private", True)) if event else args.public
-    request = args.request or "routine_pr"
-    for lab, req in LABEL_REQUEST:  # labels can only raise the bar, never lower it (A2, T4)
-        if lab in labels:
-            request = req
-            break
+    # Labels add requests to the base one and never replace it, so a label can only
+    # raise the bar (A2, T4): sdqg:regate keeps P-github-review and adds L-regate.
+    request = frozenset({args.request or "routine_pr"} | {req for lab, req in LABEL_REQUEST if lab in labels})
     escalate = "sdqg:escalate-full" in labels
     prior = args.prior or (prior_runs(event) if event else "unknown")
 
@@ -1414,6 +1535,7 @@ def run(args) -> int:
             lambda: check_deps(repo_dir, diff),
             lambda: check_storage_keys(repo_dir, diff),
             lambda: check_bundle(Path(args.bundle_dir) if args.bundle_dir else None, bool(args.results_dir)),
+            lambda: check_service_env(diff),
             lambda: check_sql_policies(diff),
             lambda: check_ui_patterns(diff, j_loaded),
             lambda: check_z_literals(diff), lambda: check_sw(diff),

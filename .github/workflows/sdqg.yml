@@ -10,7 +10,7 @@
 # It never approves or merges anything, and a green run here is NOT a pass on
 # its own: the judgment half still has to be reviewed. See tools/sdqg/README.md.
 #
-# Two jobs, so a PR cannot rewrite its own gate:
+# Two jobs, so the PR's code cannot rewrite the checker or its results:
 #   gates  runs the PR's own code (npm ci, lint, build, tests, tsc) and saves
 #          the exit codes. Those results are exactly as trustworthy as the PR's
 #          own scripts, the same as ci.yml.
@@ -18,6 +18,10 @@
 #          and its rules from the BASE branch, so a PR that edits tools/sdqg is
 #          judged by the checker that is already on main. Until main has a
 #          checker (the PR that adds it), it uses the PR's copy and says so.
+#
+# What this does NOT stop: GitHub runs this file from the PR's own copy, so a
+# PR that edits this file can change or skip the check job. Only a repo setting
+# closes that (see "One gap" in tools/sdqg/README.md).
 name: SD-QG code checks
 
 on:
@@ -70,6 +74,11 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          # Everything below runs the PR's code. Dropping these is best effort:
+          # the runner's command files still sit under $RUNNER_TEMP, so PR code
+          # that looks for them can still write there. Read the summary only from
+          # the check job (tools/sdqg/README.md).
+          unset GITHUB_STEP_SUMMARY GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH
           set +e
           R="$RUNNER_TEMP/sdqg-results"
           mkdir -p "$R"
