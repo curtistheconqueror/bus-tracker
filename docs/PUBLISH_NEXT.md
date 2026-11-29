@@ -1,13 +1,57 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 223 is live as Sites Version 209,
-deployed 2026-11-25 23:56:12.045352 UTC from `e0054a9dfca54281bfe112c3d5cd14c76a174e82`.
+**STATUS: ONE RELEASE PENDING ON `main` — application release 224, from `5486b7d`. NOT PUBLISHED.** Curtis asked for it on 2026-11-29. No sync, no storage key, no migration. Codex publishes when Curtis points it at this file.
+
+**What is live:** Sites Version 209 / application release 223, deployed 2026-11-25 23:56:12.045352 UTC from `e0054a9dfca54281bfe112c3d5cd14c76a174e82`. Rollback for 224: Sites 209 at `e0054a9dfca54281bfe112c3d5cd14c76a174e82`.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 208 / application 222 at `ea7071dc7cd9cb662b93c1e7ffe4aaaf23cbbe4f`. PR39 MCP remains held and excluded.
+PR39 MCP remains held and excluded. Publication evidence is in [RELEASES.md](RELEASES.md).
 
-Publication evidence is in [RELEASES.md](RELEASES.md).
+| Release | What it is | State |
+| --- | --- | --- |
+| 224 | Pneumatic System gains **Interlocks INOP**, the wording for an operator's "no interlocks" before anybody knows which valve | On `main`, pending publication — **publish this** |
+
+## 224 — Interlocks INOP
+
+### Source
+
+Release source: `5486b7d`. Previous: `88aa047` (the Sites 209 record; live code is `e0054a9`).
+
+```
+$ git diff --name-only 88aa047..5486b7d
+src/components/shared/combo-field.tsx
+src/lib/defects/repair-catalog.ts
+tests/defects.test.mjs
+```
+
+`combo-field.tsx` changes a comment only (the catalog row count, 360 → 361). Proof of no infrastructure change — this returned nothing:
+
+```
+$ git diff --name-only 88aa047..5486b7d -- supabase package.json package-lock.json .github public worker
+```
+
+### What changed
+
+Curtis: *"many times operators write down on the defect card that the bus has no interlocks. At this time of noting the defect we need another option (Interlocks INOP)."*
+
+1. **Pneumatic System → Interlocks INOP**, placed straight after R-12 service valve and R-14 parking brake valve. It is the symptom before the valve is known. Offered three ways (one symptom wording, one under each valve, or a grouped picker), he chose the one wording.
+2. **It starts as May Stay In Service**, as he chose. It is not added to the downing list.
+3. **Its note** (BEFORE YOU CLOSE THIS) says to edit the same defect to R-12 or R-14 once the valve is traced, so the history stays on one record, and points to Bus Accessories → Doors → Interlock for a fault on the door side. That existing wording is unchanged.
+
+No stored record is rewritten and no rename map is touched. A new wording reads back as itself on an older page; nothing on disk depends on it.
+
+### Checks
+
+- `npm test`: 497 tests, 495 pass, 0 fail, 2 skipped (the skips come from the tablet browser tests and are not part of this change). The new test pins the position after R-14, the In Service start, the note's three references and the door wording staying put.
+- `npm run lint`: the one existing warning, in `.remember/tmp`.
+- `npx tsc`: 241, same as before.
+- Cold read by a separate reviewer: no findings.
+- Dev browser, Defect Log → + LOG DEFECT: typing "interlock" offers both **Interlock** (Doors) and **Interlocks INOP**. Picking the new one fills the category with 💨 Pneumatic System and shows the note.
+
+### Device check after publishing
+
+In the Defect Log's LOG DEFECT, type "interlock" in SPECIFIC DEFECT OR SYMPTOM, pick Interlocks INOP, read the note and CLOSE without saving. Do the same in the Down Sheet's repair picker.
 
 ## Remaining device checks
 

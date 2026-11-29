@@ -1909,6 +1909,17 @@ test("the parking brake knob and the rear air valves are in the catalog",()=>{
  // parking brake valve are what get said on the floor.
  assert.ok(air.includes("R-12 service valve (C/S rear)"));
  assert.ok(air.includes("R-14 parking brake valve (R/S rear)"));
+ // "No interlocks" off an operator's card is a symptom before it is a valve:
+ // one wording, straight after the two valves it narrows to, starting in
+ // service as Curtis chose, and its note pointing at both valves and at the
+ // door's own interlock so the two are not confused.
+ assert.equal(air.indexOf("Interlocks INOP"),air.indexOf("R-14 parking brake valve (R/S rear)")+1);
+ assert.equal(defaultDefectOperability("Pneumatic System","Interlocks INOP"),"service");
+ const interlockNote=defectNote("Pneumatic System","Interlocks INOP");
+ assert.match(interlockNote,/R-12/);
+ assert.match(interlockNote,/R-14/);
+ assert.match(interlockNote,/Doors → Interlock/);
+ assert.ok(REPAIR_OPTIONS["Bus Accessories"].includes("Doors - Interlock"),"the door's own interlock stays where it was");
 
  // Every grouped category is held in two structures: the picker renders
  // REPAIR_OPTION_GROUPS while the stored identity comes from REPAIR_OPTIONS. An
