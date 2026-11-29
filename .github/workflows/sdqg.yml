@@ -1,0 +1,187 @@
+# SD-QG code checks: the half of the review SOP a script can check exactly.
+#
+# It picks the review tier (light, standard or full) from the diff, runs every
+# rule that is code, and fails this check on a hard fail: a live-looking
+# secret, a write call in UI code, a renamed storage key, a service-role name in
+# the client bundle, an unsafe workflow, lint or the build or the Chicago-time
+# tests failing, and the like. Everything it cannot judge is listed in the run's
+# summary as the AI reviewer's to-do list, with the modules to load.
+#
+# It never approves or merges anything, and a green run here is NOT a pass on
+# its own: the judgment half still has to be reviewed. See tools/sdqg/README.md.
+#
+# Two jobs, so a PR cannot rewrite its own gate:
+#   gates  runs the PR's own code (npm ci, lint, build, tests, tsc) and saves
+#          the exit codes. Those results are exactly as trustworthy as the PR's
+#          own scripts, the same as ci.yml.
+#   check  runs on a fresh machine where no PR code runs. It takes the checker
+#          and its rules from the BASE branch, so a PR that edits tools/sdqg is
+#          judged by the checker that is already on main. Until main has a
+#          checker (the PR that adds it), it uses the PR's copy and says so.
+name: SD-QG code checks
+
+on:
+  pull_request:
+    # labeled/unlabeled so an sdqg:* label re-runs the routing. Labels can only
+    # raise the tier, never lower it.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdqg-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: Run the PR's lint, build, tests and type check
+    # Pinned image, not ubuntu-latest, so the runner cannot drift under the
+    # tools this job pins (H10).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The PR's own head commit (not GitHub's merge commit), with history,
+          # so the merge base can be found.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$BASE_SHA"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      # Each step records its exit code instead of stopping the job, so the
+      # checker sees every result and reports them together. A step that never
+      # ran leaves no .exit file, which the checker reports as BLOCKED.
+      - name: Install, lint, build, Chicago-time tests, type check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set +e
+          R="$RUNNER_TEMP/sdqg-results"
+          mkdir -p "$R"
+          npm ci > "$R/install.log" 2>&1; echo $? > "$R/install.exit"
+          npm run lint > "$R/lint.log" 2>&1; echo $? > "$R/lint.exit"
+          npm run build > "$R/build.log" 2>&1; echo $? > "$R/build.exit"
+          # The suite in a second time zone (S6). The build above is what the
+          # tests import, so this runs node --test directly rather than npm test.
+          TZ=America/Chicago node --test tests/*.test.mjs > "$R/tests-chicago.log" 2>&1; echo $? > "$R/tests-chicago.exit"
+          # tsc has errors on main already and there is no type CI, so the
+          # checker compares head against the merge base and only new errors
+          # are raised (E3).
+          npx --no-install tsc --noEmit --pretty false > "$R/tsc-head.log" 2>&1; echo $? > "$R/tsc-head.exit"
+          MB=$(git merge-base "$BASE_SHA" HEAD)
+          BASE_DIR="$RUNNER_TEMP/sdqg-base"
+          mkdir -p "$BASE_DIR"
+          git archive "$MB" | tar -x -C "$BASE_DIR"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$BASE_DIR/node_modules"
+          (cd "$BASE_DIR" && npx --no-install tsc --noEmit --pretty false) > "$R/tsc-base.log" 2>&1; echo $? > "$R/tsc-base.exit"
+          # The PR's own copy of the checker's tests. Kept out of this run's summary.
+          python3 -m pip install --require-hashes --only-binary=:all: -r tools/sdqg/requirements.txt > "$R/pip.log" 2>&1
+          env -u GITHUB_STEP_SUMMARY python3 -I -m unittest discover -s tools/sdqg/tests > "$R/checker-tests.log" 2>&1; echo $? > "$R/checker-tests.exit"
+          mkdir -p "$R/bundle"
+          if [ -d dist/client ]; then cp -R dist/client/. "$R/bundle/"; fi
+          exit 0
+
+      - name: Save the results for the check job
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: sdqg-gates-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/sdqg-results
+          retention-days: 14
+          if-no-files-found: warn
+
+  check:
+    name: SD-QG code checks
+    needs: gates
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read  # lets the checker see earlier runs on this PR (T7)
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$BASE_SHA"
+
+      # The checker, its rules and its one dependency come from the base
+      # branch. Nothing from the PR is executed in this job, except on the PR
+      # that first adds the checker, where there is nothing on main to use.
+      - name: Take the checker from the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          T="$RUNNER_TEMP/sdqg-trusted"
+          mkdir -p "$T"
+          if git cat-file -e "$BASE_SHA:tools/sdqg/sdqg_check.py" 2>/dev/null; then
+            git archive "$BASE_SHA" tools/sdqg | tar -x -C "$T"
+            echo "SDQG_FROM_PR=0" >> "$GITHUB_ENV"
+          else
+            git archive HEAD tools/sdqg | tar -x -C "$T"
+            echo "SDQG_FROM_PR=1" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install the checker's dependency
+        run: |
+          python3 -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/sdqg-trusted/tools/sdqg/requirements.txt"
+
+      # A missing artifact is not an error here: the checker then finds no
+      # results and reports every gate as BLOCKED.
+      - name: Get the gates job's results
+        continue-on-error: true
+        uses: actions/download-artifact@v5
+        with:
+          name: sdqg-gates-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/sdqg-results
+
+      - name: Run the SD-QG checker
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          FLAGS=""
+          if [ "$SDQG_FROM_PR" = "1" ]; then
+            # The PR's own checker: give it no token and flag the run.
+            unset GITHUB_TOKEN
+            FLAGS="--checker-from-pr"
+          fi
+          python3 -I "$RUNNER_TEMP/sdqg-trusted/tools/sdqg/sdqg_check.py" $FLAGS \
+            --repo-dir "$GITHUB_WORKSPACE" \
+            --event "$GITHUB_EVENT_PATH" \
+            --results-dir "$RUNNER_TEMP/sdqg-results" \
+            --bundle-dir "$RUNNER_TEMP/sdqg-results/bundle" \
+            --out-dir "$RUNNER_TEMP/sdqg-out"
+
+      - name: Keep the summary
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: sdqg-summary-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/sdqg-out
+          retention-days: 14
+          if-no-files-found: warn

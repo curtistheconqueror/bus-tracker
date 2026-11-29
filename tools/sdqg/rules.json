@@ -1,0 +1,2147 @@
+{
+ "version": "2026-11-20",
+ "note": "SD-QG rule sort for the code checker. Buckets: CODE, MIXED, JUDGMENT, INFO. built: Y/N/-.",
+ "counts": {
+  "INFO": 30,
+  "MIXED": 86,
+  "JUDGMENT": 168,
+  "CODE": 21
+ },
+ "rules": [
+  {
+   "id": "HDR-title",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/00-header.md",
+   "reason": "Document title."
+  },
+  {
+   "id": "HDR-version",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/00-header.md",
+   "reason": "Version line."
+  },
+  {
+   "id": "HDR-tags",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/00-header.md",
+   "reason": "Tag legend (LIVE, PENDING retired, CR = CodeRabbit)."
+  },
+  {
+   "id": "SEC-A",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "A1",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: the check runs with a read-only token, so it cannot push, merge or commit. AI: calibration against CodeRabbit."
+  },
+  {
+   "id": "A2",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: PR text and labels can raise the tier but never lower it. AI: treating claims as claims."
+  },
+  {
+   "id": "A3",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: hard FAIL on PM failures and the repo's lint CI, BLOCKED when a required check did not run. AI: the verdict line and the judgment conditions."
+  },
+  {
+   "id": "A4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Who gets told and with what priority is a delivery decision."
+  },
+  {
+   "id": "A5",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: the workflow has no write permission, so it cannot approve, merge, label or resolve. Posting one COMMENT review per head is for the future bot."
+  },
+  {
+   "id": "A6-head",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Heading for the hard rules."
+  },
+  {
+   "id": "A6.1",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: the checker only uses read-only git commands (diff, rev-parse, archive, apply --check). Reviewer conduct on the owner's computer is judgment."
+  },
+  {
+   "id": "A6.2",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: installs happen only on a throwaway CI runner. Conduct on the owner's computer is judgment."
+  },
+  {
+   "id": "A6.3",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: the checker writes only to the runner's temp folder. Conduct elsewhere is judgment."
+  },
+  {
+   "id": "A6.4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Hands-off list for live systems and processes is reviewer conduct."
+  },
+  {
+   "id": "A6.5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Never archive or move a Claude session without the owner's OK; reviewer conduct."
+  },
+  {
+   "id": "A6.6",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: secret hits are printed redacted, and the checker never prints remotes or credentials. The rest is conduct."
+  },
+  {
+   "id": "A6.7",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: CI runs on a clean checkout of the pinned head. Exports on the owner's computer are conduct."
+  },
+  {
+   "id": "A6.8",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "Code: the checker makes no network calls except a read of this repo's Actions runs. Stubbing during probes is judgment."
+  },
+  {
+   "id": "A6.9",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/A-role-verdicts.md",
+   "reason": "All SHAs come from git or the PR event, never from PR text."
+  },
+  {
+   "id": "SEC-B",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/B-intake-identity.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "B1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/B-intake-identity.md",
+   "reason": "Reading the request and its PASS consequence needs the request itself."
+  },
+  {
+   "id": "B2",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/B-intake-identity.md",
+   "reason": "Code could compare the PR head with the release candidate named in the publish notes; not built."
+  },
+  {
+   "id": "B3",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/B-intake-identity.md",
+   "reason": "Code: patch SHA-256, pinned head, file count and +/- are computed, and a SHA-256 claimed in the PR body is compared. Staged-diff identity on the owner's computer is agent work."
+  },
+  {
+   "id": "B4",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/B-intake-identity.md",
+   "reason": "git apply --check of the patch on the merge base and on the base branch tip, in temp exports."
+  },
+  {
+   "id": "B5",
+   "bucket": "CODE",
+   "built": "N",
+   "module": "core/B-intake-identity.md",
+   "reason": "Interdiff blob proof is codeable once a previous patch and interdiff are supplied; not built."
+  },
+  {
+   "id": "B6",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/B-intake-identity.md",
+   "reason": "Matching the other reviewer's scope needs to know what they read."
+  },
+  {
+   "id": "B7",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/B-intake-identity.md",
+   "reason": "Code: picks this repo's learnings file and the module list. AI: reading them."
+  },
+  {
+   "id": "B8",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/B-intake-identity.md",
+   "reason": "Code: runs the static checks it has. Triage before manual read is AI."
+  },
+  {
+   "id": "B9",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/B-intake-identity.md",
+   "reason": "Reading changed files and callers into F and G."
+  },
+  {
+   "id": "B10",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/B-intake-identity.md",
+   "reason": "H pass is mandatory; done by the AI reviewer (skips caught by T3 rows)."
+  },
+  {
+   "id": "B11",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/B-intake-identity.md",
+   "reason": "I keep list is mandatory; done by the AI reviewer (skips caught by T3 rows)."
+  },
+  {
+   "id": "B12",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/B-intake-identity.md",
+   "reason": "Code: detects UI files and loads J. Measuring layout is agent work."
+  },
+  {
+   "id": "B13",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/B-intake-identity.md",
+   "reason": "Code records the SHAs; re-pinning before a review is posted belongs to the posting bot."
+  },
+  {
+   "id": "B14",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/B-intake-identity.md",
+   "reason": "Scoring CodeRabbit across a moved head."
+  },
+  {
+   "id": "B1W",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/B-intake-identity.md",
+   "reason": "Code: flags when a walkthrough is required (2+ source files or a risk boundary). AI: writes it."
+  },
+  {
+   "id": "SEC-C",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/C1-scratch-stubs.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "C1",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/C1-scratch-stubs.md",
+   "reason": "Code: clean checkout at the pinned head, base export via git archive, build info file removed before tests. Mutations and probes are agent work."
+  },
+  {
+   "id": "C2",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/C1-scratch-stubs.md",
+   "reason": "Counting non-GET requests needs a stubbed browser run."
+  },
+  {
+   "id": "C3",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "trigger/C3-browser-guard.md",
+   "reason": "Code: flags changed Playwright harness files that never block WebSockets. Building and running the guard is agent work."
+  },
+  {
+   "id": "C3.1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/C3-browser-guard.md",
+   "reason": "ws_attempts comes from a browser run."
+  },
+  {
+   "id": "C3.2",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/C3-browser-guard.md",
+   "reason": "Service-worker network events need a browser run."
+  },
+  {
+   "id": "C3.3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/C3-browser-guard.md",
+   "reason": "Measuring the production build needs a browser run."
+  },
+  {
+   "id": "C3.4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/C3-browser-guard.md",
+   "reason": "Deep check of PR test tooling (path guards, crash handling) needs reading and probing."
+  },
+  {
+   "id": "C3.5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/C1-scratch-stubs.md",
+   "reason": "Stopping only your own servers is reviewer conduct."
+  },
+  {
+   "id": "SEC-D",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "D1",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Code: lists the learnings whose named files or areas match the changed paths. AI: cites each as checked; the owner keeps the list."
+  },
+  {
+   "id": "D2-head",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Heading for path rules."
+  },
+  {
+   "id": "D2.1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Order and broker safety needs reading and probes (loaded through full tier)."
+  },
+  {
+   "id": "D2.2",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Zero non-GET in a stubbed e2e run and label truth need a browser run and reading."
+  },
+  {
+   "id": "D2.3",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Code: mutating calls in added MCP lines fail (shared with PM3). AI: token, JSON-RPC and paging behaviour."
+  },
+  {
+   "id": "D2.4",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Code could flag plain equality on token values and tokens in URLs; fail-closed behaviour is judgment. Not built."
+  },
+  {
+   "id": "D2.5",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Code: service-role names in the client bundle fail; new SQL policies without WITH CHECK are listed. AI: RLS correctness and reversibility."
+  },
+  {
+   "id": "D2.6",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Code: a storage key removed from the code fails unless the docs mark it NO LONGER READ. AI: export and restore parity, refused writes."
+  },
+  {
+   "id": "D2.7",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Code: tests run in a second time zone and Z literals in added test lines are listed. AI: mutating each assertion."
+  },
+  {
+   "id": "D2.8",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Doc claims that contradict code need reading (with H10)."
+  },
+  {
+   "id": "D3-head",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "trigger/D3-tradenificent.md",
+   "reason": "Heading for the Tradenificent path rules."
+  },
+  {
+   "id": "D3.1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/D3-tradenificent.md",
+   "reason": "Trading-path probes under stubs; Tradenificent only or full tier."
+  },
+  {
+   "id": "D3.2",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/D3-tradenificent.md",
+   "reason": "Health fail-closed probes; Tradenificent only or full tier."
+  },
+  {
+   "id": "D3.3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/D3-tradenificent.md",
+   "reason": "Engine pinning disclosure; Tradenificent only or full tier."
+  },
+  {
+   "id": "D3.4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/D3-tradenificent.md",
+   "reason": "Cap consistency across screens; Tradenificent only or full tier."
+  },
+  {
+   "id": "D3.5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/D3-tradenificent.md",
+   "reason": "Side-effect proof per gate; Tradenificent only or full tier."
+  },
+  {
+   "id": "D3-tail",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/D3-tradenificent.md",
+   "reason": "What learnings to add after a Tradenificent gate."
+  },
+  {
+   "id": "G-001",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Reviewing the full artifact the peer assessed."
+  },
+  {
+   "id": "G-002",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Entry-point table for every mode."
+  },
+  {
+   "id": "G-003",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Code could list every spread sink in storage and sync files; tracing them is judgment. Not built."
+  },
+  {
+   "id": "G-004",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Opening the feeder and resolving survivors."
+  },
+  {
+   "id": "G-005",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Modality intent and native conflicts."
+  },
+  {
+   "id": "G-006",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Code: Z literals in added test lines are listed and tests run in two time zones. AI: reading the fixtures."
+  },
+  {
+   "id": "G-007",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Self-check on every verdict."
+  },
+  {
+   "id": "G-008",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Unassigned ID."
+  },
+  {
+   "id": "D4-ptr",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/D-learnings-paths.md",
+   "reason": "Pointer: G-009 to G-018 live in H and J."
+  },
+  {
+   "id": "SEC-E",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/E-static-scan.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "E1",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/E-static-scan.md",
+   "reason": "Code: scans a clean copy with the repo's own lint and type config and redacts secrets. The owner's scan script on another computer is out of reach."
+  },
+  {
+   "id": "E2",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/E-static-scan.md",
+   "reason": "Code runs the repo's lint, tsc on head and base, and the tests in a second time zone. Semgrep, gitleaks, osv-scanner, zizmor and shellcheck are not run yet and are listed as not covered."
+  },
+  {
+   "id": "E2m",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/E-static-scan.md",
+   "reason": "Every scanner that did not run is listed in scope_not_covered."
+  },
+  {
+   "id": "E3",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/E-static-scan.md",
+   "reason": "Hits are split into new in changed lines, changed files outside the diff, and baseline."
+  },
+  {
+   "id": "E4",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/E-static-scan.md",
+   "reason": "Code: a live-looking credential in a changed line is Critical and fails; other pattern hits are Plausible and never fail alone. AI: confirming or dismissing them."
+  },
+  {
+   "id": "E5",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/E-static-scan.md",
+   "reason": "Code prints the static-scan summary line."
+  },
+  {
+   "id": "SEC-F",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "F1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "Writing the attack surface needs reading the paths."
+  },
+  {
+   "id": "F2",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/F-security.md",
+   "reason": "Code: marks which SEC items the diff touches from pattern hits. AI: N/A reasons and the rest."
+  },
+  {
+   "id": "SEC1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "Authentication and authorization need tracing."
+  },
+  {
+   "id": "SEC2",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/F-security.md",
+   "reason": "Code: eval, new Function, exec and spawn in added code are listed. AI: whether input reaches them."
+  },
+  {
+   "id": "SEC3",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/F-security.md",
+   "reason": "Code: innerHTML, dangerouslySetInnerHTML, document.write, javascript: URLs and postMessage in added code are listed. AI: whether it is exploitable."
+  },
+  {
+   "id": "SEC4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "SSRF needs tracing where URLs come from."
+  },
+  {
+   "id": "SEC5",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/F-security.md",
+   "reason": "Code: high-confidence secret patterns fail, a committed .env file fails, keyword hits are listed. AI: the rest."
+  },
+  {
+   "id": "SEC6",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/F-security.md",
+   "reason": "Code: wildcard CORS in added lines is listed. AI: data exposure in logs and errors."
+  },
+  {
+   "id": "SEC7",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/F-security.md",
+   "reason": "Code: Math.random and TLS-verification-off in added code are listed. AI: whether they guard anything."
+  },
+  {
+   "id": "SEC8",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "Unsafe parsing needs tracing."
+  },
+  {
+   "id": "SEC9",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "Races and idempotency need tracing."
+  },
+  {
+   "id": "SEC10",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/F-security.md",
+   "reason": "Code: new or bumped dependencies escalate to full and must be pinned; pull_request_target with a PR checkout fails; curl-pipe-shell is listed. AI: maintainer and install-script review."
+  },
+  {
+   "id": "SEC11",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/F-security.md",
+   "reason": "write-all permissions, secrets on pull_request_target and self-hosted runners on a public repo fail."
+  },
+  {
+   "id": "SEC12",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "Agent and LLM gates need reading."
+  },
+  {
+   "id": "SEC13",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "Money and trading paths need reading and probes."
+  },
+  {
+   "id": "SEC14",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "Unbounded loops and retry storms need reading."
+  },
+  {
+   "id": "F3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/F-security.md",
+   "reason": "Running a safe exploit and grading severity."
+  },
+  {
+   "id": "SEC-G",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/G1-finding-bar.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "G1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/G1-finding-bar.md",
+   "reason": "What counts as a finding and its severity."
+  },
+  {
+   "id": "G2",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Code: lists timers, animation frames and key listeners in changed files. AI: the pre-ship trace and judgment."
+  },
+  {
+   "id": "G3.1",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Code could list spread merges in storage sinks; tracing deleted keys is judgment. Not built."
+  },
+  {
+   "id": "G3.2",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Code could list readers and writers of new keys and exports; judging blast radius is judgment. Not built."
+  },
+  {
+   "id": "G3.3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Security and privacy, see F."
+  },
+  {
+   "id": "G3.4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Validation behaviour."
+  },
+  {
+   "id": "G3.5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Concurrency behaviour."
+  },
+  {
+   "id": "G3.6",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Lifecycle behaviour."
+  },
+  {
+   "id": "G3.7",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Code: second-time-zone test run and Z-literal listing. AI: DST and boundary reasoning."
+  },
+  {
+   "id": "G3.8",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Units and expected values."
+  },
+  {
+   "id": "G3.9",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Matching branches."
+  },
+  {
+   "id": "G3.10",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Dependencies and mutation order."
+  },
+  {
+   "id": "G3.11",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Export and count labels."
+  },
+  {
+   "id": "G3.12",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Truthful status."
+  },
+  {
+   "id": "G3.13",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Contrast and focus need rendering."
+  },
+  {
+   "id": "G3.14",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Code could flag weak regex quantifiers and wholesale bans in tests; judging them is AI. Not built."
+  },
+  {
+   "id": "G3.15",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Outside-diff impact."
+  },
+  {
+   "id": "G4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/G2-G4-deep-review.md",
+   "reason": "Multi-write retry reasoning."
+  },
+  {
+   "id": "SEC-H",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/H-core.md",
+   "reason": "Section heading (H is mandatory; the skip rule is enforced through T3 rows)."
+  },
+  {
+   "id": "H0",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/H-core.md",
+   "reason": "The miss list and CodeRabbit procedure for the AI reviewer."
+  },
+  {
+   "id": "H-A",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/H-core.md",
+   "reason": "Code could list callers of each new or changed export; checking contracts is judgment. Not built."
+  },
+  {
+   "id": "H-B",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/H-state-modal-reach.md",
+   "reason": "State graph reasoning."
+  },
+  {
+   "id": "H-C",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "standard/H-state-modal-reach.md",
+   "reason": "Code could flag tests that ban touch-action; modality checks need a browser. Not built."
+  },
+  {
+   "id": "H-D",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "standard/H-state-modal-reach.md",
+   "reason": "Code could list cap sites (slice, LIMIT, take) in changed lines; ordering is judgment. Not built."
+  },
+  {
+   "id": "H-E",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/H-core.md",
+   "reason": "Guard mutation (respellings) is codeable with a mutation runner; contract reading is judgment. Not built."
+  },
+  {
+   "id": "H-F",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/H-core.md",
+   "reason": "Reviewing the untouched artifact the peer assessed."
+  },
+  {
+   "id": "H-G",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/H-core.md",
+   "reason": "Self-check questions."
+  },
+  {
+   "id": "H-H",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/H-core.md",
+   "reason": "Optional walkthrough."
+  },
+  {
+   "id": "H-J",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/H-state-modal-reach.md",
+   "reason": "List-merge id and dedupe reasoning."
+  },
+  {
+   "id": "H10",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "trigger/H10-doc-claims.md",
+   "reason": "Code: loads H10 for doc changes and lists ubuntu-latest in changed workflows. AI: a row per doc claim."
+  },
+  {
+   "id": "SEC-I",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Section heading (I is mandatory; the skip rule is enforced through T3 rows)."
+  },
+  {
+   "id": "S1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Pixel landmarks need a browser run."
+  },
+  {
+   "id": "S2",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/I-keep-list.md",
+   "reason": "One mutant per Critical or Major fix is codeable with a mutation runner; not built."
+  },
+  {
+   "id": "S3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Parallel probes on money paths."
+  },
+  {
+   "id": "S4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Traced severity."
+  },
+  {
+   "id": "S5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Claims table."
+  },
+  {
+   "id": "S6",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/I-keep-list.md",
+   "reason": "Tests run under TZ=America/Chicago (CI already runs UTC)."
+  },
+  {
+   "id": "S7",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Re-checking the invariant next to a fix."
+  },
+  {
+   "id": "S7b",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/I-keep-list.md",
+   "reason": "Code: lists every importer of a changed shared control. AI: driving the same trigger on each."
+  },
+  {
+   "id": "S8",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/I-keep-list.md",
+   "reason": "Code: a swallowed cache addAll in an added service-worker line is listed. AI: fail-closed install and resume."
+  },
+  {
+   "id": "S9",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Parity table across screens."
+  },
+  {
+   "id": "S10",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Health error paths."
+  },
+  {
+   "id": "S11",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Early returns in shared input routers need real keys."
+  },
+  {
+   "id": "S-Also",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/I-keep-list.md",
+   "reason": "Extra keep items (0 px fix checks, badge landmarks, keyboard flows)."
+  },
+  {
+   "id": "SEC-J",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "J0",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "trigger/J-layout.md",
+   "reason": "Code: loads J when UI files change. Hunting the defect class is agent work."
+  },
+  {
+   "id": "J1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Pixel thresholds need a live view."
+  },
+  {
+   "id": "J2.1",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "trigger/J-layout.md",
+   "reason": "Code: flex-wrap: wrap in added styles is listed. AI: whether it is a mixed header."
+  },
+  {
+   "id": "J2.2",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Variable text widths."
+  },
+  {
+   "id": "J2.3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Conditional segments."
+  },
+  {
+   "id": "J2.4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "In-flow status lines."
+  },
+  {
+   "id": "J2.5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Shared row heights."
+  },
+  {
+   "id": "J2.6",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "State changes that resize boxes."
+  },
+  {
+   "id": "J2.7",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Chip minimum widths."
+  },
+  {
+   "id": "J2.8",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Live numbers and tabular figures."
+  },
+  {
+   "id": "J2.9",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Late content without reserved space."
+  },
+  {
+   "id": "J2.10",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "trigger/J-layout.md",
+   "reason": "title= in added markup is listed. Listed, not failed, because whether this ban binds bus-tracker is still an open owner question."
+  },
+  {
+   "id": "J2.11",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "trigger/J-layout.md",
+   "reason": "Code: overflow hidden, auto or scroll in added styles is listed. AI: whether it is a fixed-height scroll child."
+  },
+  {
+   "id": "J3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Real-pointer checks need a browser."
+  },
+  {
+   "id": "J4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Dynamic layout measurement needs a browser."
+  },
+  {
+   "id": "J5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Gesture checks need a browser."
+  },
+  {
+   "id": "J6",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Fix pattern guidance."
+  },
+  {
+   "id": "J7",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/J-layout.md",
+   "reason": "Layout finding format."
+  },
+  {
+   "id": "SEC-K",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "K0",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Record of patches already live."
+  },
+  {
+   "id": "K1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Lifecycle-of-a-value table."
+  },
+  {
+   "id": "K2",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Replaced-control parity."
+  },
+  {
+   "id": "K3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Effect by mode."
+  },
+  {
+   "id": "K4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Stale completion probes."
+  },
+  {
+   "id": "K5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Artifact and timing verdicts."
+  },
+  {
+   "id": "K6",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Troubleshooting doc rows."
+  },
+  {
+   "id": "K7",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Code could flag tests that only read source text; judging acceptance is AI. Not built."
+  },
+  {
+   "id": "K8",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Keep adds (I)."
+  },
+  {
+   "id": "K9",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Pointer patch to other rules."
+  },
+  {
+   "id": "K10",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Harness notes."
+  },
+  {
+   "id": "K11",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Direct-push routine diffs are codeable; there is no direct-push routine on GitHub yet."
+  },
+  {
+   "id": "K12",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Code: one run per PR at a time (newer pushes cancel older). PR-open check and one review belong to the posting bot."
+  },
+  {
+   "id": "K13",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "standard/K-calibration-patches.md",
+   "reason": "Callee and sweep patch."
+  },
+  {
+   "id": "SEC-L",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "trigger/L-regate.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "L1",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "trigger/L-regate.md",
+   "reason": "Interdiff blob proof is codeable with prior patches; reviewing out-of-request files is AI. Not built."
+  },
+  {
+   "id": "L2",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "trigger/L-regate.md",
+   "reason": "Scanner diff between runs is codeable; not built."
+  },
+  {
+   "id": "L3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/L-regate.md",
+   "reason": "Status of every prior finding."
+  },
+  {
+   "id": "L4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/L-regate.md",
+   "reason": "Regression sweep."
+  },
+  {
+   "id": "L5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/L-regate.md",
+   "reason": "Checking the remedy."
+  },
+  {
+   "id": "L6",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/L-regate.md",
+   "reason": "No repeats; owner decisions stay closed."
+  },
+  {
+   "id": "L7",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/L-regate.md",
+   "reason": "Thread replies."
+  },
+  {
+   "id": "L8",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/L-regate.md",
+   "reason": "Inverse sequences on spanning requests."
+  },
+  {
+   "id": "L9",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "trigger/L-regate.md",
+   "reason": "Code: newer pushes cancel older runs, so only the newest head is gated. Re-pin before posting is for the bot."
+  },
+  {
+   "id": "SEC-M",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "M1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "A binding PM cut is a person's call."
+  },
+  {
+   "id": "M2",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "Code could check the canonical pack exists and has ids; not built."
+  },
+  {
+   "id": "M3",
+   "bucket": "CODE",
+   "built": "N",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "Fixture count and non-empty check are codeable; there is no pack in this repo yet."
+  },
+  {
+   "id": "M4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "BLOCK conditions on a live run."
+  },
+  {
+   "id": "M5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "WARN conditions."
+  },
+  {
+   "id": "M6",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "Production or preview run."
+  },
+  {
+   "id": "M7",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "Logged-out share path every run."
+  },
+  {
+   "id": "M8",
+   "bucket": "CODE",
+   "built": "N",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "Run-file fields are codeable; not built."
+  },
+  {
+   "id": "M9",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "Never edit expected results."
+  },
+  {
+   "id": "M10",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/M-deploy-gate.md",
+   "reason": "Delivery."
+  },
+  {
+   "id": "SEC-N",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/N-evidence.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "N1",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/N-evidence.md",
+   "reason": "Evidence ladder."
+  },
+  {
+   "id": "N2",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/N-evidence.md",
+   "reason": "Severity versus confidence and test rules."
+  },
+  {
+   "id": "N3",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/N-evidence.md",
+   "reason": "Mutation testing is codeable with a mutation runner; not built."
+  },
+  {
+   "id": "N4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/N-evidence.md",
+   "reason": "Exact values and negative controls."
+  },
+  {
+   "id": "SEC-O",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/O-premerge-report.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "PM1",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/O-premerge-report.md",
+   "reason": "Code: added write methods and database write calls in UI files fail (Set.delete-style calls are listed, not failed). AI: the stubbed e2e run."
+  },
+  {
+   "id": "PM2",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/O-premerge-report.md",
+   "reason": "Code: high-confidence secrets fail, keyword hits are listed. gitleaks itself is not run yet."
+  },
+  {
+   "id": "PM3",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/O-premerge-report.md",
+   "reason": "Code: mutating calls in added MCP lines fail. AI: unknown tools and missing-auth behaviour."
+  },
+  {
+   "id": "PM4",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/O-premerge-report.md",
+   "reason": "Code: buy, sell, short and guarantee words in added UI or bot text are listed. AI: reading each hit."
+  },
+  {
+   "id": "PM5",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/O-premerge-report.md",
+   "reason": "No live side effects needs a stubbed run (non_get_requests, ws_attempts)."
+  },
+  {
+   "id": "PM6",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/O-premerge-report.md",
+   "reason": "Code: new or bumped dependencies must be exact pins with the lockfile changed. AI: scope against the request."
+  },
+  {
+   "id": "O1-dropped",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/O-premerge-report.md",
+   "reason": "Record of CodeRabbit built-ins that are dropped."
+  },
+  {
+   "id": "O2",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/O-premerge-report.md",
+   "reason": "Code: writes the \"Reviewed patch ... Not covered ...\" line with unrun scanners. AI: the rest of the not-covered list."
+  },
+  {
+   "id": "O3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/O-premerge-report.md",
+   "reason": "Finding buckets."
+  },
+  {
+   "id": "O4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/O-premerge-report.md",
+   "reason": "Minimal fix suggestions."
+  },
+  {
+   "id": "O5",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/O-premerge-report.md",
+   "reason": "Code: never raises pin-only or style noise. AI: the rest of the noise filter."
+  },
+  {
+   "id": "O6",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/O-premerge-report.md",
+   "reason": "Code: writes the footer keys it can fill. AI: the report."
+  },
+  {
+   "id": "SEC-P",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "trigger/P-github-review.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "P1",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "trigger/P-github-review.md",
+   "reason": "Code: flags docs-only PRs. Duplicate guard and blind file are for the posting bot."
+  },
+  {
+   "id": "P2",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "trigger/P-github-review.md",
+   "reason": "Re-fetch head, PR-open check and existing-review check are codeable for the posting bot; not built."
+  },
+  {
+   "id": "P3",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "trigger/P-github-review.md",
+   "reason": "Posting one COMMENT review is code for the future bot; the review text is AI. Not built."
+  },
+  {
+   "id": "P4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "trigger/P-github-review.md",
+   "reason": "Hand-off."
+  },
+  {
+   "id": "SEC-Q",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/Q1-scoreboard.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "Q1",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/Q1-scoreboard.md",
+   "reason": "Scoreboard rows are codeable; the scoreboard lives off GitHub. Not built."
+  },
+  {
+   "id": "Q2-head",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Renumbering the same way on the owner's computer is a person's sync."
+  },
+  {
+   "id": "L-001",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Data structure rule."
+  },
+  {
+   "id": "L-002",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Paging rule."
+  },
+  {
+   "id": "L-007",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Code: a new storage key not named in the backup module is listed. AI: whether the export promise holds."
+  },
+  {
+   "id": "L-008",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Refused write keeps draft."
+  },
+  {
+   "id": "L-010",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Superseded share rule."
+  },
+  {
+   "id": "L-015",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Allowlist keys on save."
+  },
+  {
+   "id": "L-016",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Parts memory scope."
+  },
+  {
+   "id": "L-018",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Code could list old scalar readers; not built."
+  },
+  {
+   "id": "L-019",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Feed source rule."
+  },
+  {
+   "id": "L-023",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Blank parts flag."
+  },
+  {
+   "id": "L-024",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Form mirrors reset."
+  },
+  {
+   "id": "L-025/L-030/L-031",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Merged record ids."
+  },
+  {
+   "id": "L-028/L-032",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "ENTER LATER never overwrites."
+  },
+  {
+   "id": "L-038",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Not-a-defect record."
+  },
+  {
+   "id": "L-045",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Stamp key rules."
+  },
+  {
+   "id": "L-046",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Held OK rules."
+  },
+  {
+   "id": "L-049",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Every storage key literal added to app or src must be listed in CLAUDE.md."
+  },
+  {
+   "id": "L-006",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Structured matching."
+  },
+  {
+   "id": "L-009",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Code: Z literals listed and second time zone run. AI: the fixtures."
+  },
+  {
+   "id": "L-012",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Code: bare outline:none in added styles is listed. AI: contrast across themes."
+  },
+  {
+   "id": "L-013",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Code could test alpha regexes against 00 and ff; not built."
+  },
+  {
+   "id": "L-014",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Moved categories through filters."
+  },
+  {
+   "id": "L-005",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Accepted-risk record."
+  },
+  {
+   "id": "L-011",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Owner calls."
+  },
+  {
+   "id": "L-003",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "MCP body shape."
+  },
+  {
+   "id": "L-004",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Shared sign-in."
+  },
+  {
+   "id": "L-060",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "MCP route run and auth mutation."
+  },
+  {
+   "id": "L-061",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Code could check publish-note pins after a main merge; not built."
+  },
+  {
+   "id": "L-062",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Failed refresh behaviour."
+  },
+  {
+   "id": "L-063",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Paging stub."
+  },
+  {
+   "id": "L-064/L-065",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Time-bounded retry."
+  },
+  {
+   "id": "L-017",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Editor toggle."
+  },
+  {
+   "id": "L-021",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Share bar slot."
+  },
+  {
+   "id": "L-027",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Code: overflow hidden, auto or scroll in added styles is listed (J2.11). AI: the measurement."
+  },
+  {
+   "id": "L-040",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Hint swap."
+  },
+  {
+   "id": "L-042",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Nothing above the lanes."
+  },
+  {
+   "id": "L-047",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Sticky bar."
+  },
+  {
+   "id": "L-057",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Expanded and collapsed rows."
+  },
+  {
+   "id": "L-069",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Breakpoints."
+  },
+  {
+   "id": "L-026",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Doc numbers and replaced guards."
+  },
+  {
+   "id": "L-029/L-036/L-037/L-039",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Guard respelling mutations are codeable with a mutation runner; not built."
+  },
+  {
+   "id": "L-033",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Wiring test."
+  },
+  {
+   "id": "L-041",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Canary gate scope."
+  },
+  {
+   "id": "L-043",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "The SOP copy is too short to say exactly what to ban; needs the canonical learning before it can be coded."
+  },
+  {
+   "id": "L-056",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Execute the map script."
+  },
+  {
+   "id": "L-059",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Markup regex and seeds."
+  },
+  {
+   "id": "L-072",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Status key fingerprints."
+  },
+  {
+   "id": "L-044",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Scanner freeze."
+  },
+  {
+   "id": "L-058",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Copy and share race."
+  },
+  {
+   "id": "L-048",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Resume checks on a device."
+  },
+  {
+   "id": "L-050",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Stay deadline under CPU throttle."
+  },
+  {
+   "id": "L-051",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Artifact verdicts."
+  },
+  {
+   "id": "L-052",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Service-worker hang stubs."
+  },
+  {
+   "id": "L-053",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Code could check the publish notes change with each code commit; not built."
+  },
+  {
+   "id": "L-054",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Single-cause doc rows."
+  },
+  {
+   "id": "L-055",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Earlier giveUp probe."
+  },
+  {
+   "id": "L-066",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Every picker opener."
+  },
+  {
+   "id": "L-067",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Picker query rules."
+  },
+  {
+   "id": "L-068",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Remount focus."
+  },
+  {
+   "id": "L-070",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Code: changes to the named picker files list every importer (S7b). AI: driving each field."
+  },
+  {
+   "id": "L-020",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Swipe matrix."
+  },
+  {
+   "id": "L-022",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "CodeRabbit-parity pass."
+  },
+  {
+   "id": "L-034/L-071",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Doc figures."
+  },
+  {
+   "id": "L-035",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q2-bus-tracker.md",
+   "reason": "Highest F-number first."
+  },
+  {
+   "id": "Q3",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q3-keydenza.md",
+   "reason": "KEYDENZA learnings; not loaded for bus-tracker."
+  },
+  {
+   "id": "Q4",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "repo/Q4-tradenificent.md",
+   "reason": "Tradenificent learnings; not loaded for bus-tracker."
+  },
+  {
+   "id": "HDR-T",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Section heading."
+  },
+  {
+   "id": "T0",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Says T rules never change what FAIL, BLOCKED or PASS mean; stricter reading wins."
+  },
+  {
+   "id": "T1",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Router runs on the pinned diff from git; tier, fired rules and module list are printed."
+  },
+  {
+   "id": "T2",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Tier is computed from file paths, line counts and file classes in tier-router.yaml."
+  },
+  {
+   "id": "T3",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Code writes an N/A row for every H, S and K item not loaded, with the router reason; the AI fills the \"confirmed from diff\" half."
+  },
+  {
+   "id": "T4",
+   "bucket": "MIXED",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Code honours an escalation label and never lowers a tier; reading the model's [ESCALATE] line belongs to the future AI step."
+  },
+  {
+   "id": "T5",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Any secret, security-pattern hit or new or bumped dependency escalates the tier to full."
+  },
+  {
+   "id": "T6",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Any router input that cannot be computed (binary file, quoted path, API failure) gives full."
+  },
+  {
+   "id": "T7",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "A failed earlier run on this PR blocks light; earlier runs are read from the Actions API."
+  },
+  {
+   "id": "T8",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Deploy and last-gate requests (set by label, never lowered) give full."
+  },
+  {
+   "id": "T9",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Code can check a finished report for the required evidence fields; there is no AI report yet to check."
+  },
+  {
+   "id": "T10",
+   "bucket": "INFO",
+   "built": "-",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Lighter scans for light changes, kept off by the owner; recorded for later."
+  },
+  {
+   "id": "T11",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Shared-control paths force full, and code lists every importer of a changed shared control."
+  },
+  {
+   "id": "T12",
+   "bucket": "CODE",
+   "built": "Y",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Code decides whether each PM check applies from the changed files and writes N/A with the reason."
+  },
+  {
+   "id": "T13",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Naming an owner and due time for device or environment checks is a person's call."
+  },
+  {
+   "id": "T14",
+   "bucket": "MIXED",
+   "built": "N",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Scoreboard rows with recall and precision are codeable; the scoreboard lives off GitHub today."
+  },
+  {
+   "id": "T15",
+   "bucket": "JUDGMENT",
+   "built": "-",
+   "module": "core/00-tiering-rules.md",
+   "reason": "Owner decisions go to the owner first."
+  }
+ ]
+}
