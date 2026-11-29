@@ -55,6 +55,24 @@ The one exception is the PR that first adds the checker: main has none yet, so
 that run uses the PR's own copy, without the token, and says so as a `REVIEW`
 line.
 
+One gap the two jobs cannot close: GitHub runs a `pull_request` workflow from
+the PR's own copy of `.github/workflows/sdqg.yml`. A PR that edits that file
+can change how, or whether, the base checker runs. Such a PR always routes to
+full and gets a `REVIEW` line saying the gate itself changed. To close the gap
+fully, the repo owner protects that file and `tools/sdqg/` with a code owner
+review (CODEOWNERS plus a branch rule), or moves the deciding check to a
+workflow the PR cannot edit.
+
+## Where the SOP module text lives
+
+The summary names SOP modules such as `core/00-tiering-rules.md` and
+`repo/Q2-bus-tracker.md`. Their full text is not in this repository: this repo
+is public, and the SOP is kept in the owner's private SD-QG pack, version
+v2026-11-20. `sop/` here holds only the two files the code needs (the router
+and the manifest), and `rules.json` holds a one-line reason per rule. A
+reviewer who needs a module's full text asks the repo owner for that version
+of the pack.
+
 ## Labels
 
 Labels can only make the review stricter, never lighter:

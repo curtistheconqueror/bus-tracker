@@ -105,7 +105,9 @@ light_only_if:                       # ALL must hold, else standard
       # bus-tracker copy: stricter than the SOP's "^\s*(//|/\*|\*|\*/|#|$)", which let a TS
       # private field (#x = ...) or code after a closing */ count as a comment. Python comments
       # that start with a letter right after # now read as code (stricter, so standard tier).
-      line_must_match: "^\\s*(?:$|//|/\\*(?:(?!\\*/).)*(?:\\*/)?\\s*$|\\*/\\s*$|\\*(?!/)(?:(?!\\*/).)*(?:\\*/)?\\s*$|#(?![A-Za-z_$]))"
+      # A line that starts with a bare * also reads as code: in a diff it can be the inside of
+      # a block comment or the second line of "a\n  * 3", and the router cannot tell which.
+      line_must_match: "^\\s*(?:$|//|/\\*(?:(?!\\*/).)*(?:\\*/)?\\s*$|\\*/\\s*$|#(?![A-Za-z_$]))"
   no_prior_fail_on_this_pr: true     # T7
   request_in: [gate, routine_pr, direct_push]
 

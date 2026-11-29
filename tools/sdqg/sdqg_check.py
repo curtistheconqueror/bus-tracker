@@ -82,6 +82,11 @@ class Change:
     binary: bool = False
     added_lines: list = field(default_factory=list)    # [(line_no, text)]
     removed_lines: list = field(default_factory=list)  # [text]
+    # The path as git wrote it, decoded with surrogateescape so a name that is not
+    # valid UTF-8 round-trips to the same bytes in the --literal-pathspecs call.
+    # `path` and `old_path` are the display form (bad bytes shown as U+FFFD).
+    spec: str | None = None
+    old_spec: str | None = None
 
 
 @dataclass
@@ -93,6 +98,7 @@ class Diff:
     patch: bytes
     errors: list = field(default_factory=list)  # router inputs that could not be computed (T6)
     unscanned: list = field(default_factory=list)  # lines the scanners could not see: BLOCKED, never a pass
+    playwright: set = field(default_factory=set)  # files at head that import @playwright/test (C3)
 
     @property
     def paths(self):
@@ -133,21 +139,25 @@ def collect_diff(repo: Path, base: str, head: str) -> Diff:
     mb = git(repo, "merge-base", base_sha, head_sha).strip()
     errors: list[str] = []
 
-    changes: dict[str, Change] = {}
-    tokens = git(repo, "diff", *DIFF_OPTS, "--name-status", "-z", mb, head_sha).split("\0")
+    changes: dict[str, Change] = {}  # keyed by the raw (surrogateescape) path
+    raw = lambda b: b.decode("utf-8", "surrogateescape")
+    shown = lambda r: r.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+    tokens = [raw(t) for t in git(repo, "diff", *DIFF_OPTS, "--name-status", "-z", mb, head_sha,
+                                  binary=True).split(b"\0")]
     i = 0
     while i < len(tokens) and tokens[i]:
         status = tokens[i]
         letter = status[0]
         if letter in "RC":
             old, new = tokens[i + 1], tokens[i + 2]
-            changes[new] = Change(path=new, status=letter, old_path=old)
+            changes[new] = Change(path=shown(new), status=letter, old_path=shown(old), spec=new, old_spec=old)
             i += 3
         else:
-            changes[tokens[i + 1]] = Change(path=tokens[i + 1], status=letter)
+            changes[tokens[i + 1]] = Change(path=shown(tokens[i + 1]), status=letter, spec=tokens[i + 1])
             i += 2
 
-    num = git(repo, "diff", *DIFF_OPTS, "--numstat", "-z", mb, head_sha).split("\0")
+    num = [raw(t) for t in git(repo, "diff", *DIFF_OPTS, "--numstat", "-z", mb, head_sha,
+                               binary=True).split(b"\0")]
     i = 0
     while i < len(num) and num[i]:
         added, removed, rest = num[i].split("\t", 2)
@@ -159,19 +169,25 @@ def collect_diff(repo: Path, base: str, head: str) -> Diff:
             i += 1
         ch = changes.get(path)
         if ch is None:
-            errors.append(f"numstat path not in name-status: {path!r}")
+            errors.append(f"numstat path not in name-status: {shown(path)!r}")
             continue
         if added == "-":  # cannot happen with --text; kept so a git change fails closed
             ch.binary = True
-            errors.append(f"binary file, line counts cannot be computed: {path!r}")
+            errors.append(f"binary file, line counts cannot be computed: {shown(path)!r}")
         else:
             ch.added, ch.removed = int(added), int(removed)
 
     for ch in changes.values():
-        specs = [ch.old_path, ch.path] if ch.old_path else [ch.path]
+        specs = [ch.old_spec, ch.spec] if ch.old_spec else [ch.spec]
         text = git(repo, "--literal-pathspecs", "diff", *DIFF_OPTS, "-U0", mb, head_sha, "--", *specs)
         in_hunk, new_no = False, 0
         for line in text.split("\n"):
+            if line.startswith("diff --git "):
+                # A new patch section, for example the creation half of a symlink
+                # replaced by a file. Content lines always start with +, -, space or
+                # backslash, so this can only be a header.
+                in_hunk = False
+                continue
             m = HUNK.match(line)
             if m:
                 in_hunk, new_no = True, int(m.group(1))
@@ -187,11 +203,14 @@ def collect_diff(repo: Path, base: str, head: str) -> Diff:
             errors.append(f"line count mismatch for {ch.path!r}: numstat +{ch.added}/-{ch.removed}, "
                           f"patch +{len(ch.added_lines)}/-{len(ch.removed_lines)}")
 
+    proc = subprocess.run(["git", "grep", "-l", "-F", "@playwright/test", head_sha], cwd=repo, capture_output=True)
+    playwright = {l.split(":", 1)[1] for l in proc.stdout.decode("utf-8", "replace").splitlines() if ":" in l}
+
     # The patch that is hashed (B3) and applied (B4) is git's own, binary files as binary.
     patch = git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--binary", "--full-index",
                 mb, head_sha, binary=True)
     return Diff(base=base_sha, head=head_sha, merge_base=mb, changes=list(changes.values()), patch=patch,
-                errors=errors, unscanned=list(errors))
+                errors=errors, unscanned=list(errors), playwright=playwright)
 
 
 # ---------------------------------------------------------------------------
@@ -365,6 +384,11 @@ def compute_tier(diff: Diff | None, cfg: dict, repo: str, request: str, prior: s
     return ("standard" if misses else "light"), fired, misses
 
 
+# e2e and Playwright test files: tier-router.yaml lists "e2e or Playwright test run" as a C3
+# trigger. A file that imports @playwright/test counts too, wherever it lives.
+E2E_GLOBS = ["**/e2e/**", "**/*.e2e.*", "**/playwright/**", "**/playwright.config.*", "**/*.pw.*"]
+
+
 def compute_triggers(diff: Diff | None, cfg: dict, tier: str, repo: str, request: str, prior: str):
     trig = cfg["triggers"]
     paths = diff.paths if diff else []
@@ -375,8 +399,10 @@ def compute_triggers(diff: Diff | None, cfg: dict, tier: str, repo: str, request
     if j:
         fired.append(("J-layout", f"UI files changed: {', '.join(j[:5])}"))
     sw = [p for p in paths if path_matches(p, "**/sw.js")]
-    if j or sw or tier == "full":
-        why = "J-layout loaded" if j else ("**/sw.js changed" if sw else "tier == full")
+    e2e = [p for p in paths if any_glob(p, E2E_GLOBS) or (diff and p in diff.playwright)]
+    if j or sw or e2e or tier == "full":
+        why = ("J-layout loaded" if j else "**/sw.js changed" if sw else
+               f"e2e or Playwright test changed: {', '.join(e2e[:5])}" if e2e else "tier == full")
         fired.append(("C3-browser-guard", why))
     docs = [p for p in paths if any_glob(p, trig["H10-doc-claims"]["globs"])]
     if docs or tier == "full":
@@ -696,12 +722,26 @@ DB_CONTEXT = re.compile(r"\.from\(|supabase|\.rpc\(", re.IGNORECASE)
 TRADE_WORDS = re.compile(r"\b(buy|sell|short|go long|enter now|guarantee)", re.IGNORECASE)
 
 
+def _in_comment(text: str, pos: int) -> bool:
+    """True when the hit at pos sits in a comment, not in a request option.
+    A "//" right after ":" is a URL (http://...), not a comment."""
+    head = text[:pos]
+    if re.match(r"\s*(?://|/\*|\*|#|<!--|\{/\*)", text):
+        return True
+    return re.search(r"(?<!:)//|/\*(?!.*\*/)", head) is not None
+
+
 def _write_hits(diff, pred):
     fails, review = [], []
     for c, no, text in added(diff, pred):
-        if WRITE_METHOD.search(text):
+        m = WRITE_METHOD.search(text)
+        if m and _in_comment(text, m.start()):
+            review.append(f"{c.path}:{no} write method named in a comment; the AI confirms it is not a request")
+        elif m:
             fails.append(f"{c.path}:{no} write method in a request")
-        elif DB_WRITE.search(text):
+        elif (d := DB_WRITE.search(text)) and _in_comment(text, d.start()):
+            review.append(f"{c.path}:{no} write call named in a comment; the AI confirms it is not code")
+        elif d:
             (fails if DB_CONTEXT.search(text) else review).append(
                 f"{c.path}:{no} {'database write call' if DB_CONTEXT.search(text) else 'call named like a write (for example Set.delete); read it'}")
     return fails, review
@@ -819,7 +859,7 @@ def check_deps(repo: Path, diff: Diff):
 
 
 # --- D2.6 / L-049 / L-007 storage keys --------------------------------------------
-KEY_RX = r'"pace-[a-z0-9-]+-v[0-9]+"'
+KEY_RX = r"[\"'`]pace-[a-z0-9-]+-v[0-9]+[\"'`]"
 
 
 def keys_at(repo: Path, rev: str) -> set:
@@ -827,7 +867,7 @@ def keys_at(repo: Path, rev: str) -> set:
                           cwd=repo, capture_output=True)
     if proc.returncode not in (0, 1):
         raise RouterError("git grep for storage keys failed")
-    return {line.strip().strip('"') for line in proc.stdout.decode().splitlines() if line.strip()}
+    return {line.strip().strip("\"'`") for line in proc.stdout.decode().splitlines() if line.strip()}
 
 
 def check_storage_keys(repo: Path, diff: Diff):
@@ -871,15 +911,18 @@ def check_bundle(bundle_dir: Path | None, required: bool):
     files = [p for p in bundle_dir.rglob("*") if p.is_file()]
     if not files:
         return [Result(["D2.5"], BLOCKED, "client bundle folder is empty, so the build did not produce it")]
-    hits = []
+    hits, unread = [], []
     for p in sorted(files):
-        if p.is_file():
-            try:
-                data = p.read_bytes()
-            except OSError:
-                continue
-            if re.search(rb"service_role", data, re.IGNORECASE):
-                hits.append(str(p.relative_to(bundle_dir)))
+        try:
+            data = p.read_bytes()
+        except OSError as e:
+            unread.append(f"could not read {p.relative_to(bundle_dir)}: {e.strerror}")
+            continue
+        if re.search(rb"service_role", data, re.IGNORECASE):
+            hits.append(str(p.relative_to(bundle_dir)))
+    if unread and not hits:
+        return [Result(["D2.5"], BLOCKED, "part of the client bundle could not be read, so the check is incomplete",
+                       cap(unread))]
     return [Result(["D2.5"], FAIL if hits else PASS,
                    "service-role name found in the client bundle" if hits else "no service-role name in the client bundle",
                    cap(hits))]
@@ -891,6 +934,15 @@ def check_sql_policies(diff: Diff):
         return []
     review = []
     for c in sql:
+        # A removed line (a dropped WITH CHECK, a narrowed USING) or an ALTER POLICY
+        # changes a policy whose CREATE line may not be in the diff, so the code
+        # cannot judge it: the reviewer reads the whole policy at head.
+        for t in c.removed_lines:
+            if t.strip() and not t.strip().startswith("--"):
+                review.append(f"{c.path}: line removed, the AI reads the full statement at head: {' '.join(t.split())[:120]}")
+        for no, t in c.added_lines:
+            if re.search(r"\b(?:alter|drop)\s+policy\b|\b(?:disable|no\s+force)\s+row\s+level\s+security\b", t, re.I):
+                review.append(f"{c.path}:{no} policy or RLS changed: {' '.join(t.split())[:120]}")
         text = "\n".join(t for _, t in c.added_lines)
         for stmt in re.findall(r"create\s+policy[\s\S]*?;", text, re.IGNORECASE):
             low = stmt.lower()
@@ -898,7 +950,8 @@ def check_sql_policies(diff: Diff):
             if needs_check and "with check" not in low:
                 review.append(f"{c.path}: policy without WITH CHECK: {' '.join(stmt.split())[:120]}")
     return [Result(["D2.5"], REVIEW if review else PASS,
-                   "RLS policies for the AI to check" if review else "added RLS policies all carry WITH CHECK", review)]
+                   "SQL changes for the AI to check" if review else
+                   "SQL only added lines; any added policy carries WITH CHECK", cap(review))]
 
 
 # --- J2 / L-012 layout patterns ----------------------------------------------------------
@@ -962,7 +1015,7 @@ def check_shared_controls(repo: Path, diff: Diff):
                                diff.head, "--", "app", "src"], cwd=repo, capture_output=True)
         users = [l.split(":", 1)[1] for l in proc.stdout.decode().splitlines() if ":" in l]
         users = [u for u in users if u != c.path]
-        ev.append(f"{c.path}: imported by {len(users)} files" + (": " + ", ".join(users[:12]) if users else ""))
+        ev.append(f"{c.path}: imported by {len(users)} files" + (": " + ", ".join(users) if users else ""))
     return [Result(["S7b", "T11", "L-070"], REVIEW,
                    "shared control changed; the AI drives the same trigger on every importer", ev)]
 
@@ -1072,6 +1125,7 @@ def check_step_results(diff: Diff, results: Path | None):
         ("lint", ["A3", "E2"], "repo lint (npm run lint)", FAIL),
         ("build", ["A3"], "production build (npm run build)", FAIL),
         ("tests-chicago", ["S6", "E2", "G3.7"], "repo tests under TZ=America/Chicago", FAIL),
+        ("checker-deps", ["E2m"], "hash-checked install of the checker's test dependency", BLOCKED),
         ("checker-tests", ["E2m"], "the checker's own unit tests", BLOCKED),
     ]
     for name, rules, label, bad in steps:
@@ -1097,17 +1151,23 @@ def check_step_results(diff: Diff, results: Path | None):
             out.append(Result(["E2", "E3"], BLOCKED,
                               f"tsc on {side} did not run properly (exit {code}, {len(errs)} errors parsed)", tail))
             return out
+    added_at = {(c.path, no) for c in diff.changes for no, _ in c.added_lines}
     pool: dict[tuple, int] = {}
     for f, _, code, msg in base_errs:
         pool[(f, code, msg)] = pool.get((f, code, msg), 0) + 1
     new = []
-    for e in head_errs:
+    # An error on a line the PR added is new even when the base had the same error
+    # elsewhere in the file: the PR may have fixed that one and written this one.
+    # Errors on unchanged lines are matched to the base by file, code and message, so
+    # an old error that only moved because lines were inserted above it stays baseline.
+    for e in sorted(head_errs, key=lambda e: (e[0], e[1]) not in added_at):
         k = (e[0], e[2], e[3])
-        if pool.get(k, 0) > 0:
+        if (e[0], e[1]) in added_at:
+            new.append(e)
+        elif pool.get(k, 0) > 0:
             pool[k] -= 1
         else:
             new.append(e)
-    added_at = {(c.path, no) for c in diff.changes for no, _ in c.added_lines}
     changed_files = {c.path for c in diff.changes}
     in_diff = [e for e in new if (e[0], e[1]) in added_at]
     outside = [e for e in new if (e[0], e[1]) not in added_at]
@@ -1147,17 +1207,26 @@ def prior_runs(event: dict) -> str:
     except Exception:
         return "unknown"
     head_repo = (head.get("repo") or {}).get("full_name")
-    state = "none"
+    number = pr.get("number")
+    state, unsure = "none", False
     for run in data.get("workflow_runs", []):
         if run.get("head_sha") == head.get("sha") or run.get("status") != "completed":
             continue
         if head_repo and (run.get("head_repository") or {}).get("full_name") != head_repo:
             continue
+        prs = [p.get("number") for p in run.get("pull_requests") or []]
+        if prs and number not in prs:
+            continue  # a run for another PR from the same branch
+        if not prs:
+            # GitHub leaves this empty for some runs (forks, closed PRs). It might be
+            # this PR's, so a failure here makes the answer unknown, not none (T6).
+            unsure = unsure or run.get("conclusion") == "failure"
+            continue
         if run.get("conclusion") == "failure":
             return "fail"
         if run.get("conclusion") == "success":
             state = "pass"
-    return state
+    return "unknown" if unsure else state
 
 
 # ---------------------------------------------------------------------------
@@ -1172,7 +1241,13 @@ UNRUN_SCANNERS = ["semgrep (p/default, p/typescript, p/secrets, p/github-actions
 def build_summary(route: Route, results: list, rules: list, diff: Diff | None, patch_sha: str, repo: str, request: str):
     loaded = set(route.modules)
     by_id = {r["id"]: r for r in rules}
-    todo = [r for r in rules if r["bucket"] in ("JUDGMENT", "MIXED") and r["module"] in loaded]
+    fired = {n for n, _ in route.triggers}
+    # L and M are loaded at full for reference, but their steps (re-checking prior
+    # findings, a deploy run) only apply when their trigger fired.
+    inactive = {m for m in loaded if ("L-regate" in m and "L-regate" not in fired)
+                or ("M-deploy-gate" in m and "M-deploy-gate" not in fired)}
+    todo = [r for r in rules if r["module"] in loaded and r["module"] not in inactive
+            and (r["bucket"] in ("JUDGMENT", "MIXED") or (r["bucket"] == "CODE" and r["built"] != "Y"))]
     na_rows = [f"{rid}: N/A, not loaded (router: tier={route.tier}, module {by_id[rid]['module']} not loaded); "
                "confirmed from diff: <AI to fill>" for rid in NA_ROW_IDS if rid in by_id and by_id[rid]["module"] not in loaded]
     worst = min((ORDER[r.status] for r in results), default=ORDER[PASS])
@@ -1196,14 +1271,19 @@ def build_summary(route: Route, results: list, rules: list, diff: Diff | None, p
     md += [f"- fired: {for_md(f)}" for f in route.fired[:40]] or ["- nothing in full_if fired"]
     md += [f"- not light because: {for_md(m)}" for m in route.light_misses[:20]]
     md += [f"- escalated to full (T5): {for_md(e)}" for e in route.escalations]
-    md += [f"- trigger: {n} ({why})" for n, why in route.triggers]
-    md += ["", "Modules to load, in order: " + ", ".join(f"`{m}`" for m in route.modules), "",
+    md += [f"- trigger: {n} ({for_md(why)})" for n, why in route.triggers]
+    md += ["", "Modules to load, in order: " + ", ".join(f"`{m}`" for m in route.modules), ""]
+    if inactive:
+        md += ["Loaded for reference only, no steps to do (trigger did not fire): " +
+               ", ".join(f"`{m}`" for m in sorted(inactive)), ""]
+    md += [
            f"## For the AI reviewer: {len(todo)} rules to do at this tier", ""]
     for mod in route.modules:
         rows = [r for r in todo if r["module"] == mod]
         if rows:
             md.append(f"<details><summary>{mod} ({len(rows)})</summary>\n")
-            md += [f"- **{r['id']}** ({r['bucket']}): {r['reason']}" for r in rows]
+            md += [f"- **{r['id']}** ({'CODE, not built yet: check by hand' if r['bucket'] == 'CODE' else r['bucket']}): "
+                   f"{r['reason']}" for r in rows]
             md.append("\n</details>")
     md += ["", "## T3 N/A rows (modules not loaded)", ""] + ([f"- {x}" for x in na_rows] or ["- none: every H, S and K module is loaded"])
     md += ["", "## Scope line (O2)", "", scope + " Not covered: scanners not run: " + ", ".join(UNRUN_SCANNERS) +
@@ -1271,7 +1351,14 @@ def run(args) -> int:
             results.append(Result(["T6", "E2m"], BLOCKED,
                                   "part of the diff could not be read line by line, so the scanners did not see it",
                                   cap(diff.unscanned)))
-        j_loaded = any(n == "J-layout" for n, _ in r.triggers)
+        j_loaded = any("J-layout" in m for m in r.modules)
+        gate = [c.path for c in diff.changes if any(path_matches(p, g) for p in (c.path, c.old_path or c.path)
+                                                     for g in (".github/workflows/sdqg.yml", "tools/sdqg/**"))]
+        if gate and not args.checker_from_pr:
+            results.append(Result(["A2", "B3"], REVIEW,
+                                  "this PR changes the gate itself; the checker came from the base branch, but the "
+                                  "workflow that ran it came from the PR, so a code owner reads this part of the diff",
+                                  cap(gate)))
         checks = [
             lambda: [check_apply(repo_dir, diff, base_tip)],
             lambda: check_secrets(diff),
@@ -1296,6 +1383,12 @@ def run(args) -> int:
                 results.append(Result(["E2m"], BLOCKED, f"a check could not run: {type(e).__name__}: {e}"))
         reasons = [r_.line() for r_ in results if r_.escalate]
         r = escalate_to_full(r, diff, cfg, manifest, repo_name, request, prior, reasons)
+        if not j_loaded and any("J-layout" in m for m in r.modules):  # escalation loaded J: run its code part now
+            results = [x for x in results if not (x.status == NA and "J2.1" in x.rules)]
+            try:
+                results.extend(check_ui_patterns(diff, True))
+            except Exception as e:
+                results.append(Result(["E2m"], BLOCKED, f"a check could not run: {type(e).__name__}: {e}"))
     results.insert(0, Result(["T1", "T2"], INFO, f"tier {r.tier}", r.fired[:10] + r.light_misses[:5]))
 
     md, footer, verdict = build_summary(r, results, rules, diff, patch_sha, repo_name, request)

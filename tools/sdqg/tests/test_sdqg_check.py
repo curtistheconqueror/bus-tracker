@@ -281,8 +281,9 @@ class WorkflowTests(Base):
     def test_workflow_run_with_pr_head_fails(self):
         wf = ("on:\n  workflow_run:\n    workflows: [CI]\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n"
               "      - uses: actions/checkout@v5\n        with:\n          ref: ${{ github.event.workflow_run.head_sha }}\n")
-        code, _, _ = self.repo().pr({".github/workflows/x.yml": wf}).run()
+        code, _, res = self.repo().pr({".github/workflows/x.yml": wf}).run()
         self.assertEqual(code, 1)
+        self.assertIn("FAIL", status_of(res, "SEC10"))
 
     def test_plain_pull_request_workflow_passes(self):
         wf = ("on: pull_request\npermissions:\n  contents: read\njobs:\n  a:\n    runs-on: ubuntu-24.04\n"
@@ -312,6 +313,20 @@ class WriteCallTests(Base):
             {"app/a.tsx": "supabase.from('t').insert(row);\n"})
         code, _, res = r.run()
         self.assertEqual(code, 1)
+        self.assertIn("FAIL", status_of(res, "PM1"))
+
+    def test_write_method_in_a_comment_is_review(self):
+        r = self.repo({"app/a.tsx": "export {}\n"}).pr(
+            {"app/a.tsx": "// The server example uses method: 'POST'\nexport {}\n"})
+        code, _, res = r.run()
+        self.assertNotIn("FAIL", status_of(res, "PM1"))
+        self.assertIn("REVIEW", status_of(res, "PM1"))
+
+    def test_post_after_a_url_still_fails(self):
+        r = self.repo({"app/a.tsx": "export {}\n"}).pr(
+            {"app/a.tsx": "fetch('https://x.example/api', { method: 'POST' });\n"})
+        _, _, res = r.run()
+        self.assertIn("FAIL", status_of(res, "PM1"))
 
 
 class StorageKeyTests(Base):
@@ -406,7 +421,7 @@ class StepResultTests(Base):
         self.addCleanup(lambda: ((d / "a.js").unlink(), d.rmdir()))
         return str(d)
 
-    ALL_OK = {"install": 0, "lint": 0, "build": 0, "tests-chicago": 0, "checker-tests": 0}
+    ALL_OK = {"install": 0, "lint": 0, "build": 0, "tests-chicago": 0, "checker-deps": 0, "checker-tests": 0}
 
     def test_all_steps_ok_passes(self):
         r = self.repo({"lib/a.mjs": "a\n"}).pr({"lib/a.mjs": "b\n"})
@@ -436,6 +451,36 @@ class StepResultTests(Base):
         tsc = [x for x in res["results"] if x["title"].startswith("tsc")]
         self.assertEqual(tsc[0]["status"], "REVIEW")
         self.assertTrue(any("new in changed lines: lib/a.mjs:1" in e for e in tsc[0]["evidence"]))
+
+    def test_fixed_and_reintroduced_error_is_new(self):
+        r = self.repo({"lib/a.ts": "let x: number = 'a';\nok();\nok();\n"}).pr(
+            {"lib/a.ts": "let x: number = 1;\nok();\nlet y: number = 'a';\n"})
+        base = "lib/a.ts(1,5): error TS2322: Type 'string' is not assignable to type 'number'.\n"
+        head = "lib/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.\n"
+        _, _, res = r.run("--results-dir", self.results_dir(self.ALL_OK, head, base), "--bundle-dir", self.bundle())
+        tsc = [x for x in res["results"] if x["title"].startswith("tsc")]
+        self.assertEqual(tsc[0]["status"], "REVIEW")
+
+    def test_failed_checker_install_blocks(self):
+        r = self.repo({"lib/a.mjs": "a\n"}).pr({"lib/a.mjs": "b\n"})
+        code, _, res = r.run("--results-dir", self.results_dir(dict(self.ALL_OK, **{"checker-deps": 1})),
+                             "--bundle-dir", self.bundle())
+        self.assertEqual(code, 1)
+        self.assertIn("BLOCKED", status_of(res, "E2m"))
+
+    def test_unreadable_bundle_file_is_blocked(self):
+        from unittest import mock
+        real = Path.read_bytes
+        def flaky(path):
+            if path.name == "b.js":
+                raise PermissionError(13, "Permission denied")
+            return real(path)
+        d = Path(self.bundle())
+        (d / "b.js").write_text("x")
+        self.addCleanup(lambda: (d / "b.js").exists() and (d / "b.js").unlink())
+        with mock.patch.object(Path, "read_bytes", flaky):
+            res = sc.check_bundle(d, True)
+        self.assertEqual(res[0].status, "BLOCKED")
 
     def test_tsc_that_did_not_run_is_blocked(self):
         r = self.repo({"lib/a.mjs": "a\n"}).pr({"lib/a.mjs": "b\n"})
@@ -508,6 +553,122 @@ class SummaryTests(Base):
         for r in data["rules"]:
             counts[r["bucket"]] = counts.get(r["bucket"], 0) + 1
         self.assertEqual(counts, data["counts"])
+
+
+class CodeRabbitRoundTests(Base):
+    """Cases from the first CodeRabbit review of PR 68."""
+
+    def test_symlink_replaced_by_file_is_parsed(self):
+        r = self.repo({"lib/keep.ts": "x\n"})
+        os.symlink("keep.ts", r.path / "lib" / "link.ts")
+        sh(r.path, "add", "-A")
+        sh(r.path, "commit", "-q", "--amend", "-m", "base")
+        sh(r.path, "branch", "-f", "main")
+        (r.path / "lib" / "link.ts").unlink()
+        r.pr({"lib/link.ts": "export const a = 1;\n"})
+        code, _, res = r.run()
+        self.assertNotIn("BLOCKED", status_of(res, "T6"))
+
+    def test_non_utf8_path_is_read(self):
+        r = self.repo()
+        name = os.fsencode(str(r.path / "lib")) + b"/caf\xe9.ts"
+        os.makedirs(r.path / "lib", exist_ok=True)
+        with open(name, "wb") as fh:
+            fh.write(b"export const a = 1;\n")
+        sh(r.path, "add", "-A")
+        sh(r.path, "commit", "-q", "-m", "add")
+        sh(r.path, "branch", "-f", "main")
+        with open(name, "wb") as fh:
+            fh.write(b"export const a = 2;\n")
+        r.pr({})
+        _, _, res = r.run()
+        self.assertNotIn("BLOCKED", status_of(res, "T6"))
+
+    def test_playwright_test_loads_c3_at_standard(self):
+        r = self.repo({"tests/flow.ts": "import { test } from '@playwright/test';\ntest('a', () => {});\n"}).pr(
+            {"tests/flow.ts": "import { test } from '@playwright/test';\ntest('b', () => {});\n"})
+        _, _, res = r.run()
+        self.assertEqual(res["tier"], "standard")
+        self.assertTrue(any("C3-browser-guard" in m for m in res["modules"]))
+
+    def test_plain_unit_test_does_not_load_c3(self):
+        r = self.repo({"tests/a.test.mjs": "import test from 'node:test';\n"}).pr(
+            {"tests/a.test.mjs": "import test from 'node:test';\ntest('a', () => {});\n"})
+        _, _, res = r.run()
+        self.assertEqual(res["tier"], "standard")
+        self.assertFalse(any("C3-browser-guard" in m for m in res["modules"]))
+
+    def test_single_quoted_key_rename_fails(self):
+        r = self.repo({"app/a.ts": "const K = 'pace-demo-v1';\n", "CLAUDE.md": "pace-demo-v1\npace-demo-v2\n"}).pr(
+            {"app/a.ts": "const K = 'pace-demo-v2';\n"})
+        _, _, res = r.run()
+        self.assertIn("FAIL", status_of(res, "D2.6"))
+
+    def test_changing_only_the_quotes_is_not_a_rename(self):
+        r = self.repo({"app/a.ts": 'const K = "pace-demo-v1";\n', "CLAUDE.md": "pace-demo-v1\n"}).pr(
+            {"app/a.ts": "const K = 'pace-demo-v1';\n"})
+        _, _, res = r.run()
+        self.assertEqual(status_of(res, "D2.6"), ["PASS"])
+        self.assertEqual(status_of(res, "L-049"), ["PASS"])
+
+    def test_removed_with_check_is_review(self):
+        pol = "create policy p on t for insert\n  to authenticated\n  with check (auth.uid() = owner);\n"
+        r = self.repo({"supabase/migrations/1.sql": pol}).pr(
+            {"supabase/migrations/1.sql": "create policy p on t for insert\n  to authenticated;\n"})
+        _, _, res = r.run()
+        self.assertIn("REVIEW", status_of(res, "D2.5"))
+
+    def test_block_comment_star_continuation_is_not_light(self):
+        r = self.repo({"lib/scale.ts": "const scale = 2\n  * 3;\n"}).pr({"lib/scale.ts": "const scale = 2\n  * 4;\n"})
+        _, _, res = r.run()
+        self.assertNotEqual(res["tier"], "light")
+
+    def test_inactive_l_and_m_have_no_todo_rows_and_unbuilt_code_rules_do(self):
+        r = self.repo({"lib/a.mjs": "a\n"}).pr({"lib/a.mjs": "".join(f"x{i}\n" for i in range(420))})
+        _, _, res = r.run()
+        self.assertEqual(res["tier"], "full")
+        self.assertNotIn("M8", res["ai_todo"])
+        self.assertNotIn("M3", res["ai_todo"])
+        _, _, dep = r.run("--label", "sdqg:deploy")
+        self.assertIn("M8", dep["ai_todo"])
+        self.assertNotIn("B4", dep["ai_todo"], "built CODE rules stay off the to-do list")
+
+    def test_gate_change_is_flagged(self):
+        r = self.repo().pr({"tools/sdqg/notes.md": "x\n"})
+        _, _, res = r.run()
+        self.assertIn("REVIEW", status_of(res, "A2"))
+
+    def test_trigger_reason_is_literal_in_the_summary(self):
+        r = self.repo().pr({"app/*bold*.tsx": "export {}\n"})
+        _, _, _ = r.run()
+        md = (Path(r._td.name) / "out" / "sdqg-summary.md").read_text()
+        self.assertIn("- trigger: J-layout (`UI files changed: app/*bold*.tsx`)", md)
+
+
+class PriorRunTests(unittest.TestCase):
+    def runs(self, runs):
+        from unittest import mock
+        event = {"pull_request": {"number": 7, "head": {"sha": "h2", "ref": "b", "repo": {"full_name": "o/r"}}}}
+        env = {"GITHUB_TOKEN": "t", "GITHUB_WORKFLOW_REF": "o/r/.github/workflows/sdqg.yml@refs/pull/7/merge",
+               "GITHUB_REPOSITORY": "o/r"}
+        body = io.BytesIO(json.dumps({"workflow_runs": runs}).encode())
+        cm = mock.MagicMock()
+        cm.__enter__.return_value = body
+        with mock.patch.dict(os.environ, env), mock.patch.object(sc.urllib.request, "urlopen", return_value=cm):
+            return sc.prior_runs(event)
+
+    def run_row(self, pr, conclusion):
+        return {"head_sha": "h1", "status": "completed", "conclusion": conclusion,
+                "head_repository": {"full_name": "o/r"}, "pull_requests": [{"number": n} for n in pr]}
+
+    def test_other_prs_failure_is_ignored(self):
+        self.assertEqual(self.runs([self.run_row([8], "failure"), self.run_row([7], "success")]), "pass")
+
+    def test_this_prs_failure_counts(self):
+        self.assertEqual(self.runs([self.run_row([7], "failure")]), "fail")
+
+    def test_unassociated_failure_is_unknown(self):
+        self.assertEqual(self.runs([self.run_row([], "failure")]), "unknown")
 
 
 if __name__ == "__main__":
