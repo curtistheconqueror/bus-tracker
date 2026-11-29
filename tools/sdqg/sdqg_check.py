@@ -810,7 +810,7 @@ def check_workflows(repo: Path, diff: Diff, public: bool):
 # --- PM1 / PM3 / PM4 ---------------------------------------------------------------
 WRITE_METHOD = re.compile(r"""['"]?\bmethod['"]?\s*:\s*['"`](POST|PUT|PATCH|DELETE)|\bsendBeacon\s*\("""
                           r"""|\baxios\s*\.\s*(?:post|put|patch|delete)\s*\(""", re.IGNORECASE)
-DB_WRITE = re.compile(r"\.(insert|update|upsert|delete|rpc)\(")
+DB_WRITE = re.compile(r"""\.\s*(insert|update|upsert|delete|rpc)\s*\(|\[\s*['"`](insert|update|upsert|delete|rpc)['"`]\s*\]\s*\(""")
 # A database call: supabase, .rpc(, a createClient( (supabase-js and its SSR helpers),
 # .from("table") with a string table name, or .from(anything) chained to a query.
 # Array.from( is not one, and neither is a mention inside a comment.
@@ -998,6 +998,62 @@ NOT_DB = re.compile(r"\b(?:const|let|var)\s+(\w+)\s*(?::[^=]*)?=\s*new\s+"
                     r"(?:Set|Map|WeakSet|WeakMap|URLSearchParams|Headers|FormData)\b")
 
 
+def _back(src, j):
+    """Index just after the last non-space character before j (0 if none)."""
+    while j > 0 and src[j - 1].isspace():
+        j -= 1
+    return j
+
+
+def _bare_receiver(src, j):
+    """The name a write at src[j] is called on, when it is a plain variable: not a
+    property (a.items, a ?. items, a.\nitems), not a call or index result. Else None."""
+    end = _back(src, j)
+    start = end
+    while start > 0 and (src[start - 1].isalnum() or src[start - 1] in "_$\\"):
+        start -= 1
+    if start == end:
+        return None
+    if src[_back(src, start) - 1:_back(src, start)] in (".", ")", "]", "?"):
+        return None
+    return src[start:end]
+
+
+def _local_collections(ref_src, raw):
+    """Names declared once as new Set, Map and the like and used only as that
+    collection. The declaration must stand in code with every comment and string
+    blanked (carried across lines), so a comment or string cannot make one, and
+    every other mention must be a property or method use (name.x, name?.x): an
+    inner const, a destructure, a parameter or a reassignment loses the exemption.
+    A file with eval, new Function or \\u escapes gets none: it can rebind a name."""
+    if re.search(r"\beval\s*\(|\bFunction\s*\(|\\u", ref_src):
+        return set()
+    carry, lines = False, []
+    for line in raw.split("\n"):
+        comments, strings, carry = _scan(line, in_block=carry)
+        lines.append(_blank(line, comments + strings))
+    decl_src = "\n".join(lines)
+    names = set()
+    for name in set(NOT_DB.findall(decl_src)):
+        if len(re.findall(rf"(?<![\w$])(?:const|let|var)\s+{name}(?![\w$])", decl_src)) != 1:
+            continue
+        if len([m for m in NOT_DB.finditer(ref_src) if m.group(1) == name]) != 1:
+            continue
+        if re.search(rf"\b(?:window|globalThis|self|global)\s*(?:\.|\[)\s*['\"`]?{name}\b", ref_src):
+            continue
+        ok = True
+        for m in re.finditer(rf"(?<![\w$]){name}(?![\w$])", ref_src):
+            k = _back(ref_src, m.start())
+            if ref_src[k - 1:k] == "." or re.search(r"(?<![\w$])(?:const|let|var)$", ref_src[max(0, k - 6):k]):
+                continue   # a property of something else, or the declaration itself
+            if not re.match(r"\s*\??\.\s*[A-Za-z_$]", ref_src[m.end():m.end() + 200]):
+                ok = False
+                break
+        if ok:
+            names.add(name)
+    return names
+
+
 def _write_hits(diff, pred, repo=None):
     """A hit inside a comment or a plain string literal is REVIEW. Any hit in code
     decides the line, so a real call with a comment after it still counts. A
@@ -1018,25 +1074,40 @@ def _write_hits(diff, pred, repo=None):
         # of a multi-line block still counts: the stricter reading.
         head_code = "\n".join(_code_only(line) for line in head.split("\n"))
         has_db = bool(DB_CONTEXT.search(code)) or bool(DB_CONTEXT.search(head_code))
-        text_all = code + "\n" + head
-        not_db = {name for name in set(NOT_DB.findall(code)) | set(NOT_DB.findall(head))
-                  # trusted only if never assigned again or taken as a parameter
-                  if len(re.findall(rf"(?<![\w.$]){name}\s*=(?![=>])", text_all)) == len(re.findall(
-                      rf"\b(?:const|let|var)\s+{name}\b", text_all))
-                  and not re.search(rf"[(,]\s*{name}\s*(?:[,):=]|\)\s*=>)", text_all)}
-        for no, text, comments, strings in scans:
+        # Code for reading receivers: comments blanked, strings kept, so nothing that
+        # could be code is hidden. The head file already holds the added lines.
+        ref_src = head_code if head else code
+        not_db = _local_collections(ref_src, head or "\n".join(t for _, t, _, _ in scans))
+        # Where each line starts in ref_src (by head line number, or by added-line order).
+        starts, pos = [], 0
+        for line in ref_src.split("\n"):
+            starts.append(pos)
+            pos += len(line) + 1
+        row = (lambda k, no: no - 1) if head else (lambda k, no: k)
+        # A write split over lines (.delete\n( or .\ndelete() is found in the joined code.
+        split_hits = {}
+        added_starts, pos = [], 0
+        for _, t, cm, _ in scans:
+            added_starts.append(pos)
+            pos += len(t) + 1
+        for m in DB_WRITE.finditer(code):
+            if "\n" in m.group(0):
+                k = max(i for i, st in enumerate(added_starts) if st <= m.start())
+                split_hits.setdefault(k, []).append(m.start() - added_starts[k])
+        for k, (no, text, comments, strings) in enumerate(scans):
             # A method hit is placed at its colon, so a quoted key ("method": "POST")
             # still reads as code while the same words inside a string do not.
             at = lambda m: m.start() + max(m.group(0).find(":"), 0)
             in_code = lambda m: not any(a <= at(m) < b for a, b in comments + strings)
             methods = list(WRITE_METHOD.finditer(text))
             writes = list(DB_WRITE.finditer(text))
-            code_writes = [m for m in writes if in_code(m)]
+            cols = [m.start() for m in writes if in_code(m)] + split_hits.get(k, [])
             if any(in_code(m) for m in methods):
                 fails.append(f"{c.path}:{no} write method in a request")
-            elif code_writes:
-                receivers = [re.search(r"(\w+)\s*$", text[:m.start()]) for m in code_writes]
-                db = has_db and not all(r and r.group(1) in not_db for r in receivers)
+            elif cols:
+                r = row(k, no)
+                base = starts[r] if 0 <= r < len(starts) else None
+                db = has_db and (base is None or not all(_bare_receiver(ref_src, base + col) in not_db for col in cols))
                 (fails if db else review).append(
                     f"{c.path}:{no} {'database write call' if db else 'call named like a write (for example Set.delete); read it'}")
             elif methods or writes:
@@ -1057,12 +1128,12 @@ def check_pm1(diff: Diff, repo=None):
     return out
 
 
-def check_pm3(diff: Diff):
+def check_pm3(diff: Diff, repo=None):
     mcp = [c.path for c in diff.changes if any_glob(c.path, MCP_GLOBS)]
     if not mcp:
         return [Result(["PM3", "D2.3"], NA, "no MCP file changed (T12)")]
     pred = lambda p: any_glob(p, MCP_GLOBS) is not None
-    fails, review = _write_hits(diff, pred)
+    fails, review = _write_hits(diff, pred, repo)
     out = [Result(["PM3", "D2.3"], FAIL if fails else PASS,
                   "MCP code gained a mutating call" if fails else "no mutating call in added MCP lines",
                   cap(fails) + ["unknown-tool and missing-auth (503/401) behaviour is still owed by the AI"])]
@@ -1770,7 +1841,7 @@ def run(args) -> int:
             lambda: check_secrets(diff),
             lambda: check_security_patterns(diff),
             lambda: check_workflows(repo_dir, diff, public),
-            lambda: check_pm1(diff, repo_dir), lambda: check_pm3(diff), lambda: check_pm4(diff),
+            lambda: check_pm1(diff, repo_dir), lambda: check_pm3(diff, repo_dir), lambda: check_pm4(diff),
             lambda: check_deps(repo_dir, diff),
             lambda: check_storage_keys(repo_dir, diff),
             lambda: check_bundle(Path(args.bundle_dir) if args.bundle_dir else None, bool(args.results_dir)),
