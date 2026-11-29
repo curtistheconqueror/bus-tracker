@@ -203,8 +203,18 @@ def collect_diff(repo: Path, base: str, head: str) -> Diff:
             errors.append(f"line count mismatch for {ch.path!r}: numstat +{ch.added}/-{ch.removed}, "
                           f"patch +{len(ch.added_lines)}/-{len(ch.removed_lines)}")
 
-    proc = subprocess.run(["git", "grep", "-l", "-F", "@playwright/test", head_sha], cwd=repo, capture_output=True)
-    playwright = {l.split(":", 1)[1] for l in proc.stdout.decode("utf-8", "replace").splitlines() if ":" in l}
+    # Files that import Playwright, at head or at the merge base (a PR that removes the
+    # import or deletes the test still touched a browser test).
+    playwright: set[str] = set()
+    for rev in (head_sha, mb):
+        proc = subprocess.run(["git", "-c", "core.quotePath=false", "grep", "-z", "-l", "-F", "@playwright/test", rev],
+                              cwd=repo, capture_output=True)
+        if proc.returncode not in (0, 1):
+            errors.append(f"git grep for Playwright tests failed at {rev[:12]}")
+            continue
+        for tok in proc.stdout.split(b"\0"):
+            if tok and b":" in tok:
+                playwright.add(shown(raw(tok.split(b":", 1)[1])))
 
     # The patch that is hashed (B3) and applied (B4) is git's own, binary files as binary.
     patch = git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--binary", "--full-index",
@@ -409,8 +419,9 @@ def compute_triggers(diff: Diff | None, cfg: dict, tier: str, repo: str, request
         fired.append(("H10-doc-claims", f"docs changed: {', '.join(docs[:5])}" if docs else "tier == full"))
     if repo == "tradenificent" or tier == "full":
         fired.append(("D3-tradenificent", "repo == tradenificent" if repo == "tradenificent" else "tier == full"))
-    if request == "regate" or prior in ("fail", "pass"):
-        fired.append(("L-regate", "request == regate" if request == "regate" else "earlier run on this PR"))
+    if request == "regate" or prior in ("fail", "pass", "unknown"):
+        fired.append(("L-regate", "request == regate" if request == "regate" else
+                      "earlier runs on this PR could not be read (T6)" if prior == "unknown" else "earlier run on this PR"))
     if request in ("deploy", "last_gate"):
         fired.append(("M-deploy-gate", f"request == {request}"))
     if request in ("routine_pr", "direct_push"):
@@ -722,28 +733,61 @@ DB_CONTEXT = re.compile(r"\.from\(|supabase|\.rpc\(", re.IGNORECASE)
 TRADE_WORDS = re.compile(r"\b(buy|sell|short|go long|enter now|guarantee)", re.IGNORECASE)
 
 
-def _in_comment(text: str, pos: int) -> bool:
-    """True when the hit at pos sits in a comment, not in a request option.
-    A "//" right after ":" is a URL (http://...), not a comment."""
-    head = text[:pos]
-    if re.match(r"\s*(?://|/\*|\*|#|<!--|\{/\*)", text):
-        return True
-    return re.search(r"(?<!:)//|/\*(?!.*\*/)", head) is not None
+def _comment_spans(text: str):
+    """Where this one line holds a comment, as (start, end) spans, found outside
+    string literals. A // or /* inside '...', "..." or `...` (a URL, '*/*') is not
+    a comment, and a /* that closes on the line ends its span there. A line that
+    starts with a bare * reads as code, as in tier-router.yaml: in a diff it may be
+    the inside of a block comment or a continued expression, and the code cannot
+    tell which, so the stricter reading wins."""
+    spans, i, n, quote = [], 0, len(text), None
+    while i < n:
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "'\"`":
+            quote = ch
+        elif text.startswith("//", i):
+            spans.append((i, n))
+            break
+        elif text.startswith("/*", i):
+            close = text.find("*/", i + 2)
+            spans.append((i, n if close < 0 else close + 2))
+            if close < 0:
+                break
+            i = close + 2
+            continue
+        elif text.startswith("<!--", i):
+            close = text.find("-->", i + 4)
+            spans.append((i, n if close < 0 else close + 3))
+            if close < 0:
+                break
+            i = close + 3
+            continue
+        i += 1
+    return spans
 
 
 def _write_hits(diff, pred):
+    """A hit inside a comment is REVIEW. Any hit in code decides the line, so a
+    real call with a comment after it still counts."""
     fails, review = [], []
     for c, no, text in added(diff, pred):
-        m = WRITE_METHOD.search(text)
-        if m and _in_comment(text, m.start()):
-            review.append(f"{c.path}:{no} write method named in a comment; the AI confirms it is not a request")
-        elif m:
+        spans = _comment_spans(text)
+        in_code = lambda m: not any(a <= m.start() < b for a, b in spans)
+        methods = list(WRITE_METHOD.finditer(text))
+        writes = list(DB_WRITE.finditer(text))
+        if any(in_code(m) for m in methods):
             fails.append(f"{c.path}:{no} write method in a request")
-        elif (d := DB_WRITE.search(text)) and _in_comment(text, d.start()):
-            review.append(f"{c.path}:{no} write call named in a comment; the AI confirms it is not code")
-        elif d:
+        elif any(in_code(m) for m in writes):
             (fails if DB_CONTEXT.search(text) else review).append(
                 f"{c.path}:{no} {'database write call' if DB_CONTEXT.search(text) else 'call named like a write (for example Set.delete); read it'}")
+        elif methods or writes:
+            review.append(f"{c.path}:{no} write method or call named in a comment; the AI confirms it is not code")
     return fails, review
 
 
@@ -1015,7 +1059,9 @@ def check_shared_controls(repo: Path, diff: Diff):
                                diff.head, "--", "app", "src"], cwd=repo, capture_output=True)
         users = [l.split(":", 1)[1] for l in proc.stdout.decode().splitlines() if ":" in l]
         users = [u for u in users if u != c.path]
-        ev.append(f"{c.path}: imported by {len(users)} files" + (": " + ", ".join(users) if users else ""))
+        listed = ", ".join(users[:40]) + (f", and {len(users) - 40} more (the AI finds them with git grep)"
+                                         if len(users) > 40 else "")
+        ev.append(f"{c.path}: imported by {len(users)} files" + (": " + listed if users else ""))
     return [Result(["S7b", "T11", "L-070"], REVIEW,
                    "shared control changed; the AI drives the same trigger on every importer", ev)]
 
@@ -1160,7 +1206,7 @@ def check_step_results(diff: Diff, results: Path | None):
     # elsewhere in the file: the PR may have fixed that one and written this one.
     # Errors on unchanged lines are matched to the base by file, code and message, so
     # an old error that only moved because lines were inserted above it stays baseline.
-    for e in sorted(head_errs, key=lambda e: (e[0], e[1]) not in added_at):
+    for e in head_errs:
         k = (e[0], e[2], e[3])
         if (e[0], e[1]) in added_at:
             new.append(e)

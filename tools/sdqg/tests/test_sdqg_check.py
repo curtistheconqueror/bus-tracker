@@ -322,6 +322,22 @@ class WriteCallTests(Base):
         self.assertNotIn("FAIL", status_of(res, "PM1"))
         self.assertIn("REVIEW", status_of(res, "PM1"))
 
+    def test_comment_hides_nothing_real(self):
+        cases = [
+            "supabase.from('t').insert(row); // old: method: 'POST'",
+            "fetch(u, { headers: { Accept: '*/*' }, method: 'POST' });",
+            "fetch('//api.example.com/x', { method: 'POST' });",
+            "fetch(`${base}//v1`, { method: 'POST' });",
+            "/* note */ fetch(u, { method: 'POST' });",
+            "#send() { return fetch(u, { method: 'POST' }); }",
+            "  * 2, fetch(u, { method: 'DELETE' })",
+        ]
+        for line in cases:
+            with self.subTest(line=line):
+                r = self.repo({"app/a.tsx": "export {}\n"}).pr({"app/a.tsx": line + "\n"})
+                _, _, res = r.run()
+                self.assertIn("FAIL", status_of(res, "PM1"))
+
     def test_post_after_a_url_still_fails(self):
         r = self.repo({"app/a.tsx": "export {}\n"}).pr(
             {"app/a.tsx": "fetch('https://x.example/api', { method: 'POST' });\n"})
@@ -629,6 +645,10 @@ class CodeRabbitRoundTests(Base):
         self.assertEqual(res["tier"], "full")
         self.assertNotIn("M8", res["ai_todo"])
         self.assertNotIn("M3", res["ai_todo"])
+        self.assertFalse([x for x in res["ai_todo"] if x.startswith("L") and x[1:2].isdigit()],
+                         "no prior run, so L's steps are not owed")
+        _, _, unk = r.run(prior="unknown")
+        self.assertIn("L1", unk["ai_todo"], "unknown prior runs keep L's steps (T6)")
         _, _, dep = r.run("--label", "sdqg:deploy")
         self.assertIn("M8", dep["ai_todo"])
         self.assertNotIn("B4", dep["ai_todo"], "built CODE rules stay off the to-do list")

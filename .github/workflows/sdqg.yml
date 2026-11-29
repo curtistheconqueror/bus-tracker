@@ -92,12 +92,12 @@ jobs:
           git archive "$MB" | tar -x -C "$BASE_DIR"
           EXPORT=("${PIPESTATUS[@]}")
           if [ -n "$MB" ] && [ "${EXPORT[0]}" = 0 ] && [ "${EXPORT[1]}" = 0 ]; then
-            if git diff --quiet "$MB" HEAD -- package.json package-lock.json; then
+            if git diff --quiet "$MB" HEAD -- ':(glob)**/package.json' ':(glob)**/package-lock.json' ':(glob)**/.npmrc'; then
               # Same manifest and lockfile on both sides, so the head's install is the base's too.
               ln -s "$GITHUB_WORKSPACE/node_modules" "$BASE_DIR/node_modules"; BASE_DEPS=$?
             else
               # The PR changed dependencies: the base gets its own install from its own lockfile.
-              (cd "$BASE_DIR" && npm ci --ignore-scripts) > "$R/install-base.log" 2>&1; BASE_DEPS=$?
+              (cd "$BASE_DIR" && npm ci) > "$R/install-base.log" 2>&1; BASE_DEPS=$?
             fi
             if [ "$BASE_DEPS" = 0 ]; then
               (cd "$BASE_DIR" && npx --no-install tsc --noEmit --pretty false) > "$R/tsc-base.log" 2>&1; echo $? > "$R/tsc-base.exit"
