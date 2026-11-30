@@ -20,6 +20,7 @@ Release source: `0b922a7` (Interlocks INOP was `5486b7d`; the ABS move is `0b922
 
 ```
 $ git diff --name-only 88aa047..0b922a7
+docs/PUBLISH_NEXT.md
 src/components/shared/combo-field.tsx
 src/lib/defects/repair-catalog.ts
 tests/defects.test.mjs
