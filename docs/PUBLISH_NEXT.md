@@ -1,61 +1,17 @@
 # Publish next
 
-**STATUS: ONE RELEASE PENDING ON `main` — application release 224, from `0b922a7`. NOT PUBLISHED.** Curtis asked for it on 2026-11-29 and added the ABS move on 2026-11-30, before it was published. No sync, no storage key, no migration. Codex publishes when Curtis points it at this file.
-
-**What is live:** Sites Version 209 / application release 223, deployed 2026-11-25 23:56:12.045352 UTC from `e0054a9dfca54281bfe112c3d5cd14c76a174e82`. Rollback for 224: Sites 209 at `e0054a9dfca54281bfe112c3d5cd14c76a174e82`.
+**STATUS: NONE PENDING.** Application release 224 is live as Sites Version 210,
+deployed 2026-11-30 21:47:45.318323 UTC from `0b922a79960d74ec0fd550280dc44c3474eab7ca`.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-PR39 MCP remains held and excluded. Publication evidence is in [RELEASES.md](RELEASES.md).
+Previous-live rollback: Sites 209 / application 223 at `e0054a9dfca54281bfe112c3d5cd14c76a174e82`. PR39 MCP remains held and excluded.
 
-| Release | What it is | State |
-| --- | --- | --- |
-| 224 | Pneumatic System gains **Interlocks INOP**, the wording for an operator's "no interlocks" before anybody knows which valve, and Brakes moves **ABS warning** up to second | On `main`, pending publication — **publish this** |
-
-## 224 — Interlocks INOP, and ABS warning moved up
-
-### Source
-
-Release source: `0b922a7` (Interlocks INOP was `5486b7d`; the ABS move is `0b922a7` on top of it). Previous: `88aa047` (the Sites 209 record; live code is `e0054a9`).
-
-```
-$ git diff --name-only 88aa047..0b922a7
-docs/PUBLISH_NEXT.md
-src/components/shared/combo-field.tsx
-src/lib/defects/repair-catalog.ts
-tests/defects.test.mjs
-```
-
-`combo-field.tsx` changes a comment only (the catalog row count, 360 → 361). Proof of no infrastructure change — this returned nothing:
-
-```
-$ git diff --name-only 88aa047..0b922a7 -- supabase package.json package-lock.json .github public worker
-```
-
-### What changed
-
-Curtis: *"many times operators write down on the defect card that the bus has no interlocks. At this time of noting the defect we need another option (Interlocks INOP)."*
-
-1. **Pneumatic System → Interlocks INOP**, placed straight after R-12 service valve and R-14 parking brake valve. It is the symptom before the valve is known. Offered three ways (one symptom wording, one under each valve, or a grouped picker), he chose the one wording.
-2. **It starts as May Stay In Service**, as he chose. It is not added to the downing list.
-3. **Its note** (BEFORE YOU CLOSE THIS) says to edit the same defect to R-12 or R-14 once the valve is traced, so the history stays on one record, and points to Bus Accessories → Doors → Interlock for a fault on the door side. That existing wording is unchanged.
-4. **Brakes → ABS warning moves from fourteenth to second**, behind Brake inspection. Curtis: *"it occurs too frequently to be that low."* Brake inspection stays first because the Down Sheet scanner's review falls back to a category's first wording when the category is changed. The Down Sheet scan prompt lists the catalog in this order, so its text changes; scanned rows are matched by name, not position.
-
-No stored record is rewritten and no rename map is touched. A new wording reads back as itself on an older page; nothing on disk depends on it.
-
-### Checks
-
-- `npm test`: 497 tests, 495 pass, 0 fail, 2 skipped (the skips come from the tablet browser tests and are not part of this change). The new test pins the position after R-14, the In Service start, the note's three references and the door wording staying put.
-- `npm run lint`: the one existing warning, in `.remember/tmp`.
-- `npx tsc`: 241, same as before.
-- Cold read by a separate reviewer: no findings on Interlocks INOP. On the ABS move, one: the comment left out the scan prompt's order, fixed in `0b922a7`. A test pins Brake inspection then ABS warning as the first two.
-- Dev browser, Defect Log → + LOG DEFECT: typing "interlock" offers both **Interlock** (Doors) and **Interlocks INOP**. Picking the new one fills the category with 💨 Pneumatic System and shows the note.
-
-### Device check after publishing
-
-In the Defect Log's LOG DEFECT, type "interlock" in SPECIFIC DEFECT OR SYMPTOM, pick Interlocks INOP, read the note and CLOSE without saving. Do the same in the Down Sheet's repair picker. Then open Brakes in either picker and confirm ABS warning is second, under Brake inspection.
+Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+On the actual device, check both the Defect Log and Down Sheet repair pickers: search for Interlocks INOP under Pneumatic System and confirm ABS warning is second under Brakes. Close without saving any real records.
 
 On an iPad or Android tablet, scroll the Down Sheet and confirm the blue strip
 no longer covers rows. Section names and their descriptions should be larger,

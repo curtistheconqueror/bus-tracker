@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-11-25
+Updated: 2026-11-30
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 209 (application release 223)
-Live feature checkpoint: commit e0054a9dfca54281bfe112c3d5cd14c76a174e82
+Live release: Sites Version 210 (application release 224)
+Live feature checkpoint: commit 0b922a79960d74ec0fd550280dc44c3474eab7ca
 
 ## Read this first
 
@@ -23,6 +23,16 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 210 / application release 224 deployed 2026-11-30 21:47:45.318323 UTC from `0b922a79960d74ec0fd550280dc44c3474eab7ca`. Adds Pneumatic System → Interlocks INOP, with a note to refine the same record after diagnosis, and moves ABS warning to second under Brakes, after Brake inspection. No storage, migration, or hosting changes. PR39 remains excluded.
+
+Production build, lint, diff checks, and [CI run 552](https://github.com/curtistheconqueror/bus-tracker/actions/runs/46519529604) passed. Local tests: 495 passed, 0 failed, 2 browser skips; TypeScript 241 existing diagnostics, 0 new. [CodeRabbit PR #69](https://github.com/curtistheconqueror/bus-tracker/pull/69#issuecomment-7292782005) reviewed the exact source and all four changed files. Map, Down Sheet, Defect Log and Fixed Repairs returned HTTP 200, and the live catalog asset matched the build byte for byte. The live Defect Log picker showed Interlocks INOP with its note and ABS warning second. The empty browser profile cannot open the Down Sheet add form without fleet data; no record was created or edited. Physical-device checks remain open.
+
+Native deployment `appgdep_6b0deef47684819187eca0de860f6e50` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_424c9533c5108191952298522ae97f40`. Immediate rollback: Sites 209 / application 223 at `e0054a9dfca54281bfe112c3d5cd14c76a174e82`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_bb9cfbe271708191b6be8cc1cc22d07e`.
+
+No other release is pending.
+
+### Previous publication — Sites 209 / application 223
 
 Sites Version 209 / application release 223 deployed 2026-11-25 23:56:12.045352 UTC from `e0054a9dfca54281bfe112c3d5cd14c76a174e82`. On tablet-size touch viewports only, hides the floating blue information strip that could cover Down Sheet rows. Section names (Off Property, Scheduled, Unscheduled, and Inspection) grow from 11 to 14 px, and their descriptions from 8 to 12 px. Count chips, the black frame, phone and desktop layouts, records, storage, and hosting are unchanged. PR39 remains held.
 
