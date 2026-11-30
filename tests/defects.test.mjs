@@ -295,6 +295,9 @@ test("repair catalog exposes robust category and issue choices", () => {
   assert.ok(Object.entries(REPAIR_OPTIONS).filter(([category]) => category !== "Interior Cleaning").every(([, options]) => options.length >= 5));
   assert.ok(REPAIR_OPTIONS["A/C and HVAC"].includes("Cooling - No cooling"));
   assert.ok(REPAIR_OPTIONS["Brakes"].includes("ABS warning"));
+  // Curtis: ABS "occurs too frequently to be that low". Second, behind the
+  // inspection the scanner review falls back to when the category changes.
+  assert.deepEqual(REPAIR_OPTIONS.Brakes.slice(0,2),["Brake inspection","ABS warning"]);
   assert.ok(REPAIR_OPTIONS["Inspection"].includes("B-12"));
   assert.ok(REPAIR_OPTIONS["Operator/Driver Controls"].includes("Operating Controls - Horn"));
   assert.equal(Object.keys(REPAIR_OPTION_GROUPS["Operator/Driver Controls"])[0], "Driver Seat");
