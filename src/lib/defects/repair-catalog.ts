@@ -292,8 +292,16 @@ export const REPAIR_OPTIONS:Record<string,string[]>={
     Picking one of them here would store a guess where an inspection reads a
     fact. The two "will not release" wordings are the split a mechanic can
     actually make standing at the bus, and they narrow the valve without
-    asserting it. A test holds that no wording in here names either valve. */
- "Brakes":["Brake inspection","Front brake pads","Brake rotors","Rear shoes and drums","Pads / shoes","Rotor / drum","Air brake fault","Brakes sticking / dragging","Brakes will not release - service (after pedal)","Brakes will not release - parking brake","Pulls to R/S when service brakes are applied","Pulls to C/S when service brakes are applied","Brake chamber leaking","ABS warning","Brake mod light","Parking brake","Other brake repair"],
+    asserting it. A test holds that no wording in here names either valve.
+
+    ABS WARNING IS SECOND because it is one of the commonest brake defects and
+    sat fourteenth. Curtis: "it occurs too frequently to be that low." Not
+    first: the Down Sheet scanner's review resets the repair to a category's
+    first wording when the category is changed, and that stays Brake
+    inspection. Order is how the picker draws and the order the Down Sheet
+    scan prompt lists the catalog in (rows come back matched by name, not
+    position); nothing stored moves. */
+ "Brakes":["Brake inspection","ABS warning","Front brake pads","Brake rotors","Rear shoes and drums","Pads / shoes","Rotor / drum","Air brake fault","Brakes sticking / dragging","Brakes will not release - service (after pedal)","Brakes will not release - parking brake","Pulls to R/S when service brakes are applied","Pulls to C/S when service brakes are applied","Brake chamber leaking","Brake mod light","Parking brake","Other brake repair"],
  "Tires and Wheels":["Flat / air leak","Tire replacement","Wheel / rim","Wheel-end repair","Tire wear","Other tire repair"],
  "Battery, Starting and Charging":["Jump / boost bus","Battery replacement","Battery drain","Voltage regulator","Alternator failure","No crank","Crank no start","Intermittent no start","Front start INOP","Rear start INOP","Starter","Solid battery light","Flashing battery light","Starting / charging diagnosis","Cables / terminals","Other starting or charging repair"],
  "Electrical / Multiplex":["MOD light","Multiplex fault","Communication fault","Wiring repair","Fuse / relay","Module replacement","Intermittent electrical","Other electrical repair"],
