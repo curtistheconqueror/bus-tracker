@@ -127,14 +127,24 @@ export function damageLocationLabel(view:DamageView,index:number){
  return point?`${DAMAGE_VIEWS[view].label} · ${point.label}`:"";
 }
 
-export function splitDamageLocation(details:string){
+export function splitDamageLocation(details:string,claimedLocation?:unknown){
+ if(typeof claimedLocation!=="string")return {notes:details,location:""};
  const end=details.lastIndexOf("\n");
  const line=details.slice(end+1);
- return prefixes.includes(line)?{notes:end<0?"":details.slice(0,end),location:line.slice("Damage location: ".length)}
+ return line===`Damage location: ${claimedLocation}`&&prefixes.includes(line)?{notes:end<0?"":details.slice(0,end),location:line.slice("Damage location: ".length)}
   :{notes:details,location:""};
 }
 
 export function appendDamageLocation(notes:string,location:string){
  const line=`Damage location: ${location}`;
  return prefixes.includes(line)?[notes,line].filter(Boolean).join("\n"):notes;
+}
+
+export function detailsWithDamageLocation(category:string,issue:string,notes:string,location:string){
+ const details=showExteriorDamageMap(category,issue)?appendDamageLocation(notes,location):notes;
+ return {details,damageLocation:details!==notes?location:undefined};
+}
+
+export function recordedDamageLocation(defect:{category:string;issue:string;details:string;damageLocation?:string}){
+ return showExteriorDamageMap(defect.category,defect.issue)?splitDamageLocation(defect.details,defect.damageLocation).location:"";
 }

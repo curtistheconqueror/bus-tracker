@@ -84,6 +84,8 @@ export type StructuredDefect={
  category:string;
  issue:string;
  details:string;
+ // Paired with a generated final Details line; older clients still see the location.
+ damageLocation?:string;
  operability:DefectOperability;
  state:DefectState;
  createdAt?:string;
