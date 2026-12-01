@@ -4,7 +4,8 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 210 / application release 224 | Live | 0b922a79960d74ec0fd550280dc44c3474eab7ca | Catalog: adds Interlocks INOP and moves ABS warning to second under Brakes. |
+| 211 / application release 225 | Live | 6717287456d8b9b4366736e99fef91724cc995c7 | Optional four-view Bodywork damage map with 18 zones, Exterior and Interior ordering, phone More shortcut, and location-aware duplicate handling. |
+| 210 / application release 224 | Previous live; rollback | 0b922a79960d74ec0fd550280dc44c3474eab7ca | Catalog: adds Interlocks INOP and moves ABS warning to second under Brakes. |
 | 209 / application release 223 | Previous live; rollback | e0054a9dfca54281bfe112c3d5cd14c76a174e82 | Tablet Down Sheet: remove the floating strip and enlarge section names and descriptions. |
 | 208 / application release 222 | Previous live; rollback | ea7071dc7cd9cb662b93c1e7ffe4aaaf23cbbe4f | Brakes catalog: separate R/S and C/S pull symptoms when service brakes are applied. |
 | 207 / application release 221 | Previous live; rollback | 29538b916d5029ab3c11068424872db2cf2f142b | Tablet Down Sheet: Refresh, Scan + Share, and a closed-by-default Pages overlay. |
@@ -464,3 +465,7 @@ No other release is pending.
 - Production build, lint, diff checks, and [CI run 552](https://github.com/curtistheconqueror/bus-tracker/actions/runs/46519529604) passed. Local tests: 495 passed, 0 failed, 2 browser skips; TypeScript 241 existing diagnostics, 0 new. [CodeRabbit PR #69](https://github.com/curtistheconqueror/bus-tracker/pull/69#issuecomment-7292782005) reviewed the exact source and all four changed files. Map, Down Sheet, Defect Log and Fixed Repairs returned HTTP 200, and the live catalog asset matched the build byte for byte. The live Defect Log picker showed Interlocks INOP with its note and ABS warning second. The empty browser profile cannot open the Down Sheet add form without fleet data; no record was created or edited. Physical-device checks remain open.
 - Saved version: `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_424c9533c5108191952298522ae97f40`; deployment: `appgdep_6b0deef47684819187eca0de860f6e50`; archive: `sha256:c6939958a6d12d687c62c3ae4c6253c8fcabc8f824968b9f8e2a5249f22c18d6`.
 - Immediate rollback: Sites 209 / application 223 at `e0054a9dfca54281bfe112c3d5cd14c76a174e82`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_bb9cfbe271708191b6be8cc1cc22d07e`.
+
+## Release 225 rollback notes
+
+Published to Sites 211 at 2026-12-01 23:28:59.094600 UTC. Previous publication is Sites 210 at `0b922a79960d74ec0fd550280dc44c3474eab7ca`. Rollback to Sites 210 preserves notes and map metadata, but its older client can refuse edits on two unresolved same-issue reports on one bus filed within five days, even when they mark different zones. Refresh devices after publication and prefer a forward fix where practical; do not delete records to bypass the older check.

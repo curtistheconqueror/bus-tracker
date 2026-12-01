@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-11-30
+Updated: 2026-12-01
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 210 (application release 224)
-Live feature checkpoint: commit 0b922a79960d74ec0fd550280dc44c3474eab7ca
+Live release: Sites Version 211 (application release 225)
+Live feature checkpoint: commit 6717287456d8b9b4366736e99fef91724cc995c7
 
 ## Read this first
 
@@ -23,6 +23,16 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 211 / application release 225 deployed 2026-12-01 23:28:59.094600 UTC from `6717287456d8b9b4366736e99fef91724cc995c7`. The Defect Log groups all Bodywork choices with an optional four-view exterior map (18 zones). Exterior Damage is first; Interior Damage is second and uses notes only. The phone More menu has a Damage Map shortcut. Cross-category search remains available, clearly flagged; the map does not change any bus status. Location is mirrored in the existing Details text and Shop Cloud detail JSON; no schema migration, interior diagram or severity controls.
+
+[CodeRabbit reviewed the final PR #70 head](https://github.com/curtistheconqueror/bus-tracker/pull/70#pullrequestreview-6142033283); no actionable findings on the final changes. [CI run 556](https://github.com/curtistheconqueror/bus-tracker/actions/runs/46768414584), lint, build, and diff checks passed; 504 tests passed with two browser skips. Matched reviewed, merged, and built source trees. Live Chromium verified the shortcut, Front / Windshield marking and clearing, Exterior before Interior, and Interior hiding the map, without saving real records. The first load immediately after publish hit a stale dynamic module error, which cleared on reload. Physical-device checks remain open.
+
+Native deployment `appgdep_6b0f583501c88191a7a7830d29fc6087` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_fe84e63577f08191858aa87d1474dea1`. Immediate rollback: Sites 210 / application 224 at `0b922a79960d74ec0fd550280dc44c3474eab7ca`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_424c9533c5108191952298522ae97f40`.
+
+Rollback to Sites 210 preserves notes and map metadata, but its older client can refuse edits on two unresolved same-issue reports on one bus filed within five days, even when they mark different zones. Refresh devices after publication and prefer a forward fix where practical; do not delete records to bypass the older check.
+
+### Previous publication — Sites 210 / application 224
 
 Sites Version 210 / application release 224 deployed 2026-11-30 21:47:45.318323 UTC from `0b922a79960d74ec0fd550280dc44c3474eab7ca`. Adds Pneumatic System → Interlocks INOP, with a note to refine the same record after diagnosis, and moves ABS warning to second under Brakes, after Brake inspection. No storage, migration, or hosting changes. PR39 remains excluded.
 

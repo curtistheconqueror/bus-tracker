@@ -1,15 +1,17 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 224 is live as Sites Version 210,
-deployed 2026-11-30 21:47:45.318323 UTC from `0b922a79960d74ec0fd550280dc44c3474eab7ca`.
+**STATUS: NONE PENDING.** Application release 225 is live as Sites Version 211,
+deployed 2026-12-01 23:28:59.094600 UTC from `6717287456d8b9b4366736e99fef91724cc995c7`.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 209 / application 223 at `e0054a9dfca54281bfe112c3d5cd14c76a174e82`. PR39 MCP remains held and excluded.
+Previous-live rollback: Sites 210 / application 224 at `0b922a79960d74ec0fd550280dc44c3474eab7ca`. PR39 MCP remains held and excluded.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+In the Defect Log, use + Log Defect → Bodywork and the phone More → Damage Map shortcut. Verify Exterior Damage appears first and Interior Damage second. Check all four views at phone and tablet widths, choose and clear a location, then choose Interior Damage to verify the exterior map is hidden. Close without saving real records. Refresh pre-existing tabs if assets are stale.
 
 On the actual device, check both the Defect Log and Down Sheet repair pickers: search for Interlocks INOP under Pneumatic System and confirm ABS warning is second under Brakes. Close without saving any real records.
 
