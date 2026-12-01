@@ -165,6 +165,7 @@ function PartNumberPrompt({busNumber,suggestion,initial,confirm,close}:{
 
 function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,partsMemory,forgetPart:forgetLearned,findingsMemory,forgetFinding:forgetLearnedFinding,shopHours,save,saveFixed,showExisting,countReturn,close,onBusPicked,moveBus}:{draft:LogDraft;fleet:DefectLogFleetBus[];defaultInitials:string;requireInitials:boolean;coachOn:boolean;partsMemory:PartsMemory;forgetPart:(entry:PartMemoryEntry)=>void;findingsMemory:FindingsMemory;forgetFinding:(entry:FindingMemoryEntry)=>void;shopHours:RepairHoursLedger;save:(draft:LogDraft)=>void;saveFixed:(draft:LogDraft)=>void;showExisting:(busId:string,defect:StructuredDefect)=>void;countReturn:(busId:string,defect:StructuredDefect)=>ReportReturnResult;close:()=>void;onBusPicked:(busId:string)=>void;moveBus:(busId:string)=>void}){
  const useMap=showExteriorDamageMap(draft.defect.category,draft.quickIssue);
+ // Keep a marked zone while browsing other categories; only an eligible final choice saves it.
  const [location,setLocation]=useState(()=>useMap?splitDamageLocation(draft.defect.details,draft.defect.damageLocation).location:"");
  const [value,setValue]=useState(()=>useMap?{...draft,defect:{...draft.defect,details:splitDamageLocation(draft.defect.details,draft.defect.damageLocation).notes}}:draft);
  const isBodywork=value.defect.category===BODYWORK_CATEGORY;
@@ -228,13 +229,12 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
     this replaced. Both now say the same thing, which is also what the form did
     before the rows became local state. */
  const clearPartsOnScreen=()=>{setPartsUsed(false);setPartRows([])};
- const chooseCategory=(category:string)=>{clearPartsOnScreen();if(category!==value.defect.category)setLocation("");setValue(current=>({...current,quickIssue:"",rememberScope:undefined,
+ const chooseCategory=(category:string)=>{clearPartsOnScreen();setValue(current=>({...current,quickIssue:"",rememberScope:undefined,
   defect:{...current.defect,category,issue:"",symptoms:[],fluids:undefined,quantity:undefined,unit:undefined,operability:"service",partsUsed:false,partNumber:"",partName:"",parts:undefined}}))};
 
  const chooseIssue=(issue:string,switchTo:string)=>{
   clearPartsOnScreen();
   const category=switchTo||value.defect.category;
-  if(category!==value.defect.category||!showExteriorDamageMap(category,issue))setLocation("");
   const picked=defectCountField(category,issue);
   const oilIssue=isFluidTopUp(category,issue);
   setValue(current=>({...current,quickIssue:issue,rememberScope:undefined,

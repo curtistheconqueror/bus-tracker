@@ -82,3 +82,19 @@ test("Shop Cloud retains map provenance through its existing detail blob",()=>{
  const fromCloud=defectLogPayload([row],now).buses[0].defects[0];
  assert.deepEqual(splitDamageLocation(fromCloud.details,fromCloud.damageLocation),{notes,location});
 });
+
+test("edits may clear or keep their location; new or moved reports and changed known zones still check repeats",()=>{
+ const time="2026-12-01T22:00:00.000Z",category="Bodywork",issue="Exterior damage";
+ const make=(id,zone)=>({id,category,issue,operability:"service",state:"open",createdAt:time,...detailsWithDamageLocation(category,issue,"A note",zone)});
+ const front=make("front","Front · Windshield"),rear=make("rear","Rear · Rear bumper"),cleared=make("front","");
+ const bus={id:"bus",n:"99999",l:"bay-12",s:"service",defects:[front,rear]};
+ assert.equal(recentDefectDuplicate(bus,cleared,time),null);
+ const saved=saveDefectLogRecord([bus],[],bus.id,cleared,false,time);
+ assert.equal(saved.error,null);assert.equal(saved.fleet[0].defects[0].damageLocation,undefined);
+ assert.equal(saved.fleet[0].defects[0].details,"A note");
+ assert.equal(saveDefectLogRecord(saved.fleet,[],bus.id,{...rear,state:"completed"},false,time).error,null);
+ assert.equal(saveDefectLogRecord([bus],[],bus.id,make("new",""),false,time).error,"recent-duplicate");
+ assert.equal(saveDefectLogRecord([bus],[],bus.id,make("front","Rear · Rear bumper"),false,time).error,"recent-duplicate");
+ const another={...bus,id:"another",n:"99998",defects:[{...rear,id:"existing-here"}]};
+ assert.equal(saveDefectLogRecord([bus,another],[],another.id,cleared,false,time).error,"recent-duplicate");
+});
