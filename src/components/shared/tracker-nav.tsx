@@ -4,6 +4,7 @@
    portals outside headers: their stacking contexts must not trap its menu. */
 import {useEffect,useId,useRef,useState,useSyncExternalStore} from "react";
 import {createPortal} from "react-dom";
+import {DAMAGE_MAP_HREF} from "@/src/lib/defects/bodywork-location";
 import {TRACKER_PAGES} from "@/src/lib/settings/tracker-pages";
 import {useAppMode} from "./welcome-gate";
 import {hiddenInLite} from "@/src/lib/settings/lite-mode";
@@ -63,6 +64,7 @@ export default function TrackerNav({active,className}:{active:string;className?:
         opens it - and the row says so, because Curtis once found himself on
         the map "with no warning". It left the Defect Log's ADVANCED ACTIONS,
         where it read as out of place; the map keeps its own button. */}
+    <a className="tracker-more-tool" href={DAMAGE_MAP_HREF} onClick={()=>setMoreOpen(false)}>Damage Map<small>opens a Bodywork defect</small></a>
     <a className="tracker-more-tool" href={OPERATOR_HREF} onClick={()=>setMoreOpen(false)}><span aria-hidden="true">✦</span> AI OPERATOR<small>opens on the map</small></a>
    </div></>}
    <div className="tracker-bottom-nav" role="navigation" aria-label="Main pages">
