@@ -1,3 +1,4 @@
+import {recordedDamageLocation,showExteriorDamageMap} from "./bodywork-location.ts";
 import {defectSupportingDetails,defectSummary,hasWorkState,isUnresolved,mergeReportAttempts,normalizeDefects,ROAD_CALL_KEY,type DefectState,type StructuredDefect} from "./repair-catalog.ts";
 import {applyRoadCall,clearRoadCall,type RoadCallEvent} from "../fleet/road-calls.ts";
 import {estimateFromHours,normalizeRepairTimeEstimate} from "../down-sheet/repair-time-estimates.ts";
@@ -174,8 +175,25 @@ export function activeDefectLogCount(fleet:DefectLogFleetBus[]){
 export const RECENT_DUPLICATE_WINDOW_HOURS=120;
 export const RECENT_DUPLICATE_WINDOW_LABEL="5 days";
 const RECENT_DUPLICATE_WINDOW_MS=RECENT_DUPLICATE_WINDOW_HOURS*60*60*1000;
-function sameDefectChoice(left:StructuredDefect,right:StructuredDefect){return left.category.trim().toLowerCase()===right.category.trim().toLowerCase()&&left.issue.trim().toLowerCase()===right.issue.trim().toLowerCase()}
-export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredDefect,now=new Date().toISOString()){const currentTime=Date.parse(now);if(!Number.isFinite(currentTime)||!incoming.category.trim()||!incoming.issue.trim())return null;return normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id).find(defect=>{if(defect.id===incoming.id||!isUnresolved(defect)||!sameDefectChoice(defect,incoming))return false;const loggedTime=Date.parse(defect.createdAt||defect.updatedAt||"");const age=currentTime-loggedTime;return Number.isFinite(loggedTime)&&age>=0&&age<RECENT_DUPLICATE_WINDOW_MS})||null}
+function sameRepairIdentity(left:StructuredDefect,right:StructuredDefect){
+ return left.category.trim().toLowerCase()===right.category.trim().toLowerCase()&&left.issue.trim().toLowerCase()===right.issue.trim().toLowerCase();
+}
+export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredDefect,now=new Date().toISOString()){
+ const currentTime=Date.parse(now);
+ if(!Number.isFinite(currentTime)||!incoming.category.trim()||!incoming.issue.trim())return null;
+ const current=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id);
+ const location=recordedDamageLocation(incoming);
+ // A report already filed on this bus can be edited or lose its optional
+ // marker. This is not a new report, a bus move, or a change to a known zone.
+ if(showExteriorDamageMap(incoming.category,incoming.issue)&&current.some(defect=>defect.id===incoming.id&&sameRepairIdentity(defect,incoming)&&(!location||recordedDamageLocation(defect)===location)))return null;
+ return current.find(defect=>{
+  if(defect.id===incoming.id||!isUnresolved(defect)||!sameRepairIdentity(defect,incoming))return false;
+  const otherLocation=recordedDamageLocation(defect);
+  if(location&&otherLocation&&otherLocation!==location)return false;
+  const loggedTime=Date.parse(defect.createdAt||defect.updatedAt||""),age=currentTime-loggedTime;
+  return Number.isFinite(loggedTime)&&age>=0&&age<RECENT_DUPLICATE_WINDOW_MS;
+ })||null;
+}
 /* Every defect an active sheet entry is writing to, and the entry doing it.
 
    It used to read only the entry's STATED defectId, which named at most one
@@ -313,7 +331,7 @@ export function saveDefectLogRecord(
    never a partial patch, so reading these straight off the incoming copy is
    what the callers already mean. A future caller that passes a patch would
    have to carry both fields with it. */
-const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
+const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:recordedDamageLocation(incoming)||undefined,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
  const defects=existing?current.map(item=>item.id===defect.id?defect:item):[...current,defect];
  const existingDown=downEntries.find(entry=>entry.defectId===defect.id);
  let nextDown=downEntries;

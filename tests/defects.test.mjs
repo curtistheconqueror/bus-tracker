@@ -26,6 +26,17 @@ const bodyOfSource=(source,name)=>{
  throw new Error(name+" has no balanced body");
 };
 
+test("Bodywork starts with exterior and interior damage and keeps older interior reports selectable",()=>{
+ assert.deepEqual(REPAIR_OPTIONS.Bodywork.slice(0,3),["Exterior damage","Interior damage","Accident damage"]);
+ assert.ok(!REPAIR_OPTIONS.Bodywork.includes("Interior body repair"));
+ assert.deepEqual(migrateRepairIdentity("Bodywork","Interior body repair"),{category:"Bodywork",issue:"Interior damage"});
+ assert.deepEqual(migrateRepairIdentity("Miscellaneous","Interior body repair"),{category:"Miscellaneous",issue:"Interior body repair"});
+ const [legacy]=normalizeDefects([{id:"body-old",category:"Bodywork",issue:"Interior body repair",details:"Rear floor trim cracked",state:"open"}]);
+ assert.equal(legacy.id,"body-old");
+ assert.equal(legacy.issue,"Interior damage");
+ assert.equal(legacy.details,"Rear floor trim cracked");
+});
+
 test("defect normalization preserves future odometer and parts fields",()=>{
  const [defect]=normalizeDefects([{id:"future-defect",category:"Bus Controls",issue:"Horn",details:"No horn",state:"open",operability:"service",odometerMiles:123456,partsUsed:true,parts:[{id:"part-1",partNumber:"HORN-1"}],futureMetadata:{revision:4}}]);
  assert.equal(defect.odometerMiles,123456);

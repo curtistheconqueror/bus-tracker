@@ -84,6 +84,8 @@ import {DOWN_SHEET_STORAGE_KEY as DOWN_KEY,FLEET_STORAGE_KEY as FLEET_KEY,readDo
 import {moveBusToArea} from "@/src/lib/fleet/facility-areas";
 import ShopCloudLive from "@/src/components/shared/shop-cloud-live";
 import AppName from "@/src/components/shared/app-name";
+import BodyworkDamageMap from "@/src/components/defects/bodywork-damage-map";
+import {detailsWithDamageLocation,BODYWORK_CATEGORY,DAMAGE_MAP_PARAM,showExteriorDamageMap,splitDamageLocation} from "@/src/lib/defects/bodywork-location";
 import ComboField from "@/src/components/shared/combo-field";
 import {BROWSE_ALL,CATALOG_OPTIONS,searchCatalogForCategory,searchCategories} from "@/src/lib/defects/defect-search.ts";
 import WelcomeGate from "@/src/components/shared/welcome-gate";
@@ -162,7 +164,11 @@ function PartNumberPrompt({busNumber,suggestion,initial,confirm,close}:{
 }
 
 function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,partsMemory,forgetPart:forgetLearned,findingsMemory,forgetFinding:forgetLearnedFinding,shopHours,save,saveFixed,showExisting,countReturn,close,onBusPicked,moveBus}:{draft:LogDraft;fleet:DefectLogFleetBus[];defaultInitials:string;requireInitials:boolean;coachOn:boolean;partsMemory:PartsMemory;forgetPart:(entry:PartMemoryEntry)=>void;findingsMemory:FindingsMemory;forgetFinding:(entry:FindingMemoryEntry)=>void;shopHours:RepairHoursLedger;save:(draft:LogDraft)=>void;saveFixed:(draft:LogDraft)=>void;showExisting:(busId:string,defect:StructuredDefect)=>void;countReturn:(busId:string,defect:StructuredDefect)=>ReportReturnResult;close:()=>void;onBusPicked:(busId:string)=>void;moveBus:(busId:string)=>void}){
- const [value,setValue]=useState(draft);
+ const useMap=showExteriorDamageMap(draft.defect.category,draft.quickIssue);
+ // Keep a marked zone while browsing other categories; only an eligible final choice saves it.
+ const [location,setLocation]=useState(()=>useMap?splitDamageLocation(draft.defect.details,draft.defect.damageLocation).location:"");
+ const [value,setValue]=useState(()=>useMap?{...draft,defect:{...draft.defect,details:splitDamageLocation(draft.defect.details,draft.defect.damageLocation).notes}}:draft);
+ const isBodywork=value.defect.category===BODYWORK_CATEGORY;
  /* WHAT THE LAST PRESS DID. Both banner buttons used to change nothing a
     person could see: OPEN IT swapped a draft under a component that ignored
     it, and + COUNT THIS RETURN moved an italic number inside a yellow box, or
@@ -459,7 +465,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
  const toggleFluid=(fluid:string)=>updateDefect("fluids",extraFluids.includes(fluid)?extraFluids.filter(item=>item!==fluid):[...extraFluids,fluid]);
  const toggleCheckEngineSymptom=(symptom:string)=>updateDefect("symptoms",selectedSymptoms.includes(symptom)?selectedSymptoms.filter(item=>item!==symptom):[...selectedSymptoms,symptom]);
  const selectedBus=fleet.find(bus=>bus.id===value.busId),saveLabel=draft.defect.createdAt===draft.defect.updatedAt?"SAVE DEFECT":"SAVE UPDATE";
- const recentDuplicate=selectedBus&&value.quickIssue?recentDefectDuplicate(selectedBus,value.defect):null;
+ const recentDuplicate=selectedBus&&value.quickIssue?recentDefectDuplicate(selectedBus,{...value.defect,...detailsWithDamageLocation(value.defect.category,value.quickIssue,value.defect.details.trim(),location)}):null;
  /* Tied to the defect it is about. Without this, counting a return on defect A
     and then changing the repair to one that duplicates defect B left B's
     banner carrying A's number. */
@@ -501,7 +507,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
     comment claims to have fixed. The same `{...existing,...incoming}` trap
     `saveDefectLogRecord` keeps an explicit field list for.
     So the assembler runs LAST, here, where nothing can spread over it. */
- const validateAndSave=(complete:boolean,patch:Partial<StructuredDefect>={},parts?:{rows:DefectPart[];used:boolean})=>{const patched={...value.defect,...patch};const defect=parts?withDefectParts(patched,parts.rows,parts.used):patched;const completed=complete||defect.state==="completed";const initials=(defect.reportedBy||defaultInitials).trim().toUpperCase(),completedBy=(defect.completedBy||defaultInitials).trim().toUpperCase(),details=defect.details.trim(),issue=value.quickIssue||defect.issue,count=defect.quantity;/* ONE RULE, AND THE STEP-BY-STEP HELPER ASKS IT THE SAME QUESTION. This was five inline clauses here and a hand-written copy of the same list in form-coach.ts, and the two had already disagreed about two of them - see src/lib/defects/save-refusal.ts. The messages and their order are unchanged. */const refusal=saveRefusal({busId:value.busId,category:defect.category,issue,count,state:defect.state},{savingAsFixed:completed,requireInitials,completedBy,duplicateAt:recentDuplicate?(recentDuplicate.createdAt||recentDuplicate.updatedAt||"logged"):"",duplicateWhen:recentDuplicate?timeLabel(recentDuplicate.createdAt||recentDuplicate.updatedAt||""):"",duplicateWindow:RECENT_DUPLICATE_WINDOW_LABEL});if(refusal){alert(refusal.message);return}const now=new Date().toISOString(),finalIssue=issue&&issue!=="Manual entry"?issue:details?"Manual entry":"Unspecified issue",finalDraft:LogDraft={...value,onDownSheet:completed?false:value.onDownSheet,defect:{...defect,issue:finalIssue,details,reportedBy:initials,completedBy:completed?completedBy:defect.completedBy,state:completed?"completed":defect.state,completedAt:completed?(defect.completedAt||now):"",deferredAt:completed?undefined:defect.deferredAt,deferredUntil:completed?undefined:defect.deferredUntil,deferredReturnedAt:completed?undefined:defect.deferredReturnedAt}};(completed?saveFixed:save)(finalDraft)};
+ const validateAndSave=(complete:boolean,patch:Partial<StructuredDefect>={},parts?:{rows:DefectPart[];used:boolean})=>{const patched={...value.defect,...patch};const defect=parts?withDefectParts(patched,parts.rows,parts.used):patched;const completed=complete||defect.state==="completed";const initials=(defect.reportedBy||defaultInitials).trim().toUpperCase(),completedBy=(defect.completedBy||defaultInitials).trim().toUpperCase(),issue=value.quickIssue||defect.issue,details=defect.details.trim(),count=defect.quantity;/* ONE RULE, AND THE STEP-BY-STEP HELPER ASKS IT THE SAME QUESTION. This was five inline clauses here and a hand-written copy of the same list in form-coach.ts, and the two had already disagreed about two of them - see src/lib/defects/save-refusal.ts. The messages and their order are unchanged. */const refusal=saveRefusal({busId:value.busId,category:defect.category,issue,count,state:defect.state},{savingAsFixed:completed,requireInitials,completedBy,duplicateAt:recentDuplicate?(recentDuplicate.createdAt||recentDuplicate.updatedAt||"logged"):"",duplicateWhen:recentDuplicate?timeLabel(recentDuplicate.createdAt||recentDuplicate.updatedAt||""):"",duplicateWindow:RECENT_DUPLICATE_WINDOW_LABEL});if(refusal){alert(refusal.message);return}const now=new Date().toISOString(),finalIssue=issue&&issue!=="Manual entry"?issue:details?"Manual entry":"Unspecified issue",finalDraft:LogDraft={...value,onDownSheet:completed?false:value.onDownSheet,defect:{...defect,issue:finalIssue,...detailsWithDamageLocation(defect.category,issue,details,location),reportedBy:initials,completedBy:completed?completedBy:defect.completedBy,state:completed?"completed":defect.state,completedAt:completed?(defect.completedAt||now):"",deferredAt:completed?undefined:defect.deferredAt,deferredUntil:completed?undefined:defect.deferredUntil,deferredReturnedAt:completed?undefined:defect.deferredReturnedAt}};(completed?saveFixed:save)(finalDraft)};
  const submit=(event:React.FormEvent)=>{event.preventDefault();validateAndSave(false)};
  return <div className="log-shade" onMouseDown={event=>{if(event.target===event.currentTarget)close()}}>
   {partPrompt&&<PartNumberPrompt
@@ -543,7 +549,9 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
         you anything, so a mechanic had to know a wiper motor lives under Bus
         Accessories before he could log one. Now he types "wiper motor", picks
         it, and the category fills itself in behind him. */}
-    <ComboField label="SPECIFIC DEFECT OR SYMPTOM" className="wide" coach="issue" browseFirst
+    <section className={isBodywork?"bodywork-defect-section":"standard-defect-picker"} aria-label={isBodywork?"Bodywork":undefined}>
+     {isBodywork&&<h3>Bodywork</h3>}
+     <ComboField label="SPECIFIC DEFECT OR SYMPTOM" className="wide" coach="issue" browseFirst
      openWhen={value.defect.category}
      value={value.quickIssue}
      display={value.quickIssue?issueDisplay(value.quickIssue,value.defect.category):""}
@@ -594,6 +602,8 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
          which is exactly the case that matters: typing "wiper motor" cold and
          picking it has to fill Bus Accessories in behind you. */
      onPick={(issue,option)=>chooseIssue(issue,option?.category||"")}/>
+     {showExteriorDamageMap(value.defect.category,value.quickIssue)&&<BodyworkDamageMap location={location} select={setLocation}/>}
+    </section>
     {/* Shown where the choice was just made, not behind Advanced Details. The
         point is to reach somebody standing at the bus before they walk away
         thinking a missing cap is only a missing cap. */}
@@ -991,6 +1001,15 @@ export default function DefectLog(){
   return ()=>window.removeEventListener(QUICK_FILTER_EVENT,receive);
  },[]);
  const [editing,setEditing]=useState<LogDraft|null>(null);
+ useEffect(()=>{
+  const url=new URL(window.location.href);
+  if(url.searchParams.get(DAMAGE_MAP_PARAM)!=="1")return;
+  url.searchParams.delete(DAMAGE_MAP_PARAM);
+  window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
+  const draft=newDraft();
+  setEditing({...draft,defect:{...draft.defect,category:BODYWORK_CATEGORY}});
+ },[]);
+
  const [mysterySlot,setMysterySlot]=useState("#edf3ff");
  const [hydrated,setHydrated]=useState(false);
  const [expandedBusIds,setExpandedBusIds]=useState<string[]>([]);

@@ -84,6 +84,8 @@ export type StructuredDefect={
  category:string;
  issue:string;
  details:string;
+ // Paired with a generated final Details line; older clients still see the location.
+ damageLocation?:string;
  operability:DefectOperability;
  state:DefectState;
  createdAt?:string;
@@ -318,7 +320,7 @@ export const REPAIR_OPTIONS:Record<string,string[]>={
  "Fuel Delivery":["Fuel leak","Low fuel pressure","Fuel pump","Injector","Fuel filter","Fuel control fault","Other fuel repair"],
  "Bus Accessories":["Doors - Front door","Doors - Front door will not open","Doors - Front door will not close","Doors - Front door opens / closes slowly","Doors - Rear door","Doors - Rear door will not open","Doors - Rear door will not close","Doors - Rear door opens / closes slowly","Doors - Door controls","Doors - Interlock","Doors - Other door defect","Ramp, Lift and Kneeler - Wheelchair ramp","Ramp, Lift and Kneeler - Ramp not working","Ramp, Lift and Kneeler - Ramp no power","Ramp, Lift and Kneeler - Ramp will not deploy","Ramp, Lift and Kneeler - Ramp will not stow","Ramp, Lift and Kneeler - Ramp will not lock","Ramp, Lift and Kneeler - Ramp does not fully cycle","Ramp, Lift and Kneeler - Kneeler","Ramp, Lift and Kneeler - Kneeler not functioning correctly","Ramp, Lift and Kneeler - Kneeler sits too high","Ramp, Lift and Kneeler - Wheelchair lift","Ramp, Lift and Kneeler - Other ramp, lift or kneeler defect","Wheelchair Securement - Q'STRAINT switch (curbside)","Wheelchair Securement - Q'STRAINT switch (roadside)","Wheelchair Securement - Securement straps / retractor (curbside)","Wheelchair Securement - Securement straps / retractor (roadside)","Wheelchair Securement - Flip-up bench seat (curbside)","Wheelchair Securement - Flip-up bench seat (roadside)","Wheelchair Securement - Occupant lap / shoulder belt","Wheelchair Securement - Other securement defect","Stop Request - Stop request INOP (curbside)","Stop Request - Stop request INOP (roadside)","Stop Request - Stop request INOP (wheelchair area - curbside)","Stop Request - Stop request INOP (wheelchair area - roadside)","Stop Request - Stop request pull cord / line - broken (curbside)","Stop Request - Stop request pull cord / line - broken (roadside)","Stop Request - Stop request chime / tone","Stop Request - Stop request sign / light","Stop Request - Other stop request defect","Bike Rack - Arm replacement","Bike Rack - Loose / pivots","Wipers and Washers - Wiper blade (curbside)","Wipers and Washers - Wiper blade (roadside)","Wipers and Washers - Wiper motor (curbside)","Wipers and Washers - Wiper motor (roadside)","Wipers and Washers - Washer not spraying","Wipers and Washers - Washer nozzle (curbside)","Wipers and Washers - Washer nozzle (roadside)","Wipers and Washers - Washer pump","Wipers and Washers - Washer reservoir / leaking","Wipers and Washers - Other wiper or washer defect"],
  "Lights, Mirrors and Alarms":["Headlights","Brake / tail lights","Turn signal lamps","Marker lights - C/S","Marker lights - R/S","Clearance lights","Interior lights","Back-up alarm","Outside rear view mirror - C/S","Outside rear view mirror - R/S","Interior mirror","Mirror replacement (no body work)","Other light or fixture"],
- "Bodywork":["Accident damage","Body panel","Bumper","Bike rack - bent / replacement","Ramp - complete replacement (beyond repair)","IBS screen pole - broken","Glass / windshield cracked or shattered","Mirror damage (body shop)","Interior advertising panel / ad card rack - loose or hanging (C/S)","Interior advertising panel / ad card rack - loose or hanging (R/S)","Passenger seat - loose","Passenger seat - missing","Passenger seat - damaged","Passenger assist handle / hanging strap - loose or broken","Passenger grab rail / stanchion - loose or damaged","Paint","Interior body repair","Other bodywork"],
+ "Bodywork":["Exterior damage","Interior damage","Accident damage","Body panel","Bumper","Bike rack - bent / replacement","Ramp - complete replacement (beyond repair)","IBS screen pole - broken","Glass / windshield cracked or shattered","Mirror damage (body shop)","Interior advertising panel / ad card rack - loose or hanging (C/S)","Interior advertising panel / ad card rack - loose or hanging (R/S)","Passenger seat - loose","Passenger seat - missing","Passenger seat - damaged","Passenger assist handle / hanging strap - loose or broken","Passenger grab rail / stanchion - loose or damaged","Paint","Other bodywork"],
  /* INTERLOCKS INOP IS THE SYMPTOM, BEFORE ANYBODY KNOWS WHICH VALVE. Curtis:
     "many times operators write down on the defect card that the bus has no
     interlocks. At this time of noting the defect we need another option."
@@ -1203,6 +1205,7 @@ const CATEGORY_ISSUE_RENAMES:Record<string,Record<string,string>>={
   "Other transmission repair":"Other transmission or drivetrain repair",
  },
  "Bodywork":{
+  "Interior body repair":"Interior damage",
   "Mirror":"Mirror damage (body shop)",
   "Glass / windshield":"Glass / windshield cracked or shattered",
  },
