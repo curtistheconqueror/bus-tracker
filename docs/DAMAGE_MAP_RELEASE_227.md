@@ -2,11 +2,19 @@
 
 The browser app and Shop Cloud keep a separate revision for the map. A notes-only
 edit does not make an old map newer. Clearing the map records an empty revision
-so older content cannot bring the marks back. An open editor based on an older
-revision refuses to save and keeps the draft open. Two deliberate offline edits
-to the same map are not automatically combined; avoid editing the same report on
-two devices while offline. Whole-board replacement from a Master Import is a
-separate, deliberately destructive operation and is not a merge.
+so older content cannot bring the marks back. A stale draft that changed the
+marks stays open; a notes-only draft can save without replacing the latest map.
+Undo and Clear all are draft controls only. Saving changed marks does not
+create a post-save Undo action. Use the normal Mark as Fixed or Delete actions
+for the saved report; those actions are separate from placing or removing Xs. Independent offline edits to the same map choose a consistent
+winner rather than merging; avoid editing the same report on two disconnected
+devices. Master Import is a separate whole-board replacement.
+
+When sending a versioned map, the app checks the shop's accepted copy before
+recording it as synced. If the shop accepted a different version, only the map
+is reconciled and a map edited again while sending is left alone. Revisions
+more than seven days ahead are rejected to prevent invalid ranks from blocking
+ordinary edits.
 
 Before publishing the application, apply the reviewed
 `supabase/migrations/0003_keep_newest_damage_map.sql` to the existing production
@@ -21,6 +29,6 @@ must not change any actual fleet record.
 The prior app can display one X only. Once a current app has saved a map
 revision, refresh an older tab before editing it. Its ordinary record changes
 still sync, but its unversioned or same-revision map edits cannot override the
-accepted map in Shop Cloud. If the app rolls back, leave the additive trigger
+accepted map in Shop Cloud. If the app rolls back, leave the map-aware trigger
 in place to protect existing marks until the forward fix. Do not remove Xs or
 change an actual report to test a release.

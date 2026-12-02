@@ -182,6 +182,7 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
   const saved=await evalPage('JSON.parse(localStorage.getItem("pace-board-v1")).buses.find(bus=>bus.id==="damage-browser-fixture").defects');
   assert.equal(saved.length,1,"the same report is edited, not one defect per X");
   assert.equal(saved[0].id,fixture.id);
+  assert.equal(await evalPage(exists(".feed-undo")),false,"saving marks never offers a post-save map or whole-report Undo");
   assert.deepEqual(saved[0].damageMarks,expected,"all three Xs and their views are saved through the real form");
   const initialDocument=await evalPage("performance.timeOrigin");
   await call("Page.reload",{ignoreCache:true});

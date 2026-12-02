@@ -295,17 +295,10 @@ export function findFleetDefect(fleet:DefectLogFleetBus[],id:string){
  return undefined;
 }
 
-export function restoreDamageMapUndo(before:DefectLogFleetBus[],previousDown:DefectLogDownEntry[],current:DefectLogFleetBus[],currentDown:DefectLogDownEntry[],edit:{id:string;revision:string;savedAt:string},now:string){
- const live=findFleetDefect(current,edit.id);
- if(!live||damageMapRevision(live.damageMapEditedAt)!==edit.revision||Date.parse(live.updatedAt??"")!==Date.parse(edit.savedAt))return null;
- for(const bus of before){
-  const previous=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id).find(defect=>defect.id===edit.id);
-  if(!previous)continue;
-  const wasOnSheet=previousDown.some(entry=>entry.defectId===edit.id&&entry.workflow!=="Completed");
-  const undone=saveDefectLogRecord(current,currentDown,bus.id,{...previous,damageMapEditedAt:edit.revision},wasOnSheet,now);
-  return undone.error?null:undone;
- }
- return null;
+// Map Undo belongs only in the draft. A saved mark change never creates
+// a whole-report Undo entry; existing lifecycle actions still own the report.
+export function canUndoSavedDefect(previous:StructuredDefect|undefined,saved:StructuredDefect|undefined){
+ return damageMapRevision(previous?.damageMapEditedAt)===damageMapRevision(saved?.damageMapEditedAt);
 }
 
 export function saveDefectLogRecord(

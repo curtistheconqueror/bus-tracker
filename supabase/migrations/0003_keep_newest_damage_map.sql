@@ -9,14 +9,17 @@ declare
   revision_pattern constant text := '^[0-9]{16}-[0-9a-f]{32}$';
   old_revision text := old.detail->>'damageMapEditedAt';
   new_revision text := new.detail->>'damageMapEditedAt';
-  old_has_revision boolean := coalesce(old_revision ~ revision_pattern, false);
-  incoming_map_wins boolean := coalesce(new_revision ~ revision_pattern, false)
+  -- Same bound as the client. Text ordering avoids parsing malformed ranks.
+  max_rank text := lpad((floor(extract(epoch from statement_timestamp()) * 1000)::bigint + 604800000)::text, 16, '0');
+  old_has_revision boolean := coalesce(old_revision ~ revision_pattern and left(old_revision, 16) collate "C" <= max_rank collate "C", false);
+  incoming_map_wins boolean := coalesce(new_revision ~ revision_pattern and left(new_revision, 16) collate "C" <= max_rank collate "C", false)
     and (not old_has_revision or new_revision collate "C" > old_revision collate "C");
   map_source jsonb;
   field_name text;
   discarded_location text;
   kept_location text;
   suffix text;
+  map_writer text := new.device_label;
 begin
   if new.updated_at < old.updated_at then
     -- No stale row can resurrect or delete a record. An active row with a
@@ -26,12 +29,18 @@ begin
     end if;
     map_source := new.detail;
     new := old;
+    -- Realtime devices must see the actual map writer, not suppress it as an echo.
+    new.device_label := map_writer;
   elsif old_has_revision and not incoming_map_wins then
     -- Lost or equal revisions cannot alter the accepted map, even if the
     -- rest of the row is newer. Missing keys after a clear stay missing.
     map_source := old.detail;
   end if;
 
+  if map_source is null and new_revision is not null and not coalesce(new_revision ~ revision_pattern and left(new_revision, 16) collate "C" <= max_rank collate "C", false) then
+    -- An invalid rank is never stored as a predecessor.
+    new.detail := new.detail - 'damageMapEditedAt';
+  end if;
   if map_source is not null then
     discarded_location := new.detail->>'damageLocation';
     kept_location := map_source->>'damageLocation';

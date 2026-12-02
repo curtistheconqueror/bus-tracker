@@ -32,6 +32,8 @@ import {
  type SyncEntry,
 } from "./cloud-sync.ts";
 import {LIVE_TABLES,type LiveChange} from "./cloud-live.ts";
+import {damageMapRevision,sameDamageMap} from "../defects/bodywork-location.ts";
+import type {StructuredDefect} from "../defects/repair-catalog.ts";
 
 type LiveChannel={
  on(event:"postgres_changes",filter:{event:string;schema:string;table:string},handler:(payload:{new?:Record<string,unknown>})=>void):LiveChannel;
@@ -52,6 +54,7 @@ type SupabaseLike={
   select(columns:string):{
    is(column:string,value:null):Paged;
    not(column:string,operator:"is",value:null):Paged;
+   in(column:string,values:string[]):Promise<{data:CloudRow[]|null;error:{message:string}|null}>;
   };
  };
 };
@@ -213,7 +216,34 @@ export type PushInput={
  removedEntries?:RemovedEntries;
 };
 
-export type PushResult=CloudOutcome&{sent:SentFingerprints;pushed:number;pending:number};
+export type MapReadback={submitted:StructuredDefect;accepted:StructuredDefect};
+export type PushResult=CloudOutcome&{sent:SentFingerprints;pushed:number;pending:number;mapReadbacks?:MapReadback[]};
+
+function rowMapRevision(row:CloudRow){
+ const detail=row.detail;
+ return detail&&typeof detail==="object"?damageMapRevision((detail as Record<string,unknown>).damageMapEditedAt):"";
+}
+export async function confirmShopCloudMaps(supabase:Pick<SupabaseLike,"from">,changed:CloudRow[],now:string){
+ const maps=changed.filter(row=>rowMapRevision(row));
+ const readbacks:MapReadback[]=[];
+ for(let offset=0;offset<maps.length;offset+=100){
+  const batch=maps.slice(offset,offset+100);
+  const {data,error}=await supabase.from("bus_defects").select("defect_id,fleet_number,category,issue,details,detail,deleted_at").in("defect_id",batch.map(row=>String(row.defect_id)));
+  if(error)throw Error(error.message);
+  const returned=new Map((data??[]).map(row=>[row.defect_id,row]));
+  for(const sent of batch){
+   const actual=returned.get(sent.defect_id);
+   if(!actual||actual.deleted_at)throw Error("The shop could not confirm a saved damage map. Get the latest repair before editing its marks.");
+   if(!rowMapRevision(actual))throw Error("The shop did not confirm the damage-map revision.");
+   const decode=(row:CloudRow)=>defectLogPayload([row],now).buses[0]?.defects[0];
+   const submitted=decode(sent),accepted=decode(actual);
+   if(!submitted||!accepted)throw Error("The shop's damage-map confirmation was incomplete.");
+   if(rowMapRevision(sent)!==rowMapRevision(actual)||!sameDamageMap(submitted,accepted))readbacks.push({submitted,accepted});
+  }
+ }
+ return readbacks;
+}
+
 
 /* One table's worth of writes, split by the one distinction Postgres enforces.
 
@@ -323,7 +353,8 @@ export async function cloudPush(input:PushInput):Promise<PushResult>{
 
   const error=await executePushPlan(supabase,pushPlan(busChange.changed,defectChange.changed,entryChange.changed));
   if(error)return {...failed(new Error(error.message)),sent,pushed:0,pending:outstanding};
-  return {ok:true,phase:"idle",message:"",sent:fingerprints,pushed:outstanding,pending:0};
+  const mapReadbacks=await confirmShopCloudMaps(supabase,defectChange.changed,now);
+  return {ok:true,phase:"idle",message:mapReadbacks.length?"Kept the damage marks accepted by the shop.":"",sent:fingerprints,pushed:outstanding,pending:0,mapReadbacks};
  }catch(error){
   /* The fingerprints are NOT advanced on failure, so the next attempt sends the
      same work again rather than believing it already went. */

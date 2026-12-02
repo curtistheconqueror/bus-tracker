@@ -8,7 +8,8 @@ create table public.bus_defects (
   details text not null,
   deleted_at timestamptz,
   updated_at timestamptz not null,
-  synced_at timestamptz not null
+  synced_at timestamptz not null,
+  device_label text not null
 );
 -- The original Defect Log trigger has to be replaced, not run alongside 0003.
 create function public.keep_newest_write() returns trigger language plpgsql as $$
@@ -40,7 +41,7 @@ begin
   end if;
   insert into public.bus_defects values
     ('fixture','open',jsonb_build_object('damageMapEditedAt',r1,'damageMark',rear,'damageMarks',jsonb_build_array(front,rear)),
-     'Before',null,'2026-12-01T22:00:00Z','2026-12-01T22:00:00Z');
+     'Before',null,'2026-12-01T22:00:00Z','2026-12-01T22:00:00Z','first');
 
   update public.bus_defects set detail='{"other":"preserved"}',details='Old tab changes notes',state='completed',
     updated_at='2026-12-01T22:05:00Z';
@@ -51,11 +52,12 @@ begin
   end if;
 
   update public.bus_defects set detail=jsonb_build_object('other','stale','damageMapEditedAt',r2,'damageMark',front),
-    details='Stale prose',state='open',updated_at='2026-12-01T22:04:00Z';
+    details='Stale prose',state='open',updated_at='2026-12-01T22:04:00Z',device_label='delayed writer';
   select * into strict record_row from public.bus_defects;
   if record_row.detail is distinct from jsonb_build_object('other','preserved','damageMapEditedAt',r2,'damageMark',front)
     or record_row.details <> 'Old tab changes notes' or record_row.state <> 'completed'
-    or record_row.updated_at <> '2026-12-01T22:05:00Z'::timestamptz or record_row.synced_at <> now() then
+    or record_row.updated_at <> '2026-12-01T22:05:00Z'::timestamptz or record_row.synced_at <> now()
+    or record_row.device_label <> 'delayed writer' then
     raise exception 'Strictly newer map with an older row must preserve newer notes, status and timestamp';
   end if;
 
@@ -81,6 +83,12 @@ begin
   select * into strict record_row from public.bus_defects;
   if record_row.detail is distinct from jsonb_build_object('damageMapEditedAt',r4) or record_row.details <> 'Replay prose' then
     raise exception 'A newer explicit clear on an older row must survive older coordinates and suffix replay';
+  end if;
+
+  update public.bus_defects set detail=jsonb_build_object('damageMapEditedAt','9999999999999999-ffffffffffffffffffffffffffffffff','damageMark',rear),
+    updated_at='2026-12-01T22:07:00Z';
+  if (select detail from public.bus_defects) is distinct from jsonb_build_object('damageMapEditedAt',r4) then
+    raise exception 'An out-of-range edit cannot replace an accepted map';
   end if;
 
   update public.bus_defects set detail=jsonb_build_object('damageMapEditedAt',r5,'damageMark',rear),

@@ -36,7 +36,7 @@ import {
  writeCloudState,
  writeSentFingerprints,
 } from "@/src/lib/cloud/cloud-sync";
-import {applyCloudPull,LIVE_DEBOUNCE_MS,shouldSyncForChange} from "@/src/lib/cloud/cloud-live";
+import {applyCloudPull,applyMapReadbacks,LIVE_DEBOUNCE_MS,shouldSyncForChange} from "@/src/lib/cloud/cloud-live";
 import {readDownSheetStorage,readFleetStorage} from "@/src/lib/storage/storage";
 
 /* How often a connected device looks for its own unsent work. Long enough that
@@ -99,6 +99,10 @@ export default function ShopCloudLive(){
      merged:readMergedAway(localStorage),
      removedEntries:readRemovedEntries(localStorage),
     });
+    if(pushed.ok&&!applyMapReadbacks(localStorage,pushed.mapReadbacks??[])){
+     writeCloudState(localStorage,{...readCloudState(localStorage),phase:"error",lastError:"The accepted shop damage map could not be saved on this device.",pending:1});
+     return;
+    }
     if(pushed.ok)writeSentFingerprints(localStorage,pushed.sent);
     const before=readCloudState(localStorage);
     writeCloudState(localStorage,{

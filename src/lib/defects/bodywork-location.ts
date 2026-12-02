@@ -178,8 +178,10 @@ export const MAX_DAMAGE_MARKS=256;
 type DamageRecord={category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown;damageMarks?:unknown;damageMapEditedAt?:unknown};
 // A separate clock orders actual map edits, not notes, status changes or
 // replays. A revision with no coordinates is an explicit clear tombstone.
+// Bound clock skew so malformed imports cannot create an unadvanceable rank.
+const DAMAGE_MAP_CLOCK_SLACK_MS=7*24*60*60*1000;
 export function damageMapRevision(value:unknown){
- return typeof value==="string"&&/^\d{16}-[0-9a-f]{32}$/.test(value)?value:"";
+ return typeof value==="string"&&/^\d{16}-[0-9a-f]{32}$/.test(value)&&Number(value.slice(0,16))<=Date.now()+DAMAGE_MAP_CLOCK_SLACK_MS?value:"";
 }
 export function nextDamageMapRevision(value:unknown,now:string){
  const previous=damageMapRevision(value),stamp=Date.parse(now);
