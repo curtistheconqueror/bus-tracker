@@ -32,3 +32,5 @@ still sync, but its unversioned or same-revision map edits cannot override the
 accepted map in Shop Cloud. If the app rolls back, leave the map-aware trigger
 in place to protect existing marks until the forward fix. Do not remove Xs or
 change an actual report to test a release.
+
+Do not rerun `0002_shared_records.sql` after installing `0003_keep_newest_damage_map.sql`. The older script would replace the map-aware Defect Log trigger with the generic update trigger.

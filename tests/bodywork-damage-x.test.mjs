@@ -235,6 +235,8 @@ test("Shop Cloud reports a replaced map and does not discard local edits made wh
  assert.deepEqual(legacySame,{readbacks:[],unconfirmed:[]});
  const missingRevision=await confirmShopCloudMaps(connection({data:[onWire(legacySend)],error:null}),[row],time);
  assert.deepEqual(missingRevision,{readbacks:[],unconfirmed:[submitted.id]});
+ const malformed=onWire({...legacySend,detail:{...legacySend.detail,damageMapEditedAt:"malformed"}});
+ assert.deepEqual(await confirmShopCloudMaps(connection({data:[malformed],error:null}),[legacySend],time),{readbacks:[],unconfirmed:[submitted.id]});
  const legacyMismatchStorage=memoryStorage({[FLEET_STORAGE_KEY]:serializeFleetPayload([{...base,defects:[legacy]}])});
  assert.equal(applyMapReadbacks(legacyMismatchStorage,legacyMismatch.readbacks,()=>{}),true);
  assert.deepEqual(storedDamageMarks(JSON.parse(legacyMismatchStorage.getItem(FLEET_STORAGE_KEY)).buses[0].defects[0]),[b]);

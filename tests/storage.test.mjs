@@ -1453,6 +1453,9 @@ test("saved-defect Undo ignores representation-only changes but protects the ful
  assert.equal(sameStoredUndoSnapshot(expected,reencoded.replace('"details":"note"','"details":""')),false);
  assert.equal(sameStoredUndoSnapshot(expected,reencoded.replace('[{"x":1},{"x":2}]','[{"x":2},{"x":1}]')),false);
  assert.equal(sameStoredUndoSnapshot(expected,reencoded.replace('"version":1','"version":2')),false);
+ assert.equal(sameStoredUndoSnapshot('{"updatedAt":"2026-12-01T22:00:00.000Z"}','{"updatedAt":"2026-12-01T22:00:00+00:00"}'),true);
+ assert.equal(sameStoredUndoSnapshot('{"updatedAt":"2026-12-01T22:00:00.000001Z"}','{"updatedAt":"2026-12-01T22:00:00.000002+00:00"}'),false);
+ assert.equal(sameStoredUndoSnapshot('{"details":"2026-12-01T22:00:00Z"}','{"details":"2026-12-01T22:00:00+00:00"}'),false);
  assert.equal(sameStoredUndoSnapshot(expected,"{"),false);
  assert.equal(sameStoredUndoSnapshot('{"entries":[{"onDownSheet":false}]}','{"entries":[{}]}'),false);
 });

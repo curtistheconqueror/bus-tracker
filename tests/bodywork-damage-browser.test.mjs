@@ -238,6 +238,7 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
    const key="pace-board-v1",before=localStorage.getItem(key),fleet=JSON.parse(before);
    const row=fleet.buses[0].defects[0],rebuilt=Object.fromEntries(Object.entries(row).reverse());
    if(row.completedBy==="")delete rebuilt.completedBy;else rebuilt.completedBy="";
+   rebuilt.updatedAt=row.updatedAt.replace(/Z$/,"+00:00");
    if(${q(note)}!==null)rebuilt.details=${q(note)};
    fleet.buses[0].defects[0]=rebuilt;
    const value=JSON.stringify(fleet);
