@@ -109,7 +109,8 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
     catch(error){if(!/Cannot find context|Execution context was destroyed|Inspected target navigated/.test(error.message))throw error}
     await new Promise(resolve=>setTimeout(resolve,50));
    }
-   assert.fail("Timed out waiting for "+expression);
+   const diagnostic=await evalPage(`({path:location.pathname,ready:document.readyState,storage:localStorage.getItem("pace-board-v1"),text:document.body?.innerText.slice(0,2200)})`);
+   assert.fail("Timed out waiting for "+expression+"; "+JSON.stringify(diagnostic));
   };
   const viewport=async(width,height,touch)=>{
    await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:touch});
@@ -118,9 +119,6 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
   const now=new Date().toISOString();
   const fixture={id:"damage-browser-report",category:"Bodywork",issue:"Exterior damage",state:"open",operability:"service",details:"Synthetic browser check",reportedBy:"QA",createdAt:now,updatedAt:now,source:"defect-log"};
   const fleet=serializeFleetPayload([{id:"damage-browser-fixture",n:"99131",s:"cng",l:"cng-east",defects:[fixture]}]);
-  await call("Page.addScriptToEvaluateOnNewDocument",{source:
-   `if(location.origin===${JSON.stringify(origin)}&&!localStorage.getItem("pace-board-v1"))localStorage.setItem("pace-board-v1",${JSON.stringify(fleet)});`
-  });
   const q=JSON.stringify;
   const exists=selector=>`!!document.querySelector(${q(selector)})`;
   const click=async selector=>{
@@ -154,11 +152,13 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
   };
   await viewport(390,844,true);
   await call("Page.navigate",{url:origin+"/defect-log"});
-  if(await evalPage(exists(".welcome-gate"))){
-   await click(".welcome-gate .welcome-full");
-   await click(".welcome-step-skip");
-   await wait("!document.querySelector('.welcome-gate')");
-  }
+  await wait(`location.origin===${q(origin)}&&document.readyState==="complete"`);
+  await evalPage(`{localStorage.setItem("pace-board-v1",${q(fleet)});localStorage.setItem("pace-app-mode-v1",'{"mode":"full","answered":true}')}`);
+  const seededAt=await evalPage("performance.timeOrigin");
+  await call("Page.reload",{ignoreCache:true});
+  await wait(`performance.timeOrigin!==${seededAt}&&document.readyState==="complete"`);
+  const fixtureId=await evalPage('JSON.parse(localStorage.getItem("pace-board-v1")).buses[0].defects[0].id');
+  assert.equal(fixtureId,fixture.id,"synthetic report remains in local storage after reload");
   const openReport=async()=>{
    await wait(exists(".log-group-header"));
    if(await evalPage('document.querySelector(".log-group-header").getAttribute("aria-expanded")==="false"'))await click(".log-group-header");
