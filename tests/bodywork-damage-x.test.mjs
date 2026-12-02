@@ -226,6 +226,18 @@ test("Shop Cloud reports a replaced map and does not discard local edits made wh
  const legacySend=defectRow(legacy,base.n,config,time);
  const legacyResult=await confirmShopCloudMaps(connection({data:[selected],error:null}),[legacySend],time);
  assert.equal(legacyResult.readbacks.length,1,"an old unversioned copy still confirms the shop's versioned map");
+ const onWire=row=>JSON.parse(JSON.stringify(row));
+ const anotherLegacy=onWire(defectRow({...legacy,damageMark:b},base.n,config,time));
+ const legacyMismatch=await confirmShopCloudMaps(connection({data:[anotherLegacy],error:null}),[legacySend],time);
+ assert.equal(legacyMismatch.readbacks.length,1,"legacy disagreement reconciles the shop's actual marks");
+ assert.deepEqual(legacyMismatch.unconfirmed,[]);
+ const legacySame=await confirmShopCloudMaps(connection({data:[onWire(legacySend)],error:null}),[legacySend],time);
+ assert.deepEqual(legacySame,{readbacks:[],unconfirmed:[]});
+ const missingRevision=await confirmShopCloudMaps(connection({data:[onWire(legacySend)],error:null}),[row],time);
+ assert.deepEqual(missingRevision,{readbacks:[],unconfirmed:[submitted.id]});
+ const legacyMismatchStorage=memoryStorage({[FLEET_STORAGE_KEY]:serializeFleetPayload([{...base,defects:[legacy]}])});
+ assert.equal(applyMapReadbacks(legacyMismatchStorage,legacyMismatch.readbacks,()=>{}),true);
+ assert.deepEqual(storedDamageMarks(JSON.parse(legacyMismatchStorage.getItem(FLEET_STORAGE_KEY)).buses[0].defects[0]),[b]);
  const legacyStorage=memoryStorage({[FLEET_STORAGE_KEY]:serializeFleetPayload([{...base,defects:[legacy]}])});
  assert.equal(applyMapReadbacks(legacyStorage,legacyResult.readbacks,()=>{}),true);
  assert.deepEqual(storedDamageMarks(JSON.parse(legacyStorage.getItem(FLEET_STORAGE_KEY)).buses[0].defects[0]),[b]);

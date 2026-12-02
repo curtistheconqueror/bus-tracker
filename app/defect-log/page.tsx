@@ -79,7 +79,7 @@ import {clockValue,nextOccurrenceISO} from "@/src/lib/defects/deferral-clock";
 import {useAppMode} from "@/src/components/shared/welcome-gate";
 import {hiddenInLite} from "@/src/lib/settings/lite-mode";
 import {exportFleetBoardBackup} from "@/src/lib/storage/fleet-backup";
-import {DOWN_SHEET_STORAGE_KEY as DOWN_KEY,FLEET_STORAGE_KEY as FLEET_KEY,readDownSheetPayload,readFleetPayload,writeFleetStorage,writeFleetStorageResult,writeDownSheetStorageResult,type FleetWriteOptions,type FleetWriteReason,type StorageWriteResult,writeSetting} from "@/src/lib/storage/storage";
+import {DOWN_SHEET_STORAGE_KEY as DOWN_KEY,FLEET_STORAGE_KEY as FLEET_KEY,readDownSheetPayload,readFleetPayload,sameStoredUndoSnapshot,writeFleetStorage,writeFleetStorageResult,writeDownSheetStorageResult,type FleetWriteOptions,type FleetWriteReason,type StorageWriteResult,writeSetting} from "@/src/lib/storage/storage";
 
 import {moveBusToArea} from "@/src/lib/fleet/facility-areas";
 import ShopCloudLive from "@/src/components/shared/shop-cloud-live";
@@ -1737,8 +1737,8 @@ export default function DefectLog(){
    if(batch){removeBatch(batch);return}
    setUndoSnapshot(null);alert("That heat sheet scan is no longer on this device's Defect Log, so there is nothing to undo.");return;
   }
-  if((undoSnapshot.expectedFleet!==undefined&&undoSnapshot.expectedFleet!==localStorage.getItem(FLEET_KEY))||
-     (undoSnapshot.expectedDown!==undefined&&undoSnapshot.expectedDown!==localStorage.getItem(DOWN_KEY))){
+  if((undoSnapshot.expectedFleet!==undefined&&!sameStoredUndoSnapshot(undoSnapshot.expectedFleet,localStorage.getItem(FLEET_KEY)))||
+     (undoSnapshot.expectedDown!==undefined&&!sameStoredUndoSnapshot(undoSnapshot.expectedDown,localStorage.getItem(DOWN_KEY)))){
    setUndoSnapshot(null);alert("Another update arrived after your save. Undo did not replace it.");return;
   }
   if(persist(undoSnapshot.fleet,undoSnapshot.downEntries).ok)setUndoSnapshot(null);

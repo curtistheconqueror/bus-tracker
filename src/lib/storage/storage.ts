@@ -53,6 +53,20 @@ function readCollection<T>(raw:string|null,key:string,currentVersion:number):Col
  return {version,items:value[key] as T[],legacy:false,valid:true,supported:version<=currentVersion,envelope:value};
 }
 
+/* Shop Cloud can re-encode an unchanged record, including supplying the
+   empty completedBy default. Preserve every other value and the array order:
+   this comparison guards undoing a whole fleet and Down Sheet snapshot. */
+export function sameStoredUndoSnapshot(expected:string|null,current:string|null){
+ if(expected===current)return true;
+ const sorted=(value:unknown):unknown=>{
+  if(Array.isArray(value))return value.map(sorted);
+  if(!isRecord(value))return value;
+  return Object.fromEntries(Object.keys(value).filter(key=>!(key==="completedBy"&&value[key]==="")).sort().map(key=>[key,sorted(value[key])]));
+ };
+ try{return JSON.stringify(sorted(JSON.parse(expected??"null")))===JSON.stringify(sorted(JSON.parse(current??"null")))}
+ catch{return false}
+}
+
 function envelopeBase(value:unknown,key:string){
  if(!isRecord(value))return {};
  const next={...value};

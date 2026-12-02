@@ -248,13 +248,11 @@ export async function confirmShopCloudMaps(supabase:Pick<SupabaseLike,"from">,ch
     continue;
    }
    const expectedRevision=rowMapRevision(sent),acceptedRevision=rowMapRevision(actual);
-   // Never treat an invalid or missing version as confirmation of a versioned edit.
-   if(!acceptedRevision){
-    if(expectedRevision||actual.detail&&typeof actual.detail==="object"&&"damageMapEditedAt" in actual.detail)unconfirmed.push(id);
-    continue;
-   }
+   // Legitimate legacy rows still need an authoritative payload comparison.
+   // Reject a malformed stored revision or an unverifiable versioned send.
+   const invalidStoredRevision=!acceptedRevision&&actual.detail&&typeof actual.detail==="object"&&"damageMapEditedAt" in actual.detail;
    const accepted=decode(actual);
-   if(!accepted){unconfirmed.push(id);continue}
+   if(!accepted||invalidStoredRevision||expectedRevision&&!acceptedRevision){unconfirmed.push(id);continue}
    if(expectedRevision!==acceptedRevision||!sameDamageMap(submitted,accepted))readbacks.push({submitted,accepted});
   }
  }

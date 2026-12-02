@@ -222,6 +222,42 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
   sameY(previewCurb,previewFront,"Saved preview view switch");
   sameY(undoFrontY,undoCurbY,"Cross-view Undo");
   sameY(undoCurbY,clearedY,"Clear all");
+  // Cancel the draft edits: the real Save must offer Undo for a notes-only edit.
+  await call("Page.reload",{ignoreCache:true});
+  await wait(`!document.querySelector(${q(editor)}) && ${exists(".log-group-header")}`);
+  const setNote=async note=>{
+   await openReport();
+   await evalPage(`{const field=document.querySelector(".description-label textarea");
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(field,${q(note)});
+    field.dispatchEvent(new Event("input",{bubbles:true}));}`);
+   await click(".save-log");
+   await wait(`!document.querySelector(${q(editor)}) && ${exists(".feed-undo")}`);
+  };
+  const storedNote=()=>evalPage('JSON.parse(localStorage.getItem("pace-board-v1")).buses[0].defects[0].details');
+  const roundTrip=note=>evalPage(`{
+   const key="pace-board-v1",before=localStorage.getItem(key),fleet=JSON.parse(before);
+   const row=fleet.buses[0].defects[0],rebuilt=Object.fromEntries(Object.entries(row).reverse());
+   if(row.completedBy==="")delete rebuilt.completedBy;else rebuilt.completedBy="";
+   if(${q(note)}!==null)rebuilt.details=${q(note)};
+   fleet.buses[0].defects[0]=rebuilt;
+   const value=JSON.stringify(fleet);
+   localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent("storage",{key,newValue:value}));
+   before!==value
+  }`);
+  await setNote("Synthetic notes-only save");
+  assert.equal(await storedNote(),"Synthetic notes-only save");
+  assert.equal(await roundTrip(null),true);
+  await evalPage("window.alert=message=>{window.testUndoAlert=message}");
+  await click(".feed-undo");
+  await wait(`!document.querySelector(".feed-undo")`);
+  assert.equal(await storedNote(),fixture.details,"no-op cloud re-encoding does not cancel Undo");
+  await setNote("Synthetic second notes-only save");
+  assert.equal(await storedNote(),"Synthetic second notes-only save");
+  await roundTrip("A real update from the shop");
+  await click(".feed-undo");
+  await wait(`!document.querySelector(".feed-undo")`);
+  assert.equal(await storedNote(),"A real update from the shop","Undo never overwrites a real intervening update");
+  assert.match(await evalPage("window.testUndoAlert"),/Another update arrived/);
  }finally{
   socket?.close();
   browser.kill();
