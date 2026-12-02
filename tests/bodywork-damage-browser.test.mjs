@@ -158,13 +158,12 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
    await wait("!document.querySelector('.welcome-gate')");
   }
   await wait(exists(draw));
-  await click(".bus-combo .combo-caret");
   const pressBusRow=async selector=>{
    await wait(exists(selector));
    await evalPage(`document.querySelector(${q(selector)}).dispatchEvent(new MouseEvent("mousedown",{bubbles:true,cancelable:true,button:0}))`);
   };
-  // Browse-first shows fleet generations before it shows a bus.
-  await pressBusRow(".bus-combo .combo-group");
+  await pressBusRow(".bus-combo .combo-caret");
+  // A one-generation fixture automatically opens its options.
   await pressBusRow(".bus-combo .combo-option");
   await wait(`document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
   // Persist and reopen before checking geometry, so a last-mark-only save
