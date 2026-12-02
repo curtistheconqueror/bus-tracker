@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {MAX_DAMAGE_MARKS,damageViewBox,legacyDamageMark,makeDamageMark,nudgeDamageMark,readDamageMark,readDamageMarks,storedDamageMark,storedDamageMarks,withDamageMark,withDamageMarks} from "../src/lib/defects/bodywork-location.ts";
-import {recentDefectDuplicate,saveDefectLogRecord} from "../src/lib/defects/defect-log-sync.ts";
+import {MAX_DAMAGE_MARKS,damageMapRevision,damageViewBox,legacyDamageMark,makeDamageMark,nudgeDamageMark,readDamageMark,readDamageMarks,storedDamageMark,storedDamageMarks,withDamageMark,withDamageMarks} from "../src/lib/defects/bodywork-location.ts";
+import {recentDefectDuplicate,restoreDamageMapUndo,saveDefectLogRecord} from "../src/lib/defects/defect-log-sync.ts";
 import {mergeDefectLog} from "../src/lib/storage/section-transfer.ts";
 import {defectLogPayload,defectRow,normalizeCloudConfig} from "../src/lib/cloud/cloud-sync.ts";
 
@@ -142,4 +142,45 @@ test("stale drafts, transfers and cloud snapshots cannot replace a newer mark ed
  assert.deepEqual(storedDamageMarks(mergeDefectLog(first.fleet,transfer).buses[0].defects[0]),[]);
  const sameClock=mergeDefectLog(first.fleet,{buses:[{n:base.n,defects:[{...observed,damageMark:a,damageMarks:undefined}]}]}).buses[0].defects[0];
  assert.deepEqual(storedDamageMarks(sameClock),[a,b]);
+});
+
+
+test("same-clock edits converge; stale notes survive, stale map edits do not",()=>{
+ const a=makeDamageMark("front",210,90),b=makeDamageMark("rear",221,100);
+ const map=(defect,marks,notes)=>({...defect,...withDamageMarks(category,issue,notes,"",marks)});
+ const create=make("race",undefined);
+ const baseline=saveDefectLogRecord([base],[],base.id,create,false,time).fleet;
+ const original=baseline[0].defects[0];
+ const savedA=saveDefectLogRecord(baseline,[],base.id,map(original,[a],"A"),false,time).fleet;
+ const savedB=saveDefectLogRecord(baseline,[],base.id,map(original,[b],"B"),false,time).fleet;
+ const x=savedA[0].defects[0],y=savedB[0].defects[0];
+ assert.equal(x.damageMapEditedAt.slice(0,16),y.damageMapEditedAt.slice(0,16));
+ assert.notEqual(x.damageMapEditedAt,y.damageMapEditedAt);
+ const transfer=defects=>({buses:[{n:base.n,defects}]});
+ const receivedA=mergeDefectLog(savedA,transfer([y])).buses[0].defects[0];
+ const receivedB=mergeDefectLog(savedB,transfer([x])).buses[0].defects[0];
+ assert.equal(receivedA.damageMapEditedAt,receivedB.damageMapEditedAt);
+ assert.deepEqual(storedDamageMarks(receivedA),storedDamageMarks(receivedB));
+ const notes=saveDefectLogRecord(savedA,[],base.id,{...original,details:"My note"},false,time,original);
+ assert.equal(notes.error,null);
+ assert.equal(notes.fleet[0].defects[0].details,"My note");
+ assert.deepEqual(storedDamageMarks(notes.fleet[0].defects[0]),[a]);
+ const change=saveDefectLogRecord(savedA,[],base.id,map(original,[b],"My note"),false,time,original);
+ assert.equal(change.error,"stale-damage-map");
+ assert.equal(damageMapRevision("1796162400000"),"");
+});
+
+test("undo of a saved update writes a newer reversal and preserves unrelated changes",()=>{
+ const a=makeDamageMark("front",210,90),b=makeDamageMark("rear",221,100);
+ const prior=saveDefectLogRecord([base],[],base.id,make("edit",a),false,time).fleet;
+ const savedAt="2026-12-01T22:01:00.000Z";
+ const saved=saveDefectLogRecord(prior,[],base.id,{...prior[0].defects[0],damageMark:b},false,savedAt).fleet;
+ const other={...base,id:"unrelated",n:"99998",defects:[make("unrelated",undefined)]};
+ const edit={id:"edit",revision:saved[0].defects[0].damageMapEditedAt,savedAt};
+ const reverted=restoreDamageMapUndo(prior,[],[...saved,other],[],edit,"2026-12-01T22:02:00.000Z");
+ assert.ok(reverted);
+ assert.equal(reverted.fleet[1],other);
+ assert.deepEqual(storedDamageMarks(reverted.fleet[0].defects[0]),[a]);
+ assert.ok(reverted.fleet[0].defects[0].damageMapEditedAt>edit.revision);
+ assert.equal(restoreDamageMapUndo(prior,[],reverted.fleet,[],edit,savedAt),null);
 });

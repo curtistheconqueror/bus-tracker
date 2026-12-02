@@ -179,7 +179,25 @@ type DamageRecord={category:string;issue:string;details:string;damageLocation?:s
 // A separate clock orders actual map edits, not notes, status changes or
 // replays. A revision with no coordinates is an explicit clear tombstone.
 export function damageMapRevision(value:unknown){
- return typeof value==="string"&&/^\d{13}$/.test(value)?value:"";
+ return typeof value==="string"&&/^\d{16}-[0-9a-f]{32}$/.test(value)?value:"";
+}
+export function nextDamageMapRevision(value:unknown,now:string){
+ const previous=damageMapRevision(value),stamp=Date.parse(now);
+ if(!Number.isSafeInteger(stamp)||stamp<0)return "";
+ const next=BigInt(previous?previous.slice(0,16):"0")+BigInt(1);
+ const rank=(next>BigInt(stamp)?next:BigInt(stamp)).toString().padStart(16,"0");
+ if(rank.length!==16)return "";
+ return rank+"-"+globalThis.crypto.randomUUID().replaceAll("-","");
+}
+export function sameDamageMap(a:DamageRecord,b:DamageRecord){
+ const left=storedDamageMarks(a),right=storedDamageMarks(b);
+ return recordedDamageLocation(a)===recordedDamageLocation(b)&&left.length===right.length&&left.every((mark,i)=>exactDamageMark(mark,right[i]));
+}
+export function withAcceptedDamageMap<T extends DamageRecord>(accepted:DamageRecord,incoming:T):T{
+ const {notes}=splitDamageLocation(incoming.details,incoming.damageLocation);
+ const location=recordedDamageLocation(accepted);
+ return {...incoming,details:appendDamageLocation(notes,location),damageLocation:location||undefined,
+  damageMark:accepted.damageMark,damageMarks:accepted.damageMarks,damageMapEditedAt:accepted.damageMapEditedAt};
 }
 type DamageMapFields={damageMapEditedAt?:unknown;damageLocation?:unknown;damageMark?:unknown;damageMarks?:unknown};
 export function keepNewerDamageMap<T extends DamageMapFields>(local:DamageMapFields,incoming:T):T{

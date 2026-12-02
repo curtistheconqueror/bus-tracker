@@ -10,11 +10,13 @@ separate, deliberately destructive operation and is not a merge.
 
 Before publishing the application, apply the reviewed
 `supabase/migrations/0003_keep_newest_damage_map.sql` to the existing production
-Shop Cloud project using its normal migration process. This adds only a
-before-update trigger on `bus_defects`: no column, data backfill, credentials,
+Shop Cloud project using its normal migration process. This replaces only the
+existing before-update trigger for `bus_defects`: no column, data backfill, credentials,
 access policies, or other tables change. Verify the trigger and function exist.
 CI runs the migration on an isolated PostgreSQL fixture, never on the shop.
-Schema changes and live write tests must not use an actual fleet record.
+A newer map can merge even if its defect row is older; it does not replace
+that row's notes, state, owner, or deletion. Schema checks and live verification
+must not change any actual fleet record.
 
 The prior app can display one X only. Once a current app has saved a map
 revision, refresh an older tab before editing it. Its ordinary record changes
