@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import {spawn,spawnSync} from "node:child_process";
+import {createServer} from "node:http";
+import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {once} from "node:events";
+import {test} from "node:test";
+import {serializeFleetPayload} from "../src/lib/storage/storage.ts";
+import {render} from "./helpers/setup.mjs";
+
+test("Chromium: the real Defect Log saves and reopens all Xs without moving the form",{timeout:85000},async t=>{
+ const candidates=process.env.CHROME_BIN?[process.env.CHROME_BIN]:["google-chrome","chromium","chromium-browser"];
+ const chrome=candidates.find(bin=>spawnSync(bin,["--version"],{timeout:4000}).status===0);
+ if(!chrome){
+  assert.notEqual(process.env.GITHUB_ACTIONS,"true","CI requires Chrome for the Defect Log damage-map regression");
+  t.skip("Chrome unavailable; set CHROME_BIN to run the damage-map check");
+  return;
+ }
+ const profile=await mkdtemp(join(tmpdir(),"fleet-damage-browser-"));
+ const server=createServer(async(req,res)=>{
+  try{
+   const path=new URL(req.url,"http://localhost").pathname;
+   if(req.method!=="GET"){res.writeHead(405);res.end();return}
+   if(path.startsWith("/assets/")){
+    const asset=await readFile(new URL("../dist/client"+path,import.meta.url));
+    res.setHeader("Content-Type",path.endsWith(".css")?"text/css":"text/javascript");
+    res.end(asset);
+   }else if(path==="/defect-log"){
+    const response=await render(req.url);
+    res.writeHead(response.status,{
+     "Content-Type":"text/html",
+     "Content-Security-Policy":"default-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'none'; form-action 'none'",
+    });
+    res.end(await response.text());
+   }else{res.writeHead(404);res.end()}
+  }catch{res.writeHead(500);res.end()}
+ });
+ const browser=spawn(chrome,["--headless","--disable-gpu","--disable-dev-shm-usage","--disable-background-networking",
+  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--no-first-run","--no-default-browser-check","--disable-extensions","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],
+  {stdio:["ignore","ignore","pipe"]});
+ let errors="",socket,browserFailure;
+ browser.stderr.on("data",chunk=>{errors=(errors+chunk).slice(-2000)});
+ let seq=0;
+ const requests=new Map();
+ const stopped=new Promise(resolve=>{
+  const stop=reason=>{
+   browserFailure=Error("Test browser stopped ("+reason+"): "+errors);
+   for(const request of requests.values())request.fail(browserFailure);
+   resolve();
+  };
+  browser.once("exit",(code,signal)=>stop(signal??"exit "+code));
+  browser.once("error",error=>stop(error.message));
+ });
+ const send=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
+  if(browserFailure){reject(browserFailure);return}
+  const id=++seq;
+  const clear=()=>{requests.delete(id);clearTimeout(timer)};
+  const fail=error=>{clear();reject(error)};
+  const timer=setTimeout(()=>fail(Error(method+" timed out: "+errors)),12000);
+  requests.set(id,{fail,reply:message=>{
+   clear();
+   if(message.error)reject(Error(method+": "+message.error.message));
+   else resolve(message.result);
+  }});
+  try{socket.send(JSON.stringify({id,method,params,sessionId}))}catch(error){fail(error)}
+ });
+ try{
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  const origin="http://127.0.0.1:"+server.address().port;
+  const portFile=join(profile,"DevToolsActivePort");
+  let endpoint;
+  const launchDeadline=Date.now()+30000;
+  while(Date.now()<launchDeadline){
+   if(browserFailure)throw browserFailure;
+   let data="";
+   try{data=await readFile(portFile,"utf8")}catch(error){if(error.code!=="ENOENT")throw error}
+   const [port,path]=data.trim().split("\n");
+   if(/^\d+$/.test(port)&&path?.startsWith("/devtools/browser/")){
+    endpoint="ws://127.0.0.1:"+port+path;
+    break;
+   }
+   await new Promise(resolve=>setTimeout(resolve,75));
+  }
+  assert.ok(endpoint,"Chrome did not expose its loopback testing endpoint: "+errors);
+  socket=new WebSocket(endpoint);
+  await Promise.race([
+   once(socket,"open",{signal:AbortSignal.timeout(12000)}),
+   stopped.then(()=>{throw browserFailure}),
+  ]);
+  socket.addEventListener("message",event=>{
+   const message=JSON.parse(event.data);
+   requests.get(message.id)?.reply(message);
+  });
+  const {targetInfos}=await send("Target.getTargets");
+  const targetId=targetInfos.find(target=>target.type==="page")?.targetId;
+  assert.ok(targetId,"Chrome did not launch its blank test tab");
+  const {sessionId}=await send("Target.attachToTarget",{targetId,flatten:true});
+  const call=(method,params)=>send(method,params,sessionId);
+  const evalPage=async expression=>{
+   const outcome=await call("Runtime.evaluate",{expression,returnByValue:true});
+   assert.ok(!outcome.exceptionDetails,outcome.exceptionDetails?.exception?.description);
+   return outcome.result.value;
+  };
+  const wait=async expression=>{
+   for(let i=0;i<60;i++){
+    try{if(await evalPage(expression))return}
+    catch(error){if(!/Cannot find context|Execution context was destroyed|Inspected target navigated/.test(error.message))throw error}
+    await new Promise(resolve=>setTimeout(resolve,50));
+   }
+   const diagnostic=await evalPage(`({path:location.pathname,ready:document.readyState,storage:localStorage.getItem("pace-board-v1"),text:document.body?.innerText.slice(0,2200)})`);
+   assert.fail("Timed out waiting for "+expression+"; "+JSON.stringify(diagnostic));
+  };
+  const viewport=async(width,height,touch)=>{
+   await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:touch});
+   await call("Emulation.setTouchEmulationEnabled",{enabled:touch});
+  };
+  const now=new Date().toISOString();
+  const fixture={id:"damage-browser-report",category:"Bodywork",issue:"Exterior damage",state:"open",operability:"service",details:"Synthetic browser check",reportedBy:"QA",createdAt:now,updatedAt:now,source:"defect-log"};
+  const fleet=serializeFleetPayload([{id:"damage-browser-fixture",n:"99131",s:"cng",l:"cng-east",defects:[fixture]}]);
+  const q=JSON.stringify;
+  const exists=selector=>`!!document.querySelector(${q(selector)})`;
+  const click=async selector=>{
+   await wait(exists(selector));
+   await evalPage(`{const button=document.querySelector(${q(selector)});button.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));button.click()}`);
+  };
+  const pick=async(selector,label)=>{
+   await wait(`[...document.querySelectorAll(${q(selector)})].some(el=>el.textContent.trim().startsWith(${q(label)}))`);
+   await evalPage(`[...document.querySelectorAll(${q(selector)})].find(el=>el.textContent.trim().startsWith(${q(label)})).click()`);
+  };
+  const editor=".log-editor",map=".bodywork-damage-map",draw=map+" svg.bodywork-bus-outline";
+  const preview=".bodywork-mark-preview";
+  const marks=scope=>evalPage(`[...document.querySelectorAll(${q(scope+" .bodywork-damage-x")})].map(el=>el.getAttribute("transform"))`);
+  const view=label=>pick(map+" .bodywork-map-views button",label);
+  const formLandmark=()=>evalPage(`document.querySelector(".description-label").getBoundingClientRect().top-document.querySelector(${q(map)}).getBoundingClientRect().top`);
+  const sameY=(before,after,action)=>assert.ok(Math.abs(after-before)<1,`${action} moved following content by ${after-before}px`);
+  const clickPoint=async(x,y,expected)=>{
+   const screen=await evalPage(`{
+    const svg=document.querySelector(${q(draw)});svg.scrollIntoView({block:"center"});
+    const p=new DOMPoint(${x},${y}).matrixTransform(svg.getScreenCTM());
+    const sx=Math.round(p.x),sy=Math.round(p.y),hit=document.elementFromPoint(sx,sy);
+    const captured=new DOMPoint(sx,sy).matrixTransform(svg.getScreenCTM().inverse());
+    ({sx,sy,onBus:!!hit?.closest(".bodywork-bus-hit"),local:[Math.round(captured.x*10)/10,Math.round(captured.y*10)/10]})
+   }`);
+   assert.ok(screen.onBus,"the visible bus surface must receive the pointer: "+JSON.stringify(screen));
+   for(const type of ["mousePressed","mouseReleased"]){
+    await call("Input.dispatchMouseEvent",{type,x:screen.sx,y:screen.sy,button:"left",clickCount:1});
+   }
+   await wait(`document.querySelectorAll(${q(draw+" .bodywork-damage-x")}).length===${expected}`);
+   return screen.local;
+  };
+  await viewport(390,844,true);
+  await call("Page.navigate",{url:origin+"/defect-log"});
+  await wait(`location.origin===${q(origin)}&&document.readyState==="complete"`);
+  await evalPage(`{localStorage.setItem("pace-board-v1",${q(fleet)});localStorage.setItem("pace-app-mode-v1",'{"mode":"full","answered":true}')}`);
+  const seededAt=await evalPage("performance.timeOrigin");
+  await call("Page.reload",{ignoreCache:true});
+  await wait(`performance.timeOrigin!==${seededAt}&&document.readyState==="complete"`);
+  const fixtureId=await evalPage('JSON.parse(localStorage.getItem("pace-board-v1")).buses[0].defects[0].id');
+  assert.equal(fixtureId,fixture.id,"synthetic report remains in local storage after reload");
+  const openReport=async()=>{
+   await wait(exists(".log-group-header"));
+   if(await evalPage('document.querySelector(".log-group-header").getAttribute("aria-expanded")==="false"'))await click(".log-group-header");
+   await click(".grouped-defect-main");
+   await wait(exists(draw));
+  };
+  await openReport();
+  await wait(`document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
+  // Persist and reopen before checking geometry, so a last-mark-only save
+  // mutant fails at the actual storage boundary regardless of CSS status.
+  const blankY=await formLandmark();
+  const curbA=await clickPoint(57,80,1);
+  const firstY=await formLandmark();
+  const curbB=await clickPoint(238,80,2);
+  await view("Front");
+  const frontY=await formLandmark();
+  const front=await clickPoint(209,91,1);
+  const expected=[["curb",curbA],["curb",curbB],["front",front]].map(([view,[x,y]])=>({view,x,y}));
+  await click(".save-log");
+  await wait(`!document.querySelector(${q(editor)})`);
+  const saved=await evalPage('JSON.parse(localStorage.getItem("pace-board-v1")).buses.find(bus=>bus.id==="damage-browser-fixture").defects');
+  assert.equal(saved.length,1,"the same report is edited, not one defect per X");
+  assert.equal(saved[0].id,fixture.id);
+  assert.equal(await evalPage(exists(".feed-undo")),false,"saving marks never offers a post-save map or whole-report Undo");
+  assert.deepEqual(saved[0].damageMarks,expected,"all three Xs and their views are saved through the real form");
+  const initialDocument=await evalPage("performance.timeOrigin");
+  await call("Page.reload",{ignoreCache:true});
+  await wait(`performance.timeOrigin!==${initialDocument} && ${exists(".log-group-header")}`);
+  if(await evalPage('document.querySelector(".log-group-header").getAttribute("aria-expanded")==="false"'))await click(".log-group-header");
+  await wait(exists(preview+" summary"));
+  assert.match(await evalPage(`document.querySelector(${q(preview+" summary")}).textContent`),/\(3\)/);
+  await click(preview+" summary");
+  await wait(exists(preview+" svg"));
+  const depicted=coordinates=>coordinates.map(([x,y])=>`translate(${x} ${y})`);
+  assert.deepEqual(await marks(preview),depicted([curbA,curbB]));
+  const previewLandmark=()=>evalPage(`document.querySelector(${q(preview)}).getBoundingClientRect().height`);
+  const previewCurb=await previewLandmark();
+  await pick(preview+" button","Front");
+  assert.deepEqual(await marks(preview),depicted([front]));
+  const previewFront=await previewLandmark();
+  await click(".grouped-defect-main");
+  await wait(exists(draw));
+  await view("Curb Side");
+  assert.deepEqual(await marks(draw),depicted([curbA,curbB]));
+  await view("Front");
+  assert.deepEqual(await marks(draw),depicted([front]));
+  await pick(map+" button","Undo last X");
+  assert.deepEqual(await marks(draw),[]);
+  const undoFrontY=await formLandmark();
+  await pick(map+" button","Undo last X");
+  assert.deepEqual(await marks(draw),depicted([curbA]),"undo removes the latest X and follows its view");
+  const undoCurbY=await formLandmark();
+  const clear=map+" .bodywork-mark-actions button:last-child";
+  await evalPage(`document.querySelector(${q(clear)}).focus()`);
+  await click(clear);
+  assert.deepEqual(await marks(draw),[]);
+  assert.equal(await evalPage(`document.activeElement===document.querySelector(${q(draw)})`),true,"focus returns to the drawing after clearing");
+  const clearedY=await formLandmark();
+  sameY(blankY,firstY,"First X");
+  sameY(firstY,frontY,"Editor view switch");
+  sameY(previewCurb,previewFront,"Saved preview view switch");
+  sameY(undoFrontY,undoCurbY,"Cross-view Undo");
+  sameY(undoCurbY,clearedY,"Clear all");
+  // Cancel the draft edits: the real Save must offer Undo for a notes-only edit.
+  await call("Page.reload",{ignoreCache:true});
+  await wait(`!document.querySelector(${q(editor)}) && ${exists(".log-group-header")}`);
+  const setNote=async note=>{
+   await openReport();
+   await evalPage(`{const field=document.querySelector(".description-label textarea");
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(field,${q(note)});
+    field.dispatchEvent(new Event("input",{bubbles:true}));}`);
+   await click(".save-log");
+   await wait(`!document.querySelector(${q(editor)}) && ${exists(".feed-undo")}`);
+  };
+  const storedNote=()=>evalPage('JSON.parse(localStorage.getItem("pace-board-v1")).buses[0].defects[0].details');
+  const roundTrip=note=>evalPage(`{
+   const key="pace-board-v1",before=localStorage.getItem(key),fleet=JSON.parse(before);
+   const row=fleet.buses[0].defects[0],rebuilt=Object.fromEntries(Object.entries(row).reverse());
+   if(row.completedBy==="")delete rebuilt.completedBy;else rebuilt.completedBy="";
+   rebuilt.updatedAt=row.updatedAt.replace(/Z$/,"+00:00");
+   if(${q(note)}!==null)rebuilt.details=${q(note)};
+   fleet.buses[0].defects[0]=rebuilt;
+   const value=JSON.stringify(fleet);
+   localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent("storage",{key,newValue:value}));
+   before!==value
+  }`);
+  await setNote("Synthetic notes-only save");
+  assert.equal(await storedNote(),"Synthetic notes-only save");
+  assert.equal(await roundTrip(null),true);
+  await evalPage("window.alert=message=>{window.testUndoAlert=message}");
+  await click(".feed-undo");
+  await wait(`!document.querySelector(".feed-undo")`);
+  assert.equal(await storedNote(),fixture.details,"no-op cloud re-encoding does not cancel Undo");
+  await setNote("Synthetic second notes-only save");
+  assert.equal(await storedNote(),"Synthetic second notes-only save");
+  await roundTrip("A real update from the shop");
+  await click(".feed-undo");
+  await wait(`!document.querySelector(".feed-undo")`);
+  assert.equal(await storedNote(),"A real update from the shop","Undo never overwrites a real intervening update");
+  assert.match(await evalPage("window.testUndoAlert"),/Another update arrived/);
+ }finally{
+  socket?.close();
+  browser.kill();
+  await stopped;
+  server.closeAllConnections();
+  await new Promise(resolve=>server.close(resolve));
+  await rm(profile,{force:true,recursive:true,maxRetries:3});
+ }
+});

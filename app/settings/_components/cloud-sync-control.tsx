@@ -32,7 +32,7 @@ import {
  type CloudConfig,
  type CloudState,
 } from "@/src/lib/cloud/cloud-sync";
-import {applyCloudPull} from "@/src/lib/cloud/cloud-live";
+import {applyCloudPull,applyMapReadbacks} from "@/src/lib/cloud/cloud-live";
 import {readDownSheetStorage,readFleetStorage} from "@/src/lib/storage/storage";
 
 export default function CloudSyncControl(){
@@ -87,6 +87,11 @@ export default function CloudSyncControl(){
       back on the next pull. */
    removedEntries:readRemovedEntries(localStorage),
   });
+  if(result.ok&&!applyMapReadbacks(localStorage,result.mapReadbacks??[])){
+   remember({...readCloudState(localStorage),phase:"error",lastError:"The accepted shop damage map could not be saved on this device.",pending:1});
+   running.current=false;
+   return false;
+  }
   if(result.ok)writeSentFingerprints(localStorage,result.sent);
   const previous=readCloudState(localStorage);
   remember({
@@ -180,7 +185,8 @@ export default function CloudSyncControl(){
    alert(applied.error+", so nothing changed on this device.");
    return;
   }
-  remember({phase:"idle",lastSyncedAt:new Date().toISOString(),lastError:"",pending:0});
+  const afterPush=readCloudState(localStorage);
+  remember({phase:afterPush.pending?"error":"idle",lastSyncedAt:new Date().toISOString(),lastError:afterPush.pending?afterPush.lastError:"",pending:afterPush.pending});
   alert("The shop's copy was merged in. The tracker will reload now.");
   window.location.reload();
  };

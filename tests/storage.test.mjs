@@ -1443,3 +1443,19 @@ test("whose garage this is lives in one place, so a second one is not a find-and
  const report=await readFile(new URL("../src/lib/reports/fleet-status-report.ts",import.meta.url),"utf8");
  assert.match(report,/clean\(options\.title\)\|\|SITE_ORGANIZATION_CAPS/);
 });
+
+test("saved-defect Undo ignores representation-only changes but protects the full snapshot",async()=>{
+ const {sameStoredUndoSnapshot}=await import("../src/lib/storage/storage.ts");
+ const expected='{"version":1,"buses":[{"id":"bus","defects":[{"id":"d","details":"note","damageMarks":[{"x":1},{"x":2}]}]}]}';
+ const reencoded='{"buses":[{"defects":[{"completedBy":"","damageMarks":[{"x":1},{"x":2}],"details":"note","id":"d"}],"id":"bus"}],"version":1}';
+ assert.equal(sameStoredUndoSnapshot(expected,reencoded),true);
+ assert.equal(sameStoredUndoSnapshot(expected,reencoded.replace('"completedBy":""','"completedBy":"CM"')),false);
+ assert.equal(sameStoredUndoSnapshot(expected,reencoded.replace('"details":"note"','"details":""')),false);
+ assert.equal(sameStoredUndoSnapshot(expected,reencoded.replace('[{"x":1},{"x":2}]','[{"x":2},{"x":1}]')),false);
+ assert.equal(sameStoredUndoSnapshot(expected,reencoded.replace('"version":1','"version":2')),false);
+ assert.equal(sameStoredUndoSnapshot('{"updatedAt":"2026-12-01T22:00:00.000Z"}','{"updatedAt":"2026-12-01T22:00:00+00:00"}'),true);
+ assert.equal(sameStoredUndoSnapshot('{"updatedAt":"2026-12-01T22:00:00.000001Z"}','{"updatedAt":"2026-12-01T22:00:00.000002+00:00"}'),false);
+ assert.equal(sameStoredUndoSnapshot('{"details":"2026-12-01T22:00:00Z"}','{"details":"2026-12-01T22:00:00+00:00"}'),false);
+ assert.equal(sameStoredUndoSnapshot(expected,"{"),false);
+ assert.equal(sameStoredUndoSnapshot('{"entries":[{"onDownSheet":false}]}','{"entries":[{}]}'),false);
+});

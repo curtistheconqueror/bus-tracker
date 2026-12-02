@@ -1,4 +1,4 @@
-import {readDamageMark,recordedDamageLocation,sameDamageMark,storedDamageMark,showExteriorDamageMap} from "./bodywork-location.ts";
+import {damageMapRevision,exactDamageMark,nextDamageMapRevision,sameDamageMap,withAcceptedDamageMap,recordedDamageLocation,sameDamageMark,storedDamageMarks,showExteriorDamageMap} from "./bodywork-location.ts";
 import {defectSupportingDetails,defectSummary,hasWorkState,isUnresolved,mergeReportAttempts,normalizeDefects,ROAD_CALL_KEY,type DefectState,type StructuredDefect} from "./repair-catalog.ts";
 import {applyRoadCall,clearRoadCall,type RoadCallEvent} from "../fleet/road-calls.ts";
 import {estimateFromHours,normalizeRepairTimeEstimate} from "../down-sheet/repair-time-estimates.ts";
@@ -182,20 +182,22 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
  const currentTime=Date.parse(now);
  if(!Number.isFinite(currentTime)||!incoming.category.trim()||!incoming.issue.trim())return null;
  const current=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id);
- const location=storedDamageMark(incoming);
+ const locations=storedDamageMarks(incoming);
  // A report already filed on this bus can be edited or lose its optional
  // marker. This is not a new report, a bus move, or a change to a known zone.
  if(showExteriorDamageMap(incoming.category,incoming.issue)&&current.some(defect=>{
   if(defect.id!==incoming.id||!sameRepairIdentity(defect,incoming))return false;
-  const previous=storedDamageMark(defect);
-  return !location||!!previous&&previous.view===location.view&&previous.x===location.x&&previous.y===location.y;
+  if(!locations.length)return true;
+  const previous=storedDamageMarks(defect);
+  return locations.every(mark=>previous.some(old=>exactDamageMark(old,mark)));
  }))return null;
  return current.find(defect=>{
   if(defect.id===incoming.id||!isUnresolved(defect)||!sameRepairIdentity(defect,incoming))return false;
-  const otherLocation=storedDamageMark(defect);
-  if(location&&otherLocation&&!sameDamageMark(location,otherLocation))return false;
   const loggedTime=Date.parse(defect.createdAt||defect.updatedAt||""),age=currentTime-loggedTime;
-  return Number.isFinite(loggedTime)&&age>=0&&age<RECENT_DUPLICATE_WINDOW_MS;
+  if(!Number.isFinite(loggedTime)||age<0||age>=RECENT_DUPLICATE_WINDOW_MS)return false;
+  if(!locations.length)return true;
+  const existingLocations=storedDamageMarks(defect);
+  return !existingLocations.length||locations.every(mark=>existingLocations.some(old=>sameDamageMark(mark,old)));
  })||null;
 }
 /* Every defect an active sheet entry is writing to, and the entry doing it.
@@ -285,6 +287,20 @@ function attemptsPatch(existing:StructuredDefect|undefined,incoming:StructuredDe
  return merged.length?{reportAttempts:merged}:{};
 }
 
+export function findFleetDefect(fleet:DefectLogFleetBus[],id:string){
+ for(const bus of fleet){
+  const found=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id).find(defect=>defect.id===id);
+  if(found)return found;
+ }
+ return undefined;
+}
+
+// Map Undo belongs only in the draft. A saved mark change never creates
+// a whole-report Undo entry; existing lifecycle actions still own the report.
+export function canUndoSavedDefect(previous:StructuredDefect|undefined,saved:StructuredDefect|undefined){
+ return damageMapRevision(previous?.damageMapEditedAt)===damageMapRevision(saved?.damageMapEditedAt);
+}
+
 export function saveDefectLogRecord(
  fleet:DefectLogFleetBus[],
  downEntries:DefectLogDownEntry[],
@@ -292,11 +308,10 @@ export function saveDefectLogRecord(
  incoming:StructuredDefect,
  onDownSheet:boolean,
  now=new Date().toISOString(),
+ original?:StructuredDefect,
 ){
  const bus=fleet.find(item=>item.id===busId);
  if(!bus)return {fleet,downEntries,error:"missing-bus" as const};
- const duplicate=incoming.issue==="Manual entry"||incoming.issue==="Unspecified issue"?null:recentDefectDuplicate(bus,incoming,now);
- if(duplicate)return {fleet,downEntries,error:"recent-duplicate" as const,duplicate};
  const current=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id);
  const existing=current.find(defect=>defect.id===incoming.id);
  /* Any OTHER bus still holding this id. Checked on every save, not only when
@@ -306,6 +321,15 @@ export function saveDefectLogRecord(
     stray copy being swept up is a repair, not a decision somebody made. */
  const strayOn=busHoldingDefect(fleet,incoming.id,bus.id);
  const leaving=existing?undefined:strayOn;
+ const prior=existing??(leaving?normalizeDefects(leaving.defects,leaving.pendingRepair||"",leaving.id).find(defect=>defect.id===incoming.id):undefined);
+ const revision=damageMapRevision(prior?.damageMapEditedAt);
+ if(prior&&revision!==damageMapRevision(incoming.damageMapEditedAt)){
+  const compatibleCategory=showExteriorDamageMap(original?.category??"",original?.issue??"")===showExteriorDamageMap(incoming.category,incoming.issue);
+  if(!original||original.id!==incoming.id||!compatibleCategory||!sameDamageMap(original,incoming))return {fleet,downEntries,error:"stale-damage-map" as const};
+  incoming=withAcceptedDamageMap(prior,incoming);
+ }
+ const duplicate=incoming.issue==="Manual entry"||incoming.issue==="Unspecified issue"?null:recentDefectDuplicate(bus,incoming,now);
+ if(duplicate)return {fleet,downEntries,error:"recent-duplicate" as const,duplicate};
  const state=incoming.state;
  /* THE TWO FIELDS THAT ARE DELETED RATHER THAN SET TO UNDEFINED are taken from
    the incoming record instead of being left to the spread.
@@ -335,7 +359,12 @@ export function saveDefectLogRecord(
    never a partial patch, so reading these straight off the incoming copy is
    what the callers already mean. A future caller that passes a patch would
    have to carry both fields with it. */
-const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:recordedDamageLocation(incoming)||undefined,damageMark:showExteriorDamageMap(incoming.category,incoming.issue)?readDamageMark(incoming.damageMark):undefined,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
+ const location=recordedDamageLocation(incoming), marks=location?[]:storedDamageMarks(incoming);
+ const before=prior&&!recordedDamageLocation(prior)?storedDamageMarks(prior):[];
+ const changed=location!==(prior?recordedDamageLocation(prior):"")||before.length!==marks.length||before.some((mark,i)=>!exactDamageMark(mark,marks[i]));
+ const damageMapEditedAt=changed?nextDamageMapRevision(revision,now):revision||undefined;
+ if(changed&&!damageMapEditedAt)return {fleet,downEntries,error:"damage-map-revision-unavailable" as const};
+ const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
  const defects=existing?current.map(item=>item.id===defect.id?defect:item):[...current,defect];
  const existingDown=downEntries.find(entry=>entry.defectId===defect.id);
  let nextDown=downEntries;

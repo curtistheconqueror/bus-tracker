@@ -173,14 +173,81 @@ export function legacyDamageMark(label:string){
  }
  return undefined;
 }
-export function storedDamageMark(defect:{category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown}){
- if(!showExteriorDamageMap(defect.category,defect.issue))return undefined;
- // A valid named mark is authoritative if an older client has written one.
- return legacyDamageMark(recordedDamageLocation(defect))||readDamageMark(defect.damageMark);
+// Bound work on imported/synced records, while allowing far more than normal use.
+export const MAX_DAMAGE_MARKS=256;
+type DamageRecord={category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown;damageMarks?:unknown;damageMapEditedAt?:unknown};
+// A separate clock orders actual map edits, not notes, status changes or
+// replays. A revision with no coordinates is an explicit clear tombstone.
+// Bound clock skew so malformed imports cannot create an unadvanceable rank.
+const DAMAGE_MAP_CLOCK_SLACK_MS=7*24*60*60*1000;
+export function damageMapRevision(value:unknown){
+ return typeof value==="string"&&/^\d{16}-[0-9a-f]{32}$/.test(value)&&Number(value.slice(0,16))<=Date.now()+DAMAGE_MAP_CLOCK_SLACK_MS?value:"";
+}
+export function nextDamageMapRevision(value:unknown,now:string){
+ const previous=damageMapRevision(value),stamp=Date.parse(now);
+ if(!Number.isSafeInteger(stamp)||stamp<0)return "";
+ const next=BigInt(previous?previous.slice(0,16):"0")+BigInt(1);
+ const rank=(next>BigInt(stamp)?next:BigInt(stamp)).toString().padStart(16,"0");
+ if(rank.length!==16)return "";
+ return rank+"-"+globalThis.crypto.randomUUID().replaceAll("-","");
+}
+export function sameDamageMap(a:DamageRecord,b:DamageRecord){
+ const left=storedDamageMarks(a),right=storedDamageMarks(b);
+ return recordedDamageLocation(a)===recordedDamageLocation(b)&&left.length===right.length&&left.every((mark,i)=>exactDamageMark(mark,right[i]));
+}
+export function withAcceptedDamageMap<T extends DamageRecord>(accepted:DamageRecord,incoming:T):T{
+ const {notes}=splitDamageLocation(incoming.details,incoming.damageLocation);
+ const location=recordedDamageLocation(accepted);
+ return {...incoming,details:appendDamageLocation(notes,location),damageLocation:location||undefined,
+  damageMark:accepted.damageMark,damageMarks:accepted.damageMarks,damageMapEditedAt:accepted.damageMapEditedAt};
+}
+type DamageMapFields={damageMapEditedAt?:unknown;damageLocation?:unknown;damageMark?:unknown;damageMarks?:unknown};
+export function keepNewerDamageMap<T extends DamageMapFields>(local:DamageMapFields,incoming:T):T{
+ const mine=damageMapRevision(local.damageMapEditedAt),theirs=damageMapRevision(incoming.damageMapEditedAt);
+ if(!mine||theirs>mine)return incoming;
+ // Equal also retains the accepted payload: an older app can modify only
+ // the mirror while copying the same revision it never knew how to advance.
+ return {...incoming,damageMapEditedAt:mine,damageLocation:local.damageLocation,damageMark:local.damageMark,damageMarks:local.damageMarks};
+}
+export function exactDamageMark(left:DamageMark,right:DamageMark){
+ return left.view===right.view&&left.x===right.x&&left.y===right.y;
+}
+export function readDamageMarks(value:unknown):DamageMark[]{
+ if(!Array.isArray(value)||value.length>MAX_DAMAGE_MARKS)return [];
+ const used=new Set<string>();
+ return value.flatMap(item=>{
+  const mark=readDamageMark(item);
+  if(!mark)return [];
+  const key=`${mark.view}:${mark.x}:${mark.y}`;
+  if(used.has(key))return [];
+  used.add(key);return [mark];
+ });
+}
+export function storedDamageMarks(defect:DamageRecord):DamageMark[]{
+ if(!showExteriorDamageMap(defect.category,defect.issue))return [];
+ const legacy=legacyDamageMark(recordedDamageLocation(defect));
+ if(legacy)return [legacy];
+ const primary=readDamageMark(defect.damageMark);
+ const fallback=primary?[primary]:[];
+ const raw=defect.damageMarks;
+ if(!Array.isArray(raw)||raw.length<2||raw.length>MAX_DAMAGE_MARKS)return fallback;
+ const marks=readDamageMarks(raw);
+ if(marks.length!==raw.length)return fallback;
+ // App 226 exposes only the last mark while preserving unknown fields.
+ // A move or clear there affects only that visible slot, not the rest.
+ const last=marks.at(-1);
+ if(primary&&last&&exactDamageMark(last,primary))return marks;
+ const rest=marks.slice(0,-1);
+ return primary?[...rest.filter(mark=>!exactDamageMark(mark,primary)),primary]:rest;
+}
+export function storedDamageMark(defect:DamageRecord){return storedDamageMarks(defect).at(-1)}
+export function withDamageMarks(category:string,issue:string,details:string,legacyLocation:string,marks:readonly DamageMark[]){
+ const named=detailsWithDamageLocation(category,issue,details,legacyLocation);
+ const valid=showExteriorDamageMap(category,issue)&&!named.damageLocation?readDamageMarks(marks):[];
+ return {...named,damageMark:valid.at(-1),damageMarks:valid.length>1?valid:undefined};
 }
 export function withDamageMark(category:string,issue:string,details:string,legacyLocation:string,mark?:DamageMark){
- return {...detailsWithDamageLocation(category,issue,details,legacyLocation),
-  damageMark:showExteriorDamageMap(category,issue)?readDamageMark(mark):undefined};
+ return withDamageMarks(category,issue,details,legacyLocation,mark?[mark]:[]);
 }
 export function sameDamageMark(left:DamageMark,right:DamageMark){
  if(left.view!==right.view)return false;

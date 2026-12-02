@@ -32,6 +32,8 @@ import {
  type SyncEntry,
 } from "./cloud-sync.ts";
 import {LIVE_TABLES,type LiveChange} from "./cloud-live.ts";
+import {damageMapRevision,sameDamageMap,showExteriorDamageMap} from "../defects/bodywork-location.ts";
+import type {StructuredDefect} from "../defects/repair-catalog.ts";
 
 type LiveChannel={
  on(event:"postgres_changes",filter:{event:string;schema:string;table:string},handler:(payload:{new?:Record<string,unknown>})=>void):LiveChannel;
@@ -52,6 +54,7 @@ type SupabaseLike={
   select(columns:string):{
    is(column:string,value:null):Paged;
    not(column:string,operator:"is",value:null):Paged;
+   in(column:string,values:string[]):Promise<{data:CloudRow[]|null;error:{message:string}|null}>;
   };
  };
 };
@@ -213,7 +216,48 @@ export type PushInput={
  removedEntries?:RemovedEntries;
 };
 
-export type PushResult=CloudOutcome&{sent:SentFingerprints;pushed:number;pending:number};
+export type MapReadback={submitted:StructuredDefect;accepted:StructuredDefect}|{submitted:StructuredDefect;deletedAt:string};
+export type PushResult=CloudOutcome&{sent:SentFingerprints;pushed:number;pending:number;mapReadbacks?:MapReadback[]};
+
+function rowMapRevision(row:CloudRow){
+ const detail=row.detail;
+ return detail&&typeof detail==="object"?damageMapRevision((detail as Record<string,unknown>).damageMapEditedAt):"";
+}
+export async function confirmShopCloudMaps(supabase:Pick<SupabaseLike,"from">,changed:CloudRow[],now:string){
+ // A legacy Bodywork row can carry stale marks even without a revision.
+ const maps=changed.filter(row=>row.fleet_number&&(rowMapRevision(row)||showExteriorDamageMap(String(row.category??""),String(row.issue??""))));
+ const readbacks:MapReadback[]=[], unconfirmed:string[]=[];
+ for(let offset=0;offset<maps.length;offset+=100){
+  const batch=maps.slice(offset,offset+100),ids=batch.map(row=>String(row.defect_id));
+  let data:CloudRow[]|null=null;
+  try{
+   const receipt=await supabase.from("bus_defects").select("defect_id,fleet_number,category,issue,details,detail,deleted_at").in("defect_id",ids);
+   if(!receipt.error)data=receipt.data;
+  }catch{/* Only those rows remain pending; a completed push can still pull. */}
+  if(!data){unconfirmed.push(...ids);continue}
+  const returned=new Map(data.map(row=>[row.defect_id,row]));
+  for(const sent of batch){
+   const id=String(sent.defect_id),actual=returned.get(sent.defect_id);
+   const decode=(row:CloudRow)=>defectLogPayload([row],now).buses[0]?.defects[0];
+   const submitted=decode(sent);
+   if(!actual||!submitted){unconfirmed.push(id);continue}
+   if(actual.deleted_at){
+    const deletedAt=String(actual.deleted_at);
+    if(!Number.isFinite(Date.parse(deletedAt))){unconfirmed.push(id);continue}
+    readbacks.push({submitted,deletedAt});
+    continue;
+   }
+   const expectedRevision=rowMapRevision(sent),acceptedRevision=rowMapRevision(actual);
+   // Legitimate legacy rows still need an authoritative payload comparison.
+   // Reject a malformed stored revision or an unverifiable versioned send.
+   const invalidStoredRevision=!acceptedRevision&&actual.detail&&typeof actual.detail==="object"&&"damageMapEditedAt" in actual.detail;
+   const accepted=decode(actual);
+   if(!accepted||invalidStoredRevision||expectedRevision&&!acceptedRevision){unconfirmed.push(id);continue}
+   if(expectedRevision!==acceptedRevision||!sameDamageMap(submitted,accepted))readbacks.push({submitted,accepted});
+  }
+ }
+ return {readbacks,unconfirmed};
+}
 
 /* One table's worth of writes, split by the one distinction Postgres enforces.
 
@@ -323,7 +367,12 @@ export async function cloudPush(input:PushInput):Promise<PushResult>{
 
   const error=await executePushPlan(supabase,pushPlan(busChange.changed,defectChange.changed,entryChange.changed));
   if(error)return {...failed(new Error(error.message)),sent,pushed:0,pending:outstanding};
-  return {ok:true,phase:"idle",message:"",sent:fingerprints,pushed:outstanding,pending:0};
+  const {readbacks:mapReadbacks,unconfirmed}=await confirmShopCloudMaps(supabase,defectChange.changed,now);
+  // Checkpoint successful independent work, not an unconfirmed map. A retry
+  // only resends the specific rows still awaiting confirmation.
+  for(const id of unconfirmed)delete fingerprints[id];
+  const pending=unconfirmed.length;
+  return {ok:true,phase:pending?"error":"idle",message:pending?"Some damage marks are awaiting shop confirmation.":mapReadbacks.some(item=>"deletedAt" in item)?"Synced the shop’s removal of a defect.":mapReadbacks.length?"Kept the damage marks accepted by the shop.":"",sent:fingerprints,pushed:outstanding-pending,pending,mapReadbacks};
  }catch(error){
   /* The fingerprints are NOT advanced on failure, so the next attempt sends the
      same work again rather than believing it already went. */

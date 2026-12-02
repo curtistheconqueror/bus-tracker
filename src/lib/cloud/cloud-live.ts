@@ -11,6 +11,9 @@
    Nothing here decides what a merge means. */
 
 import {mergeDefectLog,mergeDownSheet,mergeFleetMap} from "../storage/section-transfer.ts";
+import {damageMapRevision,sameDamageMap,withAcceptedDamageMap} from "../defects/bodywork-location.ts";
+import type {StructuredDefect} from "../defects/repair-catalog.ts";
+import type {MapReadback} from "./cloud-client.ts";
 import {reconcileDownSheetMembership} from "../down-sheet/down-sheet-counter.ts";
 import {readDownSheetStorage,readFleetStorage,writeDownSheetStorage,writeFleetStorage,DOWN_SHEET_STORAGE_KEY,FLEET_STORAGE_KEY} from "../storage/storage.ts";
 
@@ -138,6 +141,34 @@ export function dropTombstonedEntries<T extends {id?:string;updatedAt?:string;cr
   return false;
  });
  return {entries:kept.length===entries.length?entries:kept,dropped};
+}
+
+/* Apply only the server-confirmed map from this push, without replacing a
+   report or a local mark edit that happened during the network request. */
+export function applyMapReadbacks(storage:LiveStorage,readbacks:MapReadback[],announce=announceStoredChange){
+ if(!readbacks.length)return true;
+ const fleet=readFleetStorage<Record<string,unknown>>(storage);
+ if(!fleet.valid)return false;
+ const byId=new Map(readbacks.map(item=>[item.submitted.id,item]));
+ let changed=false;
+ const next=fleet.buses.map(bus=>{
+  if(!Array.isArray(bus.defects))return bus;
+  let busChanged=false;
+  const defects=bus.defects.map(defect=>{
+   const live=defect as StructuredDefect,item=byId.get(live?.id);
+   if(!item||!("accepted" in item)||damageMapRevision(live.damageMapEditedAt)!==damageMapRevision(item.submitted.damageMapEditedAt)||
+    live.category!==item.submitted.category||live.issue!==item.submitted.issue||!sameDamageMap(live,item.submitted))return defect;
+   changed=busChanged=true;
+   return withAcceptedDamageMap(item.accepted,live);
+  });
+  return busChanged?{...bus,defects}:bus;
+ });
+ const deleted=Object.fromEntries(readbacks.flatMap(item=>"deletedAt" in item?[[item.submitted.id,item.deletedAt]]:[]));
+ const reconciled=dropTombstonedDefects(next,deleted);
+ if(!changed&&!reconciled.dropped.length)return true;
+ if(!writeFleetStorage(storage,reconciled.buses,{allowBulkDefectLoss:reconciled.dropped.length>0}))return false;
+ announce(FLEET_STORAGE_KEY,storage.getItem(FLEET_STORAGE_KEY));
+ return true;
 }
 
 /* The merge half of a pull, shared by the button and by live sync so the two can
