@@ -205,7 +205,7 @@ export function storedDamageMarks(defect:DamageRecord):DamageMark[]{
  const last=marks.at(-1);
  if(primary&&last&&exactDamageMark(last,primary))return marks;
  const rest=marks.slice(0,-1);
- return primary&&!rest.some(mark=>exactDamageMark(mark,primary))?[...rest,primary]:rest;
+ return primary?[...rest.filter(mark=>!exactDamageMark(mark,primary)),primary]:rest;
 }
 export function storedDamageMark(defect:DamageRecord){return storedDamageMarks(defect).at(-1)}
 export function withDamageMarks(category:string,issue:string,details:string,legacyLocation:string,marks:readonly DamageMark[]){

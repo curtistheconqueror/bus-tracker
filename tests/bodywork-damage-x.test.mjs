@@ -79,7 +79,11 @@ test("a multi-mark report retains more than ten distinct Xs and no typed locatio
  const editedBy226={...fromCloud,damageMark:replacement};
  const reconciled=[...marks.slice(0,-1),replacement];
  assert.deepEqual(storedDamageMarks(editedBy226),reconciled);
- assert.deepEqual(storedDamageMarks({...fromCloud,damageMark:marks[0]}),marks.slice(0,-1));
+ const collided={...fromCloud,damageMark:marks[0]};
+ assert.deepEqual(storedDamageMarks(collided),[...marks.slice(1,-1),marks[0]]);
+ const collisionSaved=saveDefectLogRecord(saved.fleet,[],base.id,collided,false,time);
+ assert.equal(collisionSaved.error,null);
+ assert.deepEqual(collisionSaved.fleet[0].defects[0].damageMark,marks[0]);
  const resaved=saveDefectLogRecord(saved.fleet,[],base.id,editedBy226,false,time);
  assert.equal(resaved.error,null);
  assert.deepEqual(resaved.fleet[0].defects[0].damageMarks,reconciled);
