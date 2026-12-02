@@ -1,3 +1,4 @@
+import type {DamageMark} from "./bodywork-location.ts";
 import type {DefectPart} from "./defect-parts.ts";
 export type DefectState="open"|"in-progress"|"deferred"|"completed";
 export type DefectOperability="service"|"down";
@@ -86,6 +87,7 @@ export type StructuredDefect={
  details:string;
  // Paired with a generated final Details line; older clients still see the location.
  damageLocation?:string;
+ damageMark?:DamageMark;
  operability:DefectOperability;
  state:DefectState;
  createdAt?:string;

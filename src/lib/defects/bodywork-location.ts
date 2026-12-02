@@ -148,3 +148,52 @@ export function detailsWithDamageLocation(category:string,issue:string,notes:str
 export function recordedDamageLocation(defect:{category:string;issue:string;details:string;damageLocation?:string}){
  return showExteriorDamageMap(defect.category,defect.issue)?splitDamageLocation(defect.details,defect.damageLocation).location:"";
 }
+
+// Coordinates are in the illustration's own SVG viewBox, not screen pixels.
+export type DamageMark={view:DamageView;x:number;y:number};
+const FRAMES:Record<DamageView,readonly [number,number,number,number]>={
+ curb:[0,15,440,185],road:[0,15,440,185],front:[100,15,240,180],rear:[100,15,240,180],
+};
+export function damageViewBox(view:DamageView){return FRAMES[view].join(" ")}
+export function makeDamageMark(view:DamageView,x:number,y:number):DamageMark|undefined{
+ const [left,top,width,height]=FRAMES[view];
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<left||x>left+width||y<top||y>top+height)return undefined;
+ return {view,x:Math.round(x*10)/10,y:Math.round(y*10)/10};
+}
+export function readDamageMark(value:unknown){
+ if(!value||typeof value!=="object")return undefined;
+ const {view,x,y}=value as Partial<DamageMark>;
+ if(typeof view!=="string"||!Object.hasOwn(FRAMES,view)||typeof x!=="number"||typeof y!=="number")return undefined;
+ return makeDamageMark(view,x,y);
+}
+export function legacyDamageMark(label:string){
+ for(const view of DAMAGE_VIEW_IDS){
+  const index=DAMAGE_VIEWS[view].points.findIndex((_,i)=>damageLocationLabel(view,i)===label);
+  if(index!==-1){const {x,y}=DAMAGE_VIEWS[view].points[index];return makeDamageMark(view,x,y)}
+ }
+ return undefined;
+}
+export function storedDamageMark(defect:{category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown}){
+ if(!showExteriorDamageMap(defect.category,defect.issue))return undefined;
+ // A valid named mark is authoritative if an older client has written one.
+ return legacyDamageMark(recordedDamageLocation(defect))||readDamageMark(defect.damageMark);
+}
+export function withDamageMark(category:string,issue:string,details:string,legacyLocation:string,mark?:DamageMark){
+ return {...detailsWithDamageLocation(category,issue,details,legacyLocation),
+  damageMark:showExteriorDamageMap(category,issue)?readDamageMark(mark):undefined};
+}
+export function sameDamageMark(left:DamageMark,right:DamageMark){
+ if(left.view!==right.view)return false;
+ const width=FRAMES[left.view][2],height=FRAMES[left.view][3];
+ // Allow two taps on the same small patch without merging damage on separate views.
+ return Math.hypot((left.x-right.x)/width,(left.y-right.y)/height)<=0.035;
+}
+export function nudgeDamageMark(view:DamageView,current:DamageMark|undefined,dx:number,dy:number){
+ // Reach bumpers, tires and mirrors, without changing the perpendicular axis.
+ const end=view==="front"||view==="rear";
+ const [left,right,top,bottom]=end?[117,327,23,185]:[19,424,34,166];
+ const here=current?.view===view?current:undefined;
+ const x=here&&!dx?here.x:Math.max(left,Math.min(right,(here?.x??220)+dx));
+ const y=here&&!dy?here.y:Math.max(top,Math.min(bottom,(here?.y??95)+dy));
+ return makeDamageMark(view,x,y);
+}
