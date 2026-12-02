@@ -129,7 +129,7 @@ export default function ShopCloudLive(){
        notification or return to the app asks again (cold read). */
     if(askedMidSync.current===askedBefore)pullOwed.current=false;
     writeCloudState(localStorage,applied.ok
-     ?{phase:"idle",lastSyncedAt:new Date().toISOString(),lastError:"",pending:0}
+     ?{phase:pushed.phase,lastSyncedAt:new Date().toISOString(),lastError:pushed.message,pending:pushed.pending}
      :{...readCloudState(localStorage),phase:"error",lastError:applied.error});
    }finally{
     running.current=false;

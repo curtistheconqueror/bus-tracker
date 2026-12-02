@@ -185,7 +185,8 @@ export default function CloudSyncControl(){
    alert(applied.error+", so nothing changed on this device.");
    return;
   }
-  remember({phase:"idle",lastSyncedAt:new Date().toISOString(),lastError:"",pending:0});
+  const afterPush=readCloudState(localStorage);
+  remember({phase:afterPush.pending?"error":"idle",lastSyncedAt:new Date().toISOString(),lastError:afterPush.pending?afterPush.lastError:"",pending:afterPush.pending});
   alert("The shop's copy was merged in. The tracker will reload now.");
   window.location.reload();
  };

@@ -156,7 +156,7 @@ export function applyMapReadbacks(storage:LiveStorage,readbacks:MapReadback[],an
   let busChanged=false;
   const defects=bus.defects.map(defect=>{
    const live=defect as StructuredDefect,item=byId.get(live?.id);
-   if(!item||!("accepted" in item)||damageMapRevision(live.damageMapEditedAt)!==item.submitted.damageMapEditedAt||
+   if(!item||!("accepted" in item)||damageMapRevision(live.damageMapEditedAt)!==damageMapRevision(item.submitted.damageMapEditedAt)||
     live.category!==item.submitted.category||live.issue!==item.submitted.issue||!sameDamageMap(live,item.submitted))return defect;
    changed=busChanged=true;
    return withAcceptedDamageMap(item.accepted,live);
