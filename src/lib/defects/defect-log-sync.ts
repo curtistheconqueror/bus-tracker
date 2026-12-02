@@ -1,4 +1,4 @@
-import {readDamageMark,recordedDamageLocation,sameDamageMark,storedDamageMark,showExteriorDamageMap} from "./bodywork-location.ts";
+import {exactDamageMark,recordedDamageLocation,sameDamageMark,storedDamageMarks,showExteriorDamageMap} from "./bodywork-location.ts";
 import {defectSupportingDetails,defectSummary,hasWorkState,isUnresolved,mergeReportAttempts,normalizeDefects,ROAD_CALL_KEY,type DefectState,type StructuredDefect} from "./repair-catalog.ts";
 import {applyRoadCall,clearRoadCall,type RoadCallEvent} from "../fleet/road-calls.ts";
 import {estimateFromHours,normalizeRepairTimeEstimate} from "../down-sheet/repair-time-estimates.ts";
@@ -182,18 +182,18 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
  const currentTime=Date.parse(now);
  if(!Number.isFinite(currentTime)||!incoming.category.trim()||!incoming.issue.trim())return null;
  const current=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id);
- const location=storedDamageMark(incoming);
+ const locations=storedDamageMarks(incoming);
  // A report already filed on this bus can be edited or lose its optional
  // marker. This is not a new report, a bus move, or a change to a known zone.
  if(showExteriorDamageMap(incoming.category,incoming.issue)&&current.some(defect=>{
   if(defect.id!==incoming.id||!sameRepairIdentity(defect,incoming))return false;
-  const previous=storedDamageMark(defect);
-  return !location||!!previous&&previous.view===location.view&&previous.x===location.x&&previous.y===location.y;
+  const previous=storedDamageMarks(defect);
+  return locations.every(mark=>previous.some(old=>exactDamageMark(old,mark)));
  }))return null;
  return current.find(defect=>{
   if(defect.id===incoming.id||!isUnresolved(defect)||!sameRepairIdentity(defect,incoming))return false;
-  const otherLocation=storedDamageMark(defect);
-  if(location&&otherLocation&&!sameDamageMark(location,otherLocation))return false;
+  const existingLocations=storedDamageMarks(defect);
+  if(locations.length&&existingLocations.length&&!locations.every(mark=>existingLocations.some(old=>sameDamageMark(mark,old))))return false;
   const loggedTime=Date.parse(defect.createdAt||defect.updatedAt||""),age=currentTime-loggedTime;
   return Number.isFinite(loggedTime)&&age>=0&&age<RECENT_DUPLICATE_WINDOW_MS;
  })||null;
@@ -335,7 +335,8 @@ export function saveDefectLogRecord(
    never a partial patch, so reading these straight off the incoming copy is
    what the callers already mean. A future caller that passes a patch would
    have to carry both fields with it. */
-const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:recordedDamageLocation(incoming)||undefined,damageMark:showExteriorDamageMap(incoming.category,incoming.issue)?readDamageMark(incoming.damageMark):undefined,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
+const marks=recordedDamageLocation(incoming)?[]:storedDamageMarks(incoming);
+ const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:recordedDamageLocation(incoming)||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
  const defects=existing?current.map(item=>item.id===defect.id?defect:item):[...current,defect];
  const existingDown=downEntries.find(entry=>entry.defectId===defect.id);
  let nextDown=downEntries;

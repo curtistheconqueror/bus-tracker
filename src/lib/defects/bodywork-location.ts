@@ -173,14 +173,41 @@ export function legacyDamageMark(label:string){
  }
  return undefined;
 }
-export function storedDamageMark(defect:{category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown}){
- if(!showExteriorDamageMap(defect.category,defect.issue))return undefined;
- // A valid named mark is authoritative if an older client has written one.
- return legacyDamageMark(recordedDamageLocation(defect))||readDamageMark(defect.damageMark);
+type DamageRecord={category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown;damageMarks?:unknown};
+export function exactDamageMark(left:DamageMark,right:DamageMark){
+ return left.view===right.view&&left.x===right.x&&left.y===right.y;
+}
+export function readDamageMarks(value:unknown):DamageMark[]{
+ if(!Array.isArray(value))return [];
+ const used=new Set<string>();
+ return value.flatMap(item=>{
+  const mark=readDamageMark(item);
+  if(!mark)return [];
+  const key=`${mark.view}:${mark.x}:${mark.y}`;
+  if(used.has(key))return [];
+  used.add(key);return [mark];
+ });
+}
+export function storedDamageMarks(defect:DamageRecord):DamageMark[]{
+ if(!showExteriorDamageMap(defect.category,defect.issue))return [];
+ const legacy=legacyDamageMark(recordedDamageLocation(defect));
+ if(legacy)return [legacy];
+ const primary=readDamageMark(defect.damageMark);
+ if(!primary)return [];
+ const marks=readDamageMarks(defect.damageMarks);
+ // Older clients edit or clear the single-marker field. A mismatched or
+ // missing primary means not reviving the old multi-marker set.
+ const last=marks.at(-1);
+ return last&&exactDamageMark(last,primary)?marks:[primary];
+}
+export function storedDamageMark(defect:DamageRecord){return storedDamageMarks(defect).at(-1)}
+export function withDamageMarks(category:string,issue:string,details:string,legacyLocation:string,marks:readonly DamageMark[]){
+ const named=detailsWithDamageLocation(category,issue,details,legacyLocation);
+ const valid=showExteriorDamageMap(category,issue)&&!named.damageLocation?readDamageMarks(marks):[];
+ return {...named,damageMark:valid.at(-1),damageMarks:valid.length>1?valid:undefined};
 }
 export function withDamageMark(category:string,issue:string,details:string,legacyLocation:string,mark?:DamageMark){
- return {...detailsWithDamageLocation(category,issue,details,legacyLocation),
-  damageMark:showExteriorDamageMap(category,issue)?readDamageMark(mark):undefined};
+ return withDamageMarks(category,issue,details,legacyLocation,mark?[mark]:[]);
 }
 export function sameDamageMark(left:DamageMark,right:DamageMark){
  if(left.view!==right.view)return false;

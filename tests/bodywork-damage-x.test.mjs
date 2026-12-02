@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {damageViewBox,legacyDamageMark,makeDamageMark,nudgeDamageMark,readDamageMark,storedDamageMark,withDamageMark} from "../src/lib/defects/bodywork-location.ts";
+import {damageViewBox,legacyDamageMark,makeDamageMark,nudgeDamageMark,readDamageMark,readDamageMarks,storedDamageMark,storedDamageMarks,withDamageMark,withDamageMarks} from "../src/lib/defects/bodywork-location.ts";
 import {recentDefectDuplicate,saveDefectLogRecord} from "../src/lib/defects/defect-log-sync.ts";
 import {defectLogPayload,defectRow,normalizeCloudConfig} from "../src/lib/cloud/cloud-sync.ts";
 
@@ -61,4 +61,34 @@ test("a named location written by an old client takes precedence over stale coor
  const old={...make("old",makeDamageMark("curb",240,86)),...{details:"A shop note\nDamage location: Front · Windshield",damageLocation:"Front · Windshield"}};
  assert.deepEqual(storedDamageMark(old),legacyDamageMark("Front · Windshield"));
  assert.deepEqual(storedDamageMark({...old,damageMark:{view:{toString:null},x:220,y:90}}),legacyDamageMark("Front · Windshield"));
+});
+
+test("a multi-mark report retains more than ten distinct Xs and no typed locations",()=>{
+ const marks=Array.from({length:12},(_,i)=>makeDamageMark(i<7?"curb":"road",70+i*16,84));
+ const defect={...make("multi",undefined),...withDamageMarks(category,issue,"A shop note","",marks)};
+ const saved=saveDefectLogRecord([base],[],base.id,defect,false,time);
+ assert.equal(saved.error,null);
+ const record=saved.fleet[0].defects[0];
+ assert.equal(record.details,"A shop note");
+ assert.deepEqual(storedDamageMarks(record),marks);
+ const config=normalizeCloudConfig({url:"https://demo.supabase.co",anonKey:"k".repeat(50),email:"test@example.com",initials:"ts",deviceLabel:"test"});
+ const fromCloud=defectLogPayload([defectRow(record,base.n,config,time)],time).buses[0].defects[0];
+ assert.deepEqual(storedDamageMarks(fromCloud),marks);
+ assert.deepEqual(storedDamageMarks({...fromCloud,damageMark:undefined}),[]);
+ assert.deepEqual(storedDamageMarks({...fromCloud,damageMark:makeDamageMark("rear",220,100)}),[makeDamageMark("rear",220,100)]);
+ const cleared=saveDefectLogRecord(saved.fleet,[],base.id,make("multi",undefined),false,time);
+ assert.equal(cleared.error,null);
+ assert.deepEqual(storedDamageMarks(cleared.fleet[0].defects[0]),[]);
+ assert.equal(cleared.fleet[0].defects[0].damageMarks,undefined);
+});
+
+test("known extra areas are not rejected as a repeat, but a recorded subset still is",()=>{
+ const a=makeDamageMark("curb",91,88),b=makeDamageMark("front",219,90),c=makeDamageMark("rear",220,100);
+ const create=(id,marks)=>({...make(id,undefined),...withDamageMarks(category,issue,"A shop note","",marks)});
+ const bus={...base,defects:[create("old",[a,b])]};
+ assert.equal(recentDefectDuplicate(bus,create("subset",[b]),time)?.id,"old");
+ assert.equal(recentDefectDuplicate(bus,create("has-extra",[a,b,c]),time),null);
+ assert.equal(recentDefectDuplicate(bus,create("unknown",[]),time)?.id,"old");
+ assert.equal(saveDefectLogRecord([bus],[],base.id,create("old",[b]),false,time).error,null);
+ assert.deepEqual(readDamageMarks([a,null,a,{view:{toString:null},x:1,y:2},b]),[a,b]);
 });
