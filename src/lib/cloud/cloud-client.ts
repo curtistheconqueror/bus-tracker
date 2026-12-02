@@ -216,7 +216,7 @@ export type PushInput={
  removedEntries?:RemovedEntries;
 };
 
-export type MapReadback={submitted:StructuredDefect;accepted:StructuredDefect};
+export type MapReadback={submitted:StructuredDefect;accepted:StructuredDefect}|{submitted:StructuredDefect;deletedAt:string};
 export type PushResult=CloudOutcome&{sent:SentFingerprints;pushed:number;pending:number;mapReadbacks?:MapReadback[]};
 
 function rowMapRevision(row:CloudRow){
@@ -233,11 +233,19 @@ export async function confirmShopCloudMaps(supabase:Pick<SupabaseLike,"from">,ch
   const returned=new Map((data??[]).map(row=>[row.defect_id,row]));
   for(const sent of batch){
    const actual=returned.get(sent.defect_id);
-   if(!actual||actual.deleted_at)throw Error("The shop could not confirm a saved damage map. Get the latest repair before editing its marks.");
-   if(!rowMapRevision(actual))throw Error("The shop did not confirm the damage-map revision.");
+   if(!actual)throw Error("The shop could not confirm a saved damage map. Get the latest repair before editing its marks.");
    const decode=(row:CloudRow)=>defectLogPayload([row],now).buses[0]?.defects[0];
-   const submitted=decode(sent),accepted=decode(actual);
-   if(!submitted||!accepted)throw Error("The shop's damage-map confirmation was incomplete.");
+   const submitted=decode(sent);
+   if(!submitted)throw Error("The shop's damage-map confirmation was incomplete.");
+   if(actual.deleted_at){
+    const deletedAt=String(actual.deleted_at);
+    if(!Number.isFinite(Date.parse(deletedAt)))throw Error("The shop returned an unreadable removal date.");
+    readbacks.push({submitted,deletedAt});
+    continue;
+   }
+   if(!rowMapRevision(actual))throw Error("The shop did not confirm the damage-map revision.");
+   const accepted=decode(actual);
+   if(!accepted)throw Error("The shop's damage-map confirmation was incomplete.");
    if(rowMapRevision(sent)!==rowMapRevision(actual)||!sameDamageMap(submitted,accepted))readbacks.push({submitted,accepted});
   }
  }
@@ -354,7 +362,7 @@ export async function cloudPush(input:PushInput):Promise<PushResult>{
   const error=await executePushPlan(supabase,pushPlan(busChange.changed,defectChange.changed,entryChange.changed));
   if(error)return {...failed(new Error(error.message)),sent,pushed:0,pending:outstanding};
   const mapReadbacks=await confirmShopCloudMaps(supabase,defectChange.changed,now);
-  return {ok:true,phase:"idle",message:mapReadbacks.length?"Kept the damage marks accepted by the shop.":"",sent:fingerprints,pushed:outstanding,pending:0,mapReadbacks};
+  return {ok:true,phase:"idle",message:mapReadbacks.some(item=>"deletedAt" in item)?"Synced the shop’s removal of a defect.":mapReadbacks.length?"Kept the damage marks accepted by the shop.":"",sent:fingerprints,pushed:outstanding,pending:0,mapReadbacks};
  }catch(error){
   /* The fingerprints are NOT advanced on failure, so the next attempt sends the
      same work again rather than believing it already went. */

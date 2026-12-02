@@ -145,7 +145,7 @@ export function dropTombstonedEntries<T extends {id?:string;updatedAt?:string;cr
 
 /* Apply only the server-confirmed map from this push, without replacing a
    report or a local mark edit that happened during the network request. */
-export function applyMapReadbacks(storage:LiveStorage,readbacks:MapReadback[]){
+export function applyMapReadbacks(storage:LiveStorage,readbacks:MapReadback[],announce=announceStoredChange){
  if(!readbacks.length)return true;
  const fleet=readFleetStorage<Record<string,unknown>>(storage);
  if(!fleet.valid)return false;
@@ -156,14 +156,19 @@ export function applyMapReadbacks(storage:LiveStorage,readbacks:MapReadback[]){
   let busChanged=false;
   const defects=bus.defects.map(defect=>{
    const live=defect as StructuredDefect,item=byId.get(live?.id);
-   if(!item||damageMapRevision(live.damageMapEditedAt)!==item.submitted.damageMapEditedAt||
+   if(!item||!("accepted" in item)||damageMapRevision(live.damageMapEditedAt)!==item.submitted.damageMapEditedAt||
     live.category!==item.submitted.category||live.issue!==item.submitted.issue||!sameDamageMap(live,item.submitted))return defect;
    changed=busChanged=true;
    return withAcceptedDamageMap(item.accepted,live);
   });
   return busChanged?{...bus,defects}:bus;
  });
- return !changed||writeFleetStorage(storage,next);
+ const deleted=Object.fromEntries(readbacks.flatMap(item=>"deletedAt" in item?[[item.submitted.id,item.deletedAt]]:[]));
+ const reconciled=dropTombstonedDefects(next,deleted);
+ if(!changed&&!reconciled.dropped.length)return true;
+ if(!writeFleetStorage(storage,reconciled.buses,{allowBulkDefectLoss:reconciled.dropped.length>0}))return false;
+ announce(FLEET_STORAGE_KEY,storage.getItem(FLEET_STORAGE_KEY));
+ return true;
 }
 
 /* The merge half of a pull, shared by the button and by live sync so the two can
