@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-01
+Updated: 2026-12-02
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 211 (application release 225)
-Live feature checkpoint: commit 6717287456d8b9b4366736e99fef91724cc995c7
+Live release: Sites Version 212 (application release 226)
+Live feature checkpoint: commit 5370b627b14e41e2f926264685c94b12f3ec07a2
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 212 / application release 226 deployed 2026-12-02 00:14:26.286960 UTC from `5370b627b14e41e2f926264685c94b12f3ec07a2`. The four exterior bus views now allow one optional X placed directly on the bus. Tap another point to move it; no named location or location dropdown. Saved defects can reveal the X under View damage X. Legacy named locations remain readable; no database migration.
+
+[CodeRabbit reviewed the final PR #71 head](https://github.com/curtistheconqueror/bus-tracker/pull/71#pullrequestreview-6142483170); no new actionable findings. [CI run 560](https://github.com/curtistheconqueror/bus-tracker/actions/runs/46775419605), lint, production build and diff checks passed (509 tests pass, two browser skips). The live Defect Log initially showed cached named locations. The built-in Refresh loaded the new editor. Live smoke placed and moved the X at distinct Curb Side coordinates, placed it with the keyboard in Rear, and cleared it. No fleet record was saved. Physical touch check remains open.
+
+Native deployment `appgdep_6b0f62dc22c48191870e220759a83dd9` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_a3e805fd00008191a2339f1e8b0cf147`. Immediate rollback: Sites 211 / application 225 at `6717287456d8b9b4366736e99fef91724cc995c7`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_fe84e63577f08191858aa87d1474dea1`. Refresh older clients before editing marked records. Sites 211 preserves the stored data but cannot display or distinguish coordinate-only marks. Older clients also cannot reliably clear a newer mark in a mixed-version edit.
+
+### Previous publication — Sites 211 / application 225
 
 Sites Version 211 / application release 225 deployed 2026-12-01 23:28:59.094600 UTC from `6717287456d8b9b4366736e99fef91724cc995c7`. The Defect Log groups all Bodywork choices with an optional four-view exterior map (18 zones). Exterior Damage is first; Interior Damage is second and uses notes only. The phone More menu has a Damage Map shortcut. Cross-category search remains available, clearly flagged; the map does not change any bus status. Location is mirrored in the existing Details text and Shop Cloud detail JSON; no schema migration, interior diagram or severity controls.
 

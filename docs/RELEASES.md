@@ -4,7 +4,8 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 211 / application release 225 | Live | 6717287456d8b9b4366736e99fef91724cc995c7 | Optional four-view Bodywork damage map with 18 zones, Exterior and Interior ordering, phone More shortcut, and location-aware duplicate handling. |
+| 212 / application release 226 | Live | 5370b627b14e41e2f926264685c94b12f3ec07a2 | Freeform X on the four exterior bus views, without requiring a typed or named location. |
+| 211 / application release 225 | Previous live; rollback | 6717287456d8b9b4366736e99fef91724cc995c7 | Optional four-view Bodywork damage map with 18 zones, Exterior and Interior ordering, phone More shortcut, and location-aware duplicate handling. |
 | 210 / application release 224 | Previous live; rollback | 0b922a79960d74ec0fd550280dc44c3474eab7ca | Catalog: adds Interlocks INOP and moves ABS warning to second under Brakes. |
 | 209 / application release 223 | Previous live; rollback | e0054a9dfca54281bfe112c3d5cd14c76a174e82 | Tablet Down Sheet: remove the floating strip and enlarge section names and descriptions. |
 | 208 / application release 222 | Previous live; rollback | ea7071dc7cd9cb662b93c1e7ffe4aaaf23cbbe4f | Brakes catalog: separate R/S and C/S pull symptoms when service brakes are applied. |
@@ -469,3 +470,7 @@ No other release is pending.
 ## Release 225 rollback notes
 
 Published to Sites 211 at 2026-12-01 23:28:59.094600 UTC. Previous publication is Sites 210 at `0b922a79960d74ec0fd550280dc44c3474eab7ca`. Rollback to Sites 210 preserves notes and map metadata, but its older client can refuse edits on two unresolved same-issue reports on one bus filed within five days, even when they mark different zones. Refresh devices after publication and prefer a forward fix where practical; do not delete records to bypass the older check.
+
+## Release 226 mixed-version notes
+
+Published to Sites 212 at 2026-12-02 00:14:26.286960 UTC. Immediate rollback is Sites 211 at `6717287456d8b9b4366736e99fef91724cc995c7`. Refresh older clients before editing marked records. Sites 211 preserves the stored data but cannot display or distinguish coordinate-only marks. Older clients also cannot reliably clear a newer mark in a mixed-version edit.

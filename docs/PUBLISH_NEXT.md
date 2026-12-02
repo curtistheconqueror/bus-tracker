@@ -1,17 +1,17 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 225 is live as Sites Version 211,
-deployed 2026-12-01 23:28:59.094600 UTC from `6717287456d8b9b4366736e99fef91724cc995c7`.
+**STATUS: NONE PENDING.** Application release 226 is live as Sites Version 212,
+deployed 2026-12-02 00:14:26.286960 UTC from `5370b627b14e41e2f926264685c94b12f3ec07a2`.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 210 / application 224 at `0b922a79960d74ec0fd550280dc44c3474eab7ca`. PR39 MCP remains held and excluded.
+Previous-live rollback: Sites 211 / application 225 at `6717287456d8b9b4366736e99fef91724cc995c7`. PR39 MCP remains held and excluded.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
 
-In the Defect Log, use + Log Defect → Bodywork and the phone More → Damage Map shortcut. Verify Exterior Damage appears first and Interior Damage second. Check all four views at phone and tablet widths, choose and clear a location, then choose Interior Damage to verify the exterior map is hidden. Close without saving real records. Refresh pre-existing tabs if assets are stale.
+In the Defect Log, use + Log Defect → Bodywork or phone More → Damage Map. On an actual phone and tablet, tap two non-preset positions in each exterior view and verify the X follows the tap; clear it and close without saving a real record. Interior Damage still hides the map. If an older tab shows named locations, use FleetStep’s Refresh before editing.
 
 On the actual device, check both the Defect Log and Down Sheet repair pickers: search for Interlocks INOP under Pneumatic System and confirm ABS warning is second under Brakes. Close without saving any real records.
 
