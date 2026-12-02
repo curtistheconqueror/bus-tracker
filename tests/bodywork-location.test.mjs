@@ -44,7 +44,7 @@ test("ordinary Defect Log saves and edits carry the marked zone without replacin
  const stored=saved.fleet[0].defects[0];
  const reloaded=splitDamageLocation(stored.details,stored.damageLocation);
  const corrected=appendDamageLocation(reloaded.notes,"Front · Destination sign");
- const edited=saveDefectLogRecord(saved.fleet,saved.downEntries,"b1",{...defect,details:corrected,damageLocation:"Front · Destination sign"},false,"2026-12-01T22:01:00.000Z");
+ const edited=saveDefectLogRecord(saved.fleet,saved.downEntries,"b1",{...stored,details:corrected,damageLocation:"Front · Destination sign"},false,"2026-12-01T22:01:00.000Z");
  assert.equal(edited.error,null);
  assert.equal(edited.fleet[0].defects.length,1);
  assert.equal(edited.fleet[0].defects[0].details,corrected);
@@ -68,7 +68,7 @@ test("both common save and repeat lookup distinguish two marked zones but not un
  assert.equal(saveDefectLogRecord([bus],[],bus.id,same,false,time).error,"recent-duplicate");
  const saved=saveDefectLogRecord([bus],[],bus.id,other,false,time);
  assert.equal(saved.error,null);assert.equal(saved.fleet[0].defects.length,2);
- const edited=saveDefectLogRecord(saved.fleet,[],bus.id,{...other,issue:"Interior damage",details:"Preserved note",damageLocation:undefined},false,time);
+ const edited=saveDefectLogRecord(saved.fleet,[],bus.id,{...saved.fleet[0].defects[1],issue:"Interior damage",details:"Preserved note",damageLocation:undefined},false,time);
  assert.equal(edited.error,null);assert.equal(edited.fleet[0].defects[1].damageLocation,undefined);
  assert.equal(edited.fleet[0].defects[1].details,"Preserved note");
 });

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {MAX_DAMAGE_MARKS,damageViewBox,legacyDamageMark,makeDamageMark,nudgeDamageMark,readDamageMark,readDamageMarks,storedDamageMark,storedDamageMarks,withDamageMark,withDamageMarks} from "../src/lib/defects/bodywork-location.ts";
 import {recentDefectDuplicate,saveDefectLogRecord} from "../src/lib/defects/defect-log-sync.ts";
+import {mergeDefectLog} from "../src/lib/storage/section-transfer.ts";
 import {defectLogPayload,defectRow,normalizeCloudConfig} from "../src/lib/cloud/cloud-sync.ts";
 
 const time="2026-12-01T22:00:00.000Z",category="Bodywork",issue="Exterior damage";
@@ -29,7 +30,7 @@ test("round trips an X with no location text; clearing it does not change the no
  const config=normalizeCloudConfig({url:"https://demo.supabase.co",anonKey:"k".repeat(50),email:"test@example.com",initials:"ts",deviceLabel:"test"});
  const fromCloud=defectLogPayload([defectRow(stored,base.n,config,time)],time).buses[0].defects[0];
  assert.deepEqual(storedDamageMark(fromCloud),storedDamageMark(stored));
- const clear=saveDefectLogRecord(saved.fleet,[],base.id,make("front",undefined),false,time);
+ const clear=saveDefectLogRecord(saved.fleet,[],base.id,{...make("front",undefined),damageMapEditedAt:stored.damageMapEditedAt},false,time);
  assert.equal(clear.error,null);
  assert.equal(storedDamageMark(clear.fleet[0].defects[0]),undefined);
  assert.equal(clear.fleet[0].defects[0].details,"A shop note");
@@ -87,7 +88,7 @@ test("a multi-mark report retains more than ten distinct Xs and no typed locatio
  const resaved=saveDefectLogRecord(saved.fleet,[],base.id,editedBy226,false,time);
  assert.equal(resaved.error,null);
  assert.deepEqual(resaved.fleet[0].defects[0].damageMarks,reconciled);
- const cleared=saveDefectLogRecord(saved.fleet,[],base.id,make("multi",undefined),false,time);
+ const cleared=saveDefectLogRecord(saved.fleet,[],base.id,{...make("multi",undefined),damageMapEditedAt:record.damageMapEditedAt},false,time);
  assert.equal(cleared.error,null);
  assert.deepEqual(storedDamageMarks(cleared.fleet[0].defects[0]),[]);
  assert.equal(cleared.fleet[0].defects[0].damageMarks,undefined);
@@ -113,4 +114,32 @@ test("maximum-size records preserve every mark and oversized imported arrays are
  assert.deepEqual(storedDamageMarks({...atLimit,damageMarks:oversized}),[marks.at(-1)]);
  assert.deepEqual(readDamageMarks(oversized),[]);
  assert.deepEqual(storedDamageMarks({...atLimit,damageMarks:[marks[0],null,marks.at(-1)]}),[marks.at(-1)]);
+});
+
+test("stale drafts, transfers and cloud snapshots cannot replace a newer mark edit or clear",()=>{
+ const a=makeDamageMark("front",210,90),b=makeDamageMark("rear",221,100);
+ const create={...make("race",undefined),...withDamageMarks(category,issue,"Original note","",[a,b])};
+ const first=saveDefectLogRecord([base],[],base.id,create,false,time);
+ const observed=first.fleet[0].defects[0];
+ const notesOnly=saveDefectLogRecord(first.fleet,[],base.id,{...observed,details:"Note update"},false,"2026-12-01T22:05:00.000Z");
+ assert.equal(notesOnly.fleet[0].defects[0].damageMapEditedAt,observed.damageMapEditedAt);
+ const clear=saveDefectLogRecord(notesOnly.fleet,[],base.id,{...observed,...withDamageMarks(category,issue,"Clear all","",[])},false,"2026-12-01T22:06:00.000Z");
+ assert.equal(clear.error,null);
+ const cleared=clear.fleet[0].defects[0];
+ assert.ok(cleared.damageMapEditedAt>observed.damageMapEditedAt);
+ assert.deepEqual(storedDamageMarks(cleared),[]);
+ const refused=saveDefectLogRecord(clear.fleet,[],base.id,{...observed,details:"Stale draft"},false,"2026-12-01T22:07:00.000Z");
+ assert.equal(refused.error,"stale-damage-map");
+ assert.equal(refused.fleet,clear.fleet);
+ const config=normalizeCloudConfig({url:"https://demo.supabase.co",anonKey:"k".repeat(50),email:"test@example.com",initials:"ts",deviceLabel:"test"});
+ const staleLegacy={...observed,details:"Old client can still edit notes",damageMapEditedAt:undefined,updatedAt:"2026-12-01T22:15:00.000Z"};
+ const staleCloud=defectLogPayload([defectRow(staleLegacy,base.n,config,time)],time);
+ const fromCloud=mergeDefectLog(clear.fleet,staleCloud).buses[0].defects[0];
+ assert.equal(fromCloud.details,staleLegacy.details);
+ assert.equal(fromCloud.damageMapEditedAt,cleared.damageMapEditedAt);
+ assert.deepEqual(storedDamageMarks(fromCloud),[]);
+ const transfer=defectLogPayload([defectRow(cleared,base.n,config,time)],time);
+ assert.deepEqual(storedDamageMarks(mergeDefectLog(first.fleet,transfer).buses[0].defects[0]),[]);
+ const sameClock=mergeDefectLog(first.fleet,{buses:[{n:base.n,defects:[{...observed,damageMark:a,damageMarks:undefined}]}]}).buses[0].defects[0];
+ assert.deepEqual(storedDamageMarks(sameClock),[a,b]);
 });

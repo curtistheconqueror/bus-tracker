@@ -58,6 +58,18 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Validate damage-map migration in isolated PostgreSQL
+        run: |
+          docker run --rm \
+            -e POSTGRES_HOST_AUTH_METHOD=trust \
+            -v "$PWD/supabase:/checks:ro" \
+            postgres:16 bash -euc '
+              install -d -o postgres -g postgres /tmp/damage-map-pg
+              runuser -u postgres -- initdb -A trust -D /tmp/damage-map-pg >/dev/null
+              runuser -u postgres -- pg_ctl -D /tmp/damage-map-pg -o "-c listen_addresses=" -w start >/dev/null
+              psql -U postgres -v ON_ERROR_STOP=1 -f /checks/check-damage-map-migration.sql
+            '
+
       - name: Lint
         run: npm run lint
 

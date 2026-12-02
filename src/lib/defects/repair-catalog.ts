@@ -89,6 +89,7 @@ export type StructuredDefect={
  damageLocation?:string;
  damageMark?:DamageMark;
  damageMarks?:DamageMark[];
+ damageMapEditedAt?:string;
  operability:DefectOperability;
  state:DefectState;
  createdAt?:string;

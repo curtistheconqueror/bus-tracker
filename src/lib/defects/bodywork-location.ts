@@ -175,7 +175,20 @@ export function legacyDamageMark(label:string){
 }
 // Bound work on imported/synced records, while allowing far more than normal use.
 export const MAX_DAMAGE_MARKS=256;
-type DamageRecord={category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown;damageMarks?:unknown};
+type DamageRecord={category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown;damageMarks?:unknown;damageMapEditedAt?:unknown};
+// A separate clock orders actual map edits, not notes, status changes or
+// replays. A revision with no coordinates is an explicit clear tombstone.
+export function damageMapRevision(value:unknown){
+ return typeof value==="string"&&/^\d{13}$/.test(value)?value:"";
+}
+type DamageMapFields={damageMapEditedAt?:unknown;damageLocation?:unknown;damageMark?:unknown;damageMarks?:unknown};
+export function keepNewerDamageMap<T extends DamageMapFields>(local:DamageMapFields,incoming:T):T{
+ const mine=damageMapRevision(local.damageMapEditedAt),theirs=damageMapRevision(incoming.damageMapEditedAt);
+ if(!mine||theirs>mine)return incoming;
+ // Equal also retains the accepted payload: an older app can modify only
+ // the mirror while copying the same revision it never knew how to advance.
+ return {...incoming,damageMapEditedAt:mine,damageLocation:local.damageLocation,damageMark:local.damageMark,damageMarks:local.damageMarks};
+}
 export function exactDamageMark(left:DamageMark,right:DamageMark){
  return left.view===right.view&&left.x===right.x&&left.y===right.y;
 }

@@ -1,4 +1,4 @@
-import {exactDamageMark,recordedDamageLocation,sameDamageMark,storedDamageMarks,showExteriorDamageMap} from "./bodywork-location.ts";
+import {damageMapRevision,exactDamageMark,recordedDamageLocation,sameDamageMark,storedDamageMarks,showExteriorDamageMap} from "./bodywork-location.ts";
 import {defectSupportingDetails,defectSummary,hasWorkState,isUnresolved,mergeReportAttempts,normalizeDefects,ROAD_CALL_KEY,type DefectState,type StructuredDefect} from "./repair-catalog.ts";
 import {applyRoadCall,clearRoadCall,type RoadCallEvent} from "../fleet/road-calls.ts";
 import {estimateFromHours,normalizeRepairTimeEstimate} from "../down-sheet/repair-time-estimates.ts";
@@ -308,6 +308,9 @@ export function saveDefectLogRecord(
     stray copy being swept up is a repair, not a decision somebody made. */
  const strayOn=busHoldingDefect(fleet,incoming.id,bus.id);
  const leaving=existing?undefined:strayOn;
+ const prior=existing??(leaving?normalizeDefects(leaving.defects,leaving.pendingRepair||"",leaving.id).find(defect=>defect.id===incoming.id):undefined);
+ const revision=damageMapRevision(prior?.damageMapEditedAt);
+ if(prior&&revision!==damageMapRevision(incoming.damageMapEditedAt))return {fleet,downEntries,error:"stale-damage-map" as const};
  const state=incoming.state;
  /* THE TWO FIELDS THAT ARE DELETED RATHER THAN SET TO UNDEFINED are taken from
    the incoming record instead of being left to the spread.
@@ -337,8 +340,12 @@ export function saveDefectLogRecord(
    never a partial patch, so reading these straight off the incoming copy is
    what the callers already mean. A future caller that passes a patch would
    have to carry both fields with it. */
-const marks=recordedDamageLocation(incoming)?[]:storedDamageMarks(incoming);
- const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:recordedDamageLocation(incoming)||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
+ const location=recordedDamageLocation(incoming), marks=location?[]:storedDamageMarks(incoming);
+ const before=prior&&!recordedDamageLocation(prior)?storedDamageMarks(prior):[];
+ const changed=location!==(prior?recordedDamageLocation(prior):"")||before.length!==marks.length||before.some((mark,i)=>!exactDamageMark(mark,marks[i]));
+ const stamp=Date.parse(now),nextRevision=String(Math.max(Number(revision)+1,stamp));
+ const damageMapEditedAt=changed&&damageMapRevision(nextRevision)?nextRevision:revision||undefined;
+ const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
  const defects=existing?current.map(item=>item.id===defect.id?defect:item):[...current,defect];
  const existingDown=downEntries.find(entry=>entry.defectId===defect.id);
  let nextDown=downEntries;

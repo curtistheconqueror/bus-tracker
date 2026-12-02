@@ -18,6 +18,8 @@
    the alternative is a mechanic's afternoon disappearing on somebody else's
    import. */
 
+import {appendDamageLocation,keepNewerDamageMap,splitDamageLocation} from "../defects/bodywork-location.ts";
+
 export type TransferKind="defect-log"|"down-sheet"|"fleet-map";
 
 /* `carriesRemovals` drives what the import prompt promises, and it is a fact
@@ -162,7 +164,8 @@ export function readTransferPayload(text:string,expected:TransferKind):TransferR
 export type MergeReport={updated:number;added:number;unmatched:string[]};
 
 /* Defects merge by their own id: the same defect edited on both devices takes
-   the incoming version, and a defect only the receiving device has is kept. A
+   the incoming version except that damage maps use their own edit revision. A
+   defect only the receiving device has is kept. A
    bus the receiving device has never heard of is reported rather than invented,
    because giving it a home on the map is the map transfer's job and guessing
    one here would drop a bus into a parking space that may already be full. */
@@ -175,15 +178,22 @@ export function mergeDefectLog<T extends TransferBus>(local:T[],payload:Transfer
   const at=matchIndex(index,bus);
   if(at<0){report.unmatched.push(String(bus?.n??bus?.id??"unknown"));continue}
   const current=next[at] as TransferBus;
-  const mine=Array.isArray(current.defects)?current.defects as {id?:string}[]:[];
-  const theirs=Array.isArray(bus.defects)?bus.defects as {id?:string}[]:[];
+  const mine=Array.isArray(current.defects)?current.defects as {id?:string;details?:string;damageMapEditedAt?:unknown;damageLocation?:unknown;damageMark?:unknown;damageMarks?:unknown}[]:[];
+  const theirs=Array.isArray(bus.defects)?bus.defects as typeof mine:[];
   const merged=mine.slice();
   const positions=new Map(mine.map((defect,position)=>[String(defect?.id??""),position]));
   for(const defect of theirs){
    const id=String(defect?.id??"");
    const position=id?positions.get(id):undefined;
    if(position===undefined){merged.push(defect);positions.set(id,merged.length-1)}
-   else merged[position]=defect;
+   else{
+    const kept=keepNewerDamageMap(merged[position],defect);
+    if(kept!==defect&&typeof defect.details==="string"){
+     const {notes}=splitDamageLocation(defect.details,defect.damageLocation);
+     kept.details=typeof kept.damageLocation==="string"?appendDamageLocation(notes,kept.damageLocation):notes;
+    }
+    merged[position]=kept;
+   }
   }
   next[at]={...current,defects:merged,...("pendingRepair" in bus?{pendingRepair:bus.pendingRepair}:{})} as T;
   report.updated++;
