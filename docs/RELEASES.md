@@ -4,7 +4,8 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 212 / application release 226 | Live | 5370b627b14e41e2f926264685c94b12f3ec07a2 | Freeform X on the four exterior bus views, without requiring a typed or named location. |
+| 213 / application release 227 | Live | 225cd8dfdf188d57fcc63402b2be54f013a5b173 | Multiple exterior Xs on one defect; preserves saved marks during Shop Cloud sync. |
+| 212 / application release 226 | Previous live; rollback | 5370b627b14e41e2f926264685c94b12f3ec07a2 | Freeform X on the four exterior bus views, without requiring a typed or named location. |
 | 211 / application release 225 | Previous live; rollback | 6717287456d8b9b4366736e99fef91724cc995c7 | Optional four-view Bodywork damage map with 18 zones, Exterior and Interior ordering, phone More shortcut, and location-aware duplicate handling. |
 | 210 / application release 224 | Previous live; rollback | 0b922a79960d74ec0fd550280dc44c3474eab7ca | Catalog: adds Interlocks INOP and moves ABS warning to second under Brakes. |
 | 209 / application release 223 | Previous live; rollback | e0054a9dfca54281bfe112c3d5cd14c76a174e82 | Tablet Down Sheet: remove the floating strip and enlarge section names and descriptions. |
@@ -474,3 +475,15 @@ Published to Sites 211 at 2026-12-01 23:28:59.094600 UTC. Previous publication i
 ## Release 226 mixed-version notes
 
 Published to Sites 212 at 2026-12-02 00:14:26.286960 UTC. Immediate rollback is Sites 211 at `6717287456d8b9b4366736e99fef91724cc995c7`. Refresh older clients before editing marked records. Sites 211 preserves the stored data but cannot display or distinguish coordinate-only marks. Older clients also cannot reliably clear a newer mark in a mixed-version edit.
+
+## Sites 213 / application 227 — 2026-12-02
+
+Sites Version 213 / application release 227 deployed 2026-12-02 17:01:12.434616 UTC from `225cd8dfdf188d57fcc63402b2be54f013a5b173`. Optional multiple Xs persist on one exterior defect across all four views. Undo last X and Clear all Xs are draft controls; saved defects use normal Mark as Fixed and Delete. No interior map, severity picker, extra defect-entry workflow, or Down Sheet recommendation change. PR39 remains excluded.
+
+[CI run 577](https://github.com/curtistheconqueror/bus-tracker/actions/runs/46817279958) passed all 520 tests, including Chromium save/reopen and the isolated PostgreSQL migration fixture. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/72#pullrequestreview-6145314827) reviewed the exact head with no Major or Critical findings; [SD-QG](https://github.com/curtistheconqueror/bus-tracker/pull/72#pullrequestreview-6145389029) passed. The reviewed and merged trees matched. Live Map, Defect Log, Down Sheet and Fixed Repairs returned HTTP 200. Live draft smoke verified two curbside Xs, a third at the rear, Undo and Clear. No fleet record was saved during production verification. Physical device and simultaneous live edits were not exercised.
+
+Production Shop Cloud migration `0003_keep_newest_damage_map.sql` was applied before deployment. Readback confirmed that enabled `public.bus_defects.bus_defects_keep_newest` calls `public.keep_newest_defect_damage_map()`. No fleet rows were rewritten. Keep the map-aware trigger when rolling back the app; the former client displays the latest X but cannot clear or change a versioned map. Do not rerun 0002.
+
+Native deployment `appgdep_6b104ed021608191930247a7784943b7` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5937302ed690819196062c7f533e3b57`. Immediate rollback: Sites 212 / application 226 at `5370b627b14e41e2f926264685c94b12f3ec07a2`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_a3e805fd00008191a2339f1e8b0cf147`.
+
+No other release is pending.

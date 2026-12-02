@@ -4,8 +4,8 @@ Updated: 2026-12-02
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 212 (application release 226)
-Live feature checkpoint: commit 5370b627b14e41e2f926264685c94b12f3ec07a2
+Live release: Sites Version 213 (application release 227)
+Live feature checkpoint: commit 225cd8dfdf188d57fcc63402b2be54f013a5b173
 
 ## Read this first
 
@@ -23,6 +23,16 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 213 / application release 227 deployed 2026-12-02 17:01:12.434616 UTC from `225cd8dfdf188d57fcc63402b2be54f013a5b173`. Optional multiple Xs persist on one exterior defect across all four views. Undo last X and Clear all Xs are draft controls; saved defects use normal Mark as Fixed and Delete. No interior map, severity picker, extra defect-entry workflow, or Down Sheet recommendation change. PR39 remains excluded.
+
+[CI run 577](https://github.com/curtistheconqueror/bus-tracker/actions/runs/46817279958) passed all 520 tests, including Chromium save/reopen and the isolated PostgreSQL migration fixture. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/72#pullrequestreview-6145314827) reviewed the exact head with no Major or Critical findings; [SD-QG](https://github.com/curtistheconqueror/bus-tracker/pull/72#pullrequestreview-6145389029) passed. The reviewed and merged trees matched. Live Map, Defect Log, Down Sheet and Fixed Repairs returned HTTP 200. Live draft smoke verified two curbside Xs, a third at the rear, Undo and Clear. No fleet record was saved during production verification. Physical device and simultaneous live edits were not exercised.
+
+Production Shop Cloud migration `0003_keep_newest_damage_map.sql` was applied before deployment. Readback confirmed that enabled `public.bus_defects.bus_defects_keep_newest` calls `public.keep_newest_defect_damage_map()`. No fleet rows were rewritten. Keep the map-aware trigger when rolling back the app; the former client displays the latest X but cannot clear or change a versioned map. Do not rerun 0002.
+
+Native deployment `appgdep_6b104ed021608191930247a7784943b7` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5937302ed690819196062c7f533e3b57`. Immediate rollback: Sites 212 / application 226 at `5370b627b14e41e2f926264685c94b12f3ec07a2`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_a3e805fd00008191a2339f1e8b0cf147`.
+
+### Previous publication — Sites 212 / application 226
 
 Sites Version 212 / application release 226 deployed 2026-12-02 00:14:26.286960 UTC from `5370b627b14e41e2f926264685c94b12f3ec07a2`. The four exterior bus views now allow one optional X placed directly on the bus. Tap another point to move it; no named location or location dropdown. Saved defects can reveal the X under View damage X. Legacy named locations remain readable; no database migration.
 
