@@ -115,7 +115,9 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
    await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:touch});
    await call("Emulation.setTouchEmulationEnabled",{enabled:touch});
   };
-  const fleet=serializeFleetPayload([{id:"damage-browser-fixture",n:"99131",s:"cng",l:"cng-east",defects:[]}]);
+  const now=new Date().toISOString();
+  const fixture={id:"damage-browser-report",category:"Bodywork",issue:"Exterior damage",state:"open",operability:"service",details:"Synthetic browser check",reportedBy:"QA",createdAt:now,updatedAt:now,source:"defect-log"};
+  const fleet=serializeFleetPayload([{id:"damage-browser-fixture",n:"99131",s:"cng",l:"cng-east",defects:[fixture]}]);
   await call("Page.addScriptToEvaluateOnNewDocument",{source:
    `if(location.origin===${JSON.stringify(origin)}&&!localStorage.getItem("pace-board-v1"))localStorage.setItem("pace-board-v1",${JSON.stringify(fleet)});`
   });
@@ -151,20 +153,19 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
    return screen.local;
   };
   await viewport(390,844,true);
-  await call("Page.navigate",{url:origin+"/defect-log?damageMap=1"});
+  await call("Page.navigate",{url:origin+"/defect-log"});
   if(await evalPage(exists(".welcome-gate"))){
    await click(".welcome-gate .welcome-full");
    await click(".welcome-step-skip");
    await wait("!document.querySelector('.welcome-gate')");
   }
-  await wait(exists(draw));
-  const pressBusRow=async selector=>{
-   await wait(exists(selector));
-   await evalPage(`document.querySelector(${q(selector)}).dispatchEvent(new MouseEvent("mousedown",{bubbles:true,cancelable:true,button:0}))`);
+  const openReport=async()=>{
+   await wait(exists(".log-group-header"));
+   if(await evalPage('document.querySelector(".log-group-header").getAttribute("aria-expanded")==="false"'))await click(".log-group-header");
+   await click(".grouped-defect-main");
+   await wait(exists(draw));
   };
-  await pressBusRow(".bus-combo .combo-caret");
-  // A one-generation fixture automatically opens its options.
-  await pressBusRow(".bus-combo .combo-option");
+  await openReport();
   await wait(`document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
   // Persist and reopen before checking geometry, so a last-mark-only save
   // mutant fails at the actual storage boundary regardless of CSS status.
@@ -179,12 +180,13 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
   await click(".save-log");
   await wait(`!document.querySelector(${q(editor)})`);
   const saved=await evalPage('JSON.parse(localStorage.getItem("pace-board-v1")).buses.find(bus=>bus.id==="damage-browser-fixture").defects');
-  assert.equal(saved.length,1,"one new defect is saved, not one defect per X");
+  assert.equal(saved.length,1,"the same report is edited, not one defect per X");
+  assert.equal(saved[0].id,fixture.id);
   assert.deepEqual(saved[0].damageMarks,expected,"all three Xs and their views are saved through the real form");
   const initialDocument=await evalPage("performance.timeOrigin");
   await call("Page.reload",{ignoreCache:true});
   await wait(`performance.timeOrigin!==${initialDocument} && ${exists(".log-group-header")}`);
-  await click(".log-group-header");
+  if(await evalPage('document.querySelector(".log-group-header").getAttribute("aria-expanded")==="false"'))await click(".log-group-header");
   await wait(exists(preview+" summary"));
   assert.match(await evalPage(`document.querySelector(${q(preview+" summary")}).textContent`),/\(3\)/);
   await click(preview+" summary");
