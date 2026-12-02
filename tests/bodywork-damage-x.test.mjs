@@ -15,7 +15,7 @@ test("freeform marks store SVG coordinates for all four views and reject malform
   assert.equal(nudgeDamageMark(view,mark,3,0).x,236.3);
   assert.ok(damageViewBox(view));
  }
- for(const invalid of [null,{view:"constructor",x:220,y:90},{view:"front",x:30,y:88},{view:"curb",x:120,y:NaN},{view:"rear",x:"220",y:90},{view:"road",x:4,y:209}])
+ for(const invalid of [null,{view:"constructor",x:220,y:90},{view:{toString:null},x:220,y:90},{view:23,x:220,y:90},{view:"front",x:30,y:88},{view:"curb",x:120,y:NaN},{view:"rear",x:"220",y:90},{view:"road",x:4,y:209}])
   assert.equal(readDamageMark(invalid),undefined);
 });
 
@@ -45,4 +45,20 @@ test("legacy named spots still show an X and match nearby taps, not different pa
  assert.equal(recentDefectDuplicate(bus,make("rear",{...mark,view:"rear"}),time),null);
  assert.equal(recentDefectDuplicate(bus,make("no-x"),time)?.id,"old");
  assert.equal(withDamageMark(category,"Interior damage","A shop note","",mark).damageMark,undefined);
+});
+
+
+test("keyboard nudges reach the bumpers and preserve the orthogonal axis",()=>{
+ const bumper=legacyDamageMark("Front · Front bumper");
+ assert.equal(bumper.y,170);
+ assert.deepEqual(nudgeDamageMark("front",bumper,3,0),{...bumper,x:bumper.x+3});
+ const tire={view:"road",x:100,y:161};
+ assert.deepEqual(nudgeDamageMark("road",tire,3,0),{...tire,x:103});
+ assert.equal(nudgeDamageMark("rear",{view:"rear",x:220,y:157},0,15).y,172);
+});
+
+test("a named location written by an old client takes precedence over stale coordinate data",()=>{
+ const old={...make("old",makeDamageMark("curb",240,86)),...{details:"A shop note\nDamage location: Front · Windshield",damageLocation:"Front · Windshield"}};
+ assert.deepEqual(storedDamageMark(old),legacyDamageMark("Front · Windshield"));
+ assert.deepEqual(storedDamageMark({...old,damageMark:{view:{toString:null},x:220,y:90}}),legacyDamageMark("Front · Windshield"));
 });

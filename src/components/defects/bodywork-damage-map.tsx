@@ -40,6 +40,7 @@ export default function BodyworkDamageMap({mark,select}:{mark?:DamageMark;select
   if(!Object.hasOwn(offsets,event.key))return;
   event.preventDefault();
   const [dx,dy]=offsets[event.key];
+  if(here&&!dx&&!dy)return;
   select(nudgeDamageMark(view,here,dx,dy));
  };
  return <section className="bodywork-damage-map" aria-labelledby={heading}>

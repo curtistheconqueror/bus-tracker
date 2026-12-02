@@ -163,7 +163,7 @@ export function makeDamageMark(view:DamageView,x:number,y:number):DamageMark|und
 export function readDamageMark(value:unknown){
  if(!value||typeof value!=="object")return undefined;
  const {view,x,y}=value as Partial<DamageMark>;
- if(!view||!Object.hasOwn(FRAMES,view)||typeof x!=="number"||typeof y!=="number")return undefined;
+ if(typeof view!=="string"||!Object.hasOwn(FRAMES,view)||typeof x!=="number"||typeof y!=="number")return undefined;
  return makeDamageMark(view,x,y);
 }
 export function legacyDamageMark(label:string){
@@ -175,7 +175,8 @@ export function legacyDamageMark(label:string){
 }
 export function storedDamageMark(defect:{category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown}){
  if(!showExteriorDamageMap(defect.category,defect.issue))return undefined;
- return readDamageMark(defect.damageMark)||legacyDamageMark(recordedDamageLocation(defect));
+ // A valid named mark is authoritative if an older client has written one.
+ return legacyDamageMark(recordedDamageLocation(defect))||readDamageMark(defect.damageMark);
 }
 export function withDamageMark(category:string,issue:string,details:string,legacyLocation:string,mark?:DamageMark){
  return {...detailsWithDamageLocation(category,issue,details,legacyLocation),
@@ -188,10 +189,11 @@ export function sameDamageMark(left:DamageMark,right:DamageMark){
  return Math.hypot((left.x-right.x)/width,(left.y-right.y)/height)<=0.035;
 }
 export function nudgeDamageMark(view:DamageView,current:DamageMark|undefined,dx:number,dy:number){
- // Keep keyboard-only placements on the main body or glass, not in the margins.
+ // Reach bumpers, tires and mirrors, without changing the perpendicular axis.
  const end=view==="front"||view==="rear";
- const [left,right,top,bottom]=end?[157,282,49,158]:[52,385,56,130];
- const x=Math.max(left,Math.min(right,(current?.view===view?current.x:220)+dx));
- const y=Math.max(top,Math.min(bottom,(current?.view===view?current.y:95)+dy));
+ const [left,right,top,bottom]=end?[117,327,23,185]:[19,424,34,166];
+ const here=current?.view===view?current:undefined;
+ const x=here&&!dx?here.x:Math.max(left,Math.min(right,(here?.x??220)+dx));
+ const y=here&&!dy?here.y:Math.max(top,Math.min(bottom,(here?.y??95)+dy));
  return makeDamageMark(view,x,y);
 }

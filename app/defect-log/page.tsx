@@ -167,7 +167,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
  const useMap=showExteriorDamageMap(draft.defect.category,draft.quickIssue);
  // Keep a marked zone while browsing other categories; only an eligible final choice saves it.
  const [location,setLocation]=useState(()=>useMap?splitDamageLocation(draft.defect.details,draft.defect.damageLocation).location:"");
- const [damageMark,setDamageMark]=useState(()=>useMap?readDamageMark(draft.defect.damageMark):undefined);
+ const [damageMark,setDamageMark]=useState(()=>useMap&&!location?readDamageMark(draft.defect.damageMark):undefined);
  const pickDamageMark=(mark?:DamageMark)=>{setLocation("");setDamageMark(mark)};
 
  const [value,setValue]=useState(()=>useMap?{...draft,defect:{...draft.defect,details:splitDamageLocation(draft.defect.details,draft.defect.damageLocation).notes}}:draft);
