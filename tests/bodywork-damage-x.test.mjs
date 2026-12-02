@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {damageViewBox,legacyDamageMark,makeDamageMark,nudgeDamageMark,readDamageMark,readDamageMarks,storedDamageMark,storedDamageMarks,withDamageMark,withDamageMarks} from "../src/lib/defects/bodywork-location.ts";
+import {MAX_DAMAGE_MARKS,damageViewBox,legacyDamageMark,makeDamageMark,nudgeDamageMark,readDamageMark,readDamageMarks,storedDamageMark,storedDamageMarks,withDamageMark,withDamageMarks} from "../src/lib/defects/bodywork-location.ts";
 import {recentDefectDuplicate,saveDefectLogRecord} from "../src/lib/defects/defect-log-sync.ts";
 import {defectLogPayload,defectRow,normalizeCloudConfig} from "../src/lib/cloud/cloud-sync.ts";
 
@@ -91,4 +91,17 @@ test("known extra areas are not rejected as a repeat, but a recorded subset stil
  assert.equal(recentDefectDuplicate(bus,create("unknown",[]),time)?.id,"old");
  assert.equal(saveDefectLogRecord([bus],[],base.id,create("old",[b]),false,time).error,null);
  assert.deepEqual(readDamageMarks([a,null,a,{view:{toString:null},x:1,y:2},b]),[a,b]);
+});
+
+test("maximum-size records preserve every mark and oversized imported arrays are never scanned",()=>{
+ const marks=Array.from({length:MAX_DAMAGE_MARKS},(_,i)=>makeDamageMark("curb",35+i,84));
+ const atLimit={...make("limit",undefined),...withDamageMarks(category,issue,"A shop note","",marks)};
+ assert.deepEqual(storedDamageMarks(atLimit),marks);
+ const oversized=Array(MAX_DAMAGE_MARKS+1).fill(marks[0]);
+ Object.defineProperty(oversized,0,{get(){throw new Error("read an oversized array entry")}});
+ assert.deepEqual(storedDamageMarks({...atLimit,damageMarks:oversized}),[marks.at(-1)]);
+ assert.deepEqual(readDamageMarks(oversized),[]);
+ const stale=[...marks.slice(0,8)];
+ Object.defineProperty(stale,0,{get(){throw new Error("scanned stale marks")}});
+ assert.deepEqual(storedDamageMarks({...atLimit,damageMarks:stale}),[marks.at(-1)]);
 });

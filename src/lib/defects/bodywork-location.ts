@@ -173,12 +173,14 @@ export function legacyDamageMark(label:string){
  }
  return undefined;
 }
+// Bound work on imported/synced records, while allowing far more than normal use.
+export const MAX_DAMAGE_MARKS=256;
 type DamageRecord={category:string;issue:string;details:string;damageLocation?:string;damageMark?:unknown;damageMarks?:unknown};
 export function exactDamageMark(left:DamageMark,right:DamageMark){
  return left.view===right.view&&left.x===right.x&&left.y===right.y;
 }
 export function readDamageMarks(value:unknown):DamageMark[]{
- if(!Array.isArray(value))return [];
+ if(!Array.isArray(value)||value.length>MAX_DAMAGE_MARKS)return [];
  const used=new Set<string>();
  return value.flatMap(item=>{
   const mark=readDamageMark(item);
@@ -194,9 +196,13 @@ export function storedDamageMarks(defect:DamageRecord):DamageMark[]{
  if(legacy)return [legacy];
  const primary=readDamageMark(defect.damageMark);
  if(!primary)return [];
- const marks=readDamageMarks(defect.damageMarks);
- // Older clients edit or clear the single-marker field. A mismatched or
- // missing primary means not reviving the old multi-marker set.
+ // Older clients edit or clear the single-marker field. Reject stale and
+ // overlong arrays before touching any entries beyond the primary mirror.
+ const raw=defect.damageMarks;
+ if(!Array.isArray(raw)||!raw.length||raw.length>MAX_DAMAGE_MARKS)return [primary];
+ const mirror=readDamageMark(raw.at(-1));
+ if(!mirror||!exactDamageMark(mirror,primary))return [primary];
+ const marks=readDamageMarks(raw);
  const last=marks.at(-1);
  return last&&exactDamageMark(last,primary)?marks:[primary];
 }
