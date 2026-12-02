@@ -195,16 +195,17 @@ export function storedDamageMarks(defect:DamageRecord):DamageMark[]{
  const legacy=legacyDamageMark(recordedDamageLocation(defect));
  if(legacy)return [legacy];
  const primary=readDamageMark(defect.damageMark);
- if(!primary)return [];
- // Older clients edit or clear the single-marker field. Reject stale and
- // overlong arrays before touching any entries beyond the primary mirror.
+ const fallback=primary?[primary]:[];
  const raw=defect.damageMarks;
- if(!Array.isArray(raw)||!raw.length||raw.length>MAX_DAMAGE_MARKS)return [primary];
- const mirror=readDamageMark(raw.at(-1));
- if(!mirror||!exactDamageMark(mirror,primary))return [primary];
+ if(!Array.isArray(raw)||raw.length<2||raw.length>MAX_DAMAGE_MARKS)return fallback;
  const marks=readDamageMarks(raw);
+ if(marks.length!==raw.length)return fallback;
+ // App 226 exposes only the last mark while preserving unknown fields.
+ // A move or clear there affects only that visible slot, not the rest.
  const last=marks.at(-1);
- return last&&exactDamageMark(last,primary)?marks:[primary];
+ if(primary&&last&&exactDamageMark(last,primary))return marks;
+ const rest=marks.slice(0,-1);
+ return primary&&!rest.some(mark=>exactDamageMark(mark,primary))?[...rest,primary]:rest;
 }
 export function storedDamageMark(defect:DamageRecord){return storedDamageMarks(defect).at(-1)}
 export function withDamageMarks(category:string,issue:string,details:string,legacyLocation:string,marks:readonly DamageMark[]){

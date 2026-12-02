@@ -74,8 +74,15 @@ test("a multi-mark report retains more than ten distinct Xs and no typed locatio
  const config=normalizeCloudConfig({url:"https://demo.supabase.co",anonKey:"k".repeat(50),email:"test@example.com",initials:"ts",deviceLabel:"test"});
  const fromCloud=defectLogPayload([defectRow(record,base.n,config,time)],time).buses[0].defects[0];
  assert.deepEqual(storedDamageMarks(fromCloud),marks);
- assert.deepEqual(storedDamageMarks({...fromCloud,damageMark:undefined}),[]);
- assert.deepEqual(storedDamageMarks({...fromCloud,damageMark:makeDamageMark("rear",220,100)}),[makeDamageMark("rear",220,100)]);
+ assert.deepEqual(storedDamageMarks({...fromCloud,damageMark:undefined}),marks.slice(0,-1));
+ const replacement=makeDamageMark("rear",220,100);
+ const editedBy226={...fromCloud,damageMark:replacement};
+ const reconciled=[...marks.slice(0,-1),replacement];
+ assert.deepEqual(storedDamageMarks(editedBy226),reconciled);
+ assert.deepEqual(storedDamageMarks({...fromCloud,damageMark:marks[0]}),marks.slice(0,-1));
+ const resaved=saveDefectLogRecord(saved.fleet,[],base.id,editedBy226,false,time);
+ assert.equal(resaved.error,null);
+ assert.deepEqual(resaved.fleet[0].defects[0].damageMarks,reconciled);
  const cleared=saveDefectLogRecord(saved.fleet,[],base.id,make("multi",undefined),false,time);
  assert.equal(cleared.error,null);
  assert.deepEqual(storedDamageMarks(cleared.fleet[0].defects[0]),[]);
@@ -101,7 +108,5 @@ test("maximum-size records preserve every mark and oversized imported arrays are
  Object.defineProperty(oversized,0,{get(){throw new Error("read an oversized array entry")}});
  assert.deepEqual(storedDamageMarks({...atLimit,damageMarks:oversized}),[marks.at(-1)]);
  assert.deepEqual(readDamageMarks(oversized),[]);
- const stale=[...marks.slice(0,8)];
- Object.defineProperty(stale,0,{get(){throw new Error("scanned stale marks")}});
- assert.deepEqual(storedDamageMarks({...atLimit,damageMarks:stale}),[marks.at(-1)]);
+ assert.deepEqual(storedDamageMarks({...atLimit,damageMarks:[marks[0],null,marks.at(-1)]}),[marks.at(-1)]);
 });

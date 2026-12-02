@@ -187,15 +187,17 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
  // marker. This is not a new report, a bus move, or a change to a known zone.
  if(showExteriorDamageMap(incoming.category,incoming.issue)&&current.some(defect=>{
   if(defect.id!==incoming.id||!sameRepairIdentity(defect,incoming))return false;
+  if(!locations.length)return true;
   const previous=storedDamageMarks(defect);
   return locations.every(mark=>previous.some(old=>exactDamageMark(old,mark)));
  }))return null;
  return current.find(defect=>{
   if(defect.id===incoming.id||!isUnresolved(defect)||!sameRepairIdentity(defect,incoming))return false;
-  const existingLocations=storedDamageMarks(defect);
-  if(locations.length&&existingLocations.length&&!locations.every(mark=>existingLocations.some(old=>sameDamageMark(mark,old))))return false;
   const loggedTime=Date.parse(defect.createdAt||defect.updatedAt||""),age=currentTime-loggedTime;
-  return Number.isFinite(loggedTime)&&age>=0&&age<RECENT_DUPLICATE_WINDOW_MS;
+  if(!Number.isFinite(loggedTime)||age<0||age>=RECENT_DUPLICATE_WINDOW_MS)return false;
+  if(!locations.length)return true;
+  const existingLocations=storedDamageMarks(defect);
+  return !existingLocations.length||locations.every(mark=>existingLocations.some(old=>sameDamageMark(mark,old)));
  })||null;
 }
 /* Every defect an active sheet entry is writing to, and the entry doing it.
