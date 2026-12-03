@@ -351,7 +351,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   // failure after the fleet has accepted a new, versioned damage map.
   await click(".grouped-defect-head button:last-child");
   await choose(category,"Bodywork");
-  await option(issue,"Exterior damage");
+  await option(issue,"Body panel");
   await wait(exists(draw));
   await clickPoint(145,80,1);
   await note("Synthetic partial damage save");
@@ -368,18 +368,19 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.ok(partial?.damageMapEditedAt,"the first write has already committed its map revision");
   const sheet=()=>evalPage('JSON.parse(localStorage.getItem("pace-down-sheet-v1"))?.entries??[]');
   assert.ok(!(await sheet()).some(row=>row.defectId===partial.id),"the failed sheet write did not persist");
-  assert.equal(await evalPage(exists(".save-log-another")),true);
+  await wait(`!document.querySelector(${q(editor)})`);
+  assert.match(await evalPage("window.testUndoAlert"),/Reopen the saved defect/);
+  assert.equal(await evalPage(exists(".feed-undo")),false,"a partial save is not offered as a coherent undo");
   await evalPage("window.restoreDownWrite()");
-  await click(".save-log-another");
-  await wait(`document.querySelector(".description-label textarea")?.value==="" && document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
-  const afterRetry=(await reports()).filter(row=>row.details.startsWith("Synthetic partial damage save"));
-  assert.equal(afterRetry.length,1,"retry cannot duplicate the committed defect");
-  assert.equal(afterRetry[0].id,partial.id);
-  assert.equal(afterRetry[0].damageMapEditedAt,partial.damageMapEditedAt);
-  assert.deepEqual(afterRetry[0].damageMark,partial.damageMark);
-  assert.equal((await sheet()).filter(row=>row.defectId===partial.id).length,1,"retry persists the companion sheet entry");
-  assert.equal(await evalPage(`document.querySelector(${q(downCheck)}).checked`),false,"the next defect does not inherit direct placement");
-
+  // A keeper can reopen the accepted report in the normal edit flow; the
+  // failed form cannot replay old data or log a duplicate.
+  const target='[...document.querySelectorAll(".grouped-defect-main")].find(node=>node.textContent.includes("Body panel"))';
+  await wait(`Boolean(${target})`);
+  await evalPage(`(${target}).click()`);
+  await wait(exists(draw));
+  assert.equal(await evalPage(exists(".save-log-another")),false);
+  assert.equal((await reports()).filter(row=>row.details.startsWith("Synthetic partial damage save")).length,1);
+  assert.equal((await marks(draw)).length,1);
 
  }finally{
   socket?.close();

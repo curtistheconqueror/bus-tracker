@@ -1010,9 +1010,6 @@ export default function DefectLog(){
   return ()=>window.removeEventListener(QUICK_FILTER_EVENT,receive);
  },[]);
  const [editing,setEditing]=useState<LogDraft|null>(null);
- // Remember only what this open editor actually wrote. A retry must not
- // adopt a newer map revision from another tab and overwrite those marks.
- const partialSave=useRef<{editor:LogDraft;accepted:StructuredDefect}|null>(null);
  useEffect(()=>{
   const url=new URL(window.location.href);
   if(url.searchParams.get(DAMAGE_MAP_PARAM)!=="1")return;
@@ -1601,21 +1598,22 @@ export default function DefectLog(){
   if(!bus)return;
   if(!matchesSearch({bus,defect,createdAt:"",updatedAt:"",onDownSheet:false}))setSearch("");
  };
- const closeEditor=()=>{const left=window.scrollX,top=window.scrollY;partialSave.current=null;if(document.activeElement instanceof HTMLElement)document.activeElement.blur();setEditing(null);const restore=()=>window.scrollTo(left,top);window.requestAnimationFrame(()=>{restore();window.requestAnimationFrame(restore)})};
+ const closeEditor=()=>{const left=window.scrollX,top=window.scrollY;if(document.activeElement instanceof HTMLElement)document.activeElement.blur();setEditing(null);const restore=()=>window.scrollTo(left,top);window.requestAnimationFrame(()=>{restore();window.requestAnimationFrame(restore)})};
  const persistDraft=(draft:LogDraft,hideCompleted=false,addAnother=false)=>{
-  const partial=partialSave.current;
-  const accepted=partial&&partial.editor===editing&&partial.accepted.id===draft.defect.id?partial.accepted:undefined;
-  const incoming=accepted?{...draft.defect,damageMapEditedAt:accepted.damageMapEditedAt}:draft.defect;
-  const now=new Date().toISOString(),latestFleet=readFleet(localStorage.getItem(FLEET_KEY)),latestDown=readDown(localStorage.getItem(DOWN_KEY)),result=saveDefectLogRecord(latestFleet,latestDown,draft.busId,incoming,draft.onDownSheet,now,accepted??editing?.defect);if(result.error){alert(result.error==="stale-damage-map"?"The damage map changed on another device or tab. Your draft was not saved. Reopen the defect to see the latest marks before editing.":result.error==="damage-map-revision-unavailable"?"This damage map could not be safely saved. Your draft is still open.":result.error==="recent-duplicate"?"This same unresolved defect was logged within the last "+RECENT_DUPLICATE_WINDOW_LABEL+". Use the existing defect instead.":"That bus is no longer available. Refresh and try again.");return}const busNumber=fleet.find(bus=>bus.id===draft.busId)?.n||"selected";/* THE FIRST NUMBERED PART IS LEARNED, and only one. This reduced `learnPart` over every numbered part and the change called that "learns every part" - which a reviewer disproved: the memory keeps ONE entry per scope+category+issue and replaces it, so reducing over two parts taught the shop the LAST one with `uses:2`. Teaching it more than one needs more than one slot per key, which is a change to `pace-parts-memory-v1` itself. A part with only a name teaches nothing the memory could suggest, so `partToLearn` skips it. */const learnable=draft.defect.partsUsed?partToLearn(normalizeDefectParts(draft.defect.parts,draft.defect)):null;if(learnable)setPartsMemory(current=>{const next=learnPart(current,{category:draft.defect.category,issue:draft.defect.issue,partNumber:learnable.partNumber,partName:learnable.partName,scope:draft.rememberScope},now);writePartsMemory(localStorage,next);return next});/* Learned on any save that carries a finding, not only on one marked Diagnosed. Typing a cause is the diagnosis; making the checkbox the trigger would mean a mechanic writes the finding, sees nothing remembered, and never learns why. */if(normalizeFinding(draft.defect.finding))setFindingsMemory(current=>{const next=learnFinding(current,{category:draft.defect.category,issue:draft.defect.issue,finding:draft.defect.finding},now);writeFindingsMemory(localStorage,next);return next});const previous=findFleetDefect(latestFleet,draft.defect.id),saved=findFleetDefect(result.fleet,draft.defect.id);const written=persist(hideCompleted?hideDefectLogRecords(result.fleet,[{busId:draft.busId,defectId:draft.defect.id}],now):result.fleet,result.downEntries);if(!written.ok)return;setUndoSnapshot(!accepted?.damageMapEditedAt&&canUndoSavedDefect(previous,saved)?{fleet:latestFleet,downEntries:latestDown,expectedFleet:localStorage.getItem(FLEET_KEY),expectedDown:localStorage.getItem(DOWN_KEY),label:(hideCompleted?"Logged a fix":"Saved a defect")+" for Bus "+busNumber}:null);clearSearchIfItHides(draft.busId,draft.defect);
+  const now=new Date().toISOString(),latestFleet=readFleet(localStorage.getItem(FLEET_KEY)),latestDown=readDown(localStorage.getItem(DOWN_KEY)),result=saveDefectLogRecord(latestFleet,latestDown,draft.busId,draft.defect,draft.onDownSheet,now,editing?.defect);if(result.error){alert(result.error==="stale-damage-map"?"The damage map changed on another device or tab. Your draft was not saved. Reopen the defect to see the latest marks before editing.":result.error==="damage-map-revision-unavailable"?"This damage map could not be safely saved. Your draft is still open.":result.error==="recent-duplicate"?"This same unresolved defect was logged within the last "+RECENT_DUPLICATE_WINDOW_LABEL+". Use the existing defect instead.":"That bus is no longer available. Refresh and try again.");return}const busNumber=fleet.find(bus=>bus.id===draft.busId)?.n||"selected";/* THE FIRST NUMBERED PART IS LEARNED, and only one. This reduced `learnPart` over every numbered part and the change called that "learns every part" - which a reviewer disproved: the memory keeps ONE entry per scope+category+issue and replaces it, so reducing over two parts taught the shop the LAST one with `uses:2`. Teaching it more than one needs more than one slot per key, which is a change to `pace-parts-memory-v1` itself. A part with only a name teaches nothing the memory could suggest, so `partToLearn` skips it. */const learnable=draft.defect.partsUsed?partToLearn(normalizeDefectParts(draft.defect.parts,draft.defect)):null;if(learnable)setPartsMemory(current=>{const next=learnPart(current,{category:draft.defect.category,issue:draft.defect.issue,partNumber:learnable.partNumber,partName:learnable.partName,scope:draft.rememberScope},now);writePartsMemory(localStorage,next);return next});/* Learned on any save that carries a finding, not only on one marked Diagnosed. Typing a cause is the diagnosis; making the checkbox the trigger would mean a mechanic writes the finding, sees nothing remembered, and never learns why. */if(normalizeFinding(draft.defect.finding))setFindingsMemory(current=>{const next=learnFinding(current,{category:draft.defect.category,issue:draft.defect.issue,finding:draft.defect.finding},now);writeFindingsMemory(localStorage,next);return next});const previous=findFleetDefect(latestFleet,draft.defect.id),saved=findFleetDefect(result.fleet,draft.defect.id);const written=persist(hideCompleted?hideDefectLogRecords(result.fleet,[{busId:draft.busId,defectId:draft.defect.id}],now):result.fleet,result.downEntries);if(!written.ok)return;
+  if(addAnother&&result.downEntries!==latestDown&&!written.downSheetSaved){
+   // Fleet committed, but the companion write did not. Do not replay a
+   // retained draft or offer Undo from a half-written state.
+   setUndoSnapshot(null);
+   clearSearchIfItHides(draft.busId,draft.defect);
+   closeEditor();
+   alert("The defect was saved, but the Down Sheet could not be updated. Reopen the saved defect to review it before trying again.");
+   return;
+  }
+  setUndoSnapshot(canUndoSavedDefect(previous,saved)?{fleet:latestFleet,downEntries:latestDown,expectedFleet:localStorage.getItem(FLEET_KEY),expectedDown:localStorage.getItem(DOWN_KEY),label:(hideCompleted?"Logged a fix":"Saved a defect")+" for Bus "+busNumber}:null);clearSearchIfItHides(draft.busId,draft.defect);
   if(addAnother){
-   if(result.downEntries!==latestDown&&!written.downSheetSaved){
-    if(editing&&saved)partialSave.current={editor:editing,accepted:saved};
-    alert("The defect was saved, but the Down Sheet could not be updated. This form is still open so you can retry the same defect.");
-    return;
-   }
    // A new ID remounts the whole editor. Only the bus carries forward, never
    // a recommendation, Down Sheet membership, notes, parts or damage marks.
-   partialSave.current=null;
    setEditing({...newDraft(),busId:draft.busId,afterSave:true});
   }else closeEditor();
  };
