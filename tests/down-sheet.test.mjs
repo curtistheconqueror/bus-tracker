@@ -959,7 +959,7 @@ test("phone layouts expose large primary controls and category-only defect entry
   assert.ok(defectPage.indexOf('className="advanced-defect-details"')<defectPage.indexOf('className="wide downsheet-check deferred-check"'));
   assert.match(defectCss, /\.advanced-defect-details summary\{[^}]*min-height:46px/);
   assert.match(defectPage, /save-log-middle-actions[\s\S]*\{saveLabel\}[\s\S]*>CLOSE</);
-  assert.doesNotMatch(defectPage, /SAVE & CLOSE/);
+  assert.match(defectPage, /draft\.isNew\?"SAVE & CLOSE":"SAVE UPDATE"/);
 });
 
 test("the Down Sheet is the only thing that decides whether a bus is down",async()=>{

@@ -9,7 +9,7 @@ import {test} from "node:test";
 import {serializeFleetPayload} from "../src/lib/storage/storage.ts";
 import {render} from "./helpers/setup.mjs";
 
-test("Chromium: the real Defect Log saves and reopens all Xs without moving the form",{timeout:85000},async t=>{
+test("Chromium: the Defect Log preserves damage marks and saves successive defects independently",{timeout:85000},async t=>{
  const candidates=process.env.CHROME_BIN?[process.env.CHROME_BIN]:["google-chrome","chromium","chromium-browser"];
  const chrome=candidates.find(bin=>spawnSync(bin,["--version"],{timeout:4000}).status===0);
  if(!chrome){
@@ -259,6 +259,63 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
   await wait(`!document.querySelector(".feed-undo")`);
   assert.equal(await storedNote(),"A real update from the shop","Undo never overwrites a real intervening update");
   assert.match(await evalPage("window.testUndoAlert"),/Another update arrived/);
+  // Continue from the real same-bus entry point, with no production records
+  // or backend. Both defects must be persisted by actual editor actions.
+  await click(".grouped-defect-head button:last-child");
+  await wait(exists(".save-log-another"));
+  await click(".save-log-another");
+  assert.match(await evalPage("window.testUndoAlert"),/category/i);
+  assert.equal(await evalPage(exists(".save-log-another")),true,"validation does not reset the draft");
+  const category='[data-coach="category"]',issue='[data-coach="issue"]';
+  const option=async(scope,label)=>{
+   const target=`[...document.querySelectorAll(${q(scope+' [role="option"]')})].find(el=>el.querySelector("b")?.textContent.trim().endsWith(${q(label)}))`;
+   await wait(`Boolean(${target})`);
+   await evalPage(`(${target}).dispatchEvent(new MouseEvent("mousedown",{bubbles:true,cancelable:true}))`);
+  };
+  const choose=async(scope,label)=>{
+   await click(scope+' [role="combobox"]');
+   await option(scope,label);
+  };
+  const note=async value=>evalPage(`{const field=document.querySelector(".description-label textarea");
+   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(field,${q(value)});
+   field.dispatchEvent(new Event("input",{bubbles:true}));}`);
+  const reports=()=>evalPage('JSON.parse(localStorage.getItem("pace-board-v1")).buses[0].defects');
+  await choose(category,"Amerex");
+  await option(issue,"CNG");
+  await option(issue,"No modules detected");
+  await note("Synthetic Amerex follow-up");
+  await click(".downsheet-recommend-check input");
+  await wait("document.querySelector('.downsheet-recommend-check input').checked");
+  await evalPage(`{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){
+   if(key==="pace-board-v1")throw new DOMException("Test quota failure","QuotaExceededError");
+   return write.call(this,key,value);
+  };window.restoreFleetWrite=()=>{Storage.prototype.setItem=write;}}`);
+  await click(".save-log-another");
+  assert.equal((await reports()).length,1,"failed fleet save creates no defect");
+  assert.equal(await evalPage("document.querySelector('.description-label textarea').value"),"Synthetic Amerex follow-up");
+  await evalPage("window.restoreFleetWrite()");
+  await click(".save-log-another");
+  await wait(`document.querySelector(".description-label textarea")?.value==="" && document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
+  assert.equal(await evalPage("document.querySelector('.downsheet-recommend-check input').checked"),false);
+  assert.equal(await evalPage("document.querySelector('.downsheet-check:not(.downsheet-recommend-check) input').checked"),false);
+  assert.equal(await evalPage(`document.querySelector(${q(category+' input')})?.value`),"","category starts fresh");
+  const first=(await reports()).find(row=>row.details==="Synthetic Amerex follow-up");
+  assert.equal(first?.issue,"CNG - No modules detected");
+  assert.ok(first.downSheetRecommendation,"recommendation is retained only on the first defect");
+  await choose(category,"Brakes");
+  await note("Synthetic second defect");
+  assert.equal(await evalPage('document.querySelector(".save-log").textContent'),"SAVE & CLOSE");
+  await click(".save-log");
+  await wait(`!document.querySelector(${q(editor)})`);
+  const final=await reports();
+  const second=final.find(row=>row.details==="Synthetic second defect");
+  assert.equal(final.length,3,"two separate defects were added to the original bus");
+  assert.notEqual(second?.id,first.id);
+  assert.equal(second?.category,"Brakes");
+  assert.equal(second?.downSheetRecommendation,undefined);
+  assert.equal(second?.damageMarks,undefined);
+  assert.ok(final.find(row=>row.id===first.id).downSheetRecommendation);
+
  }finally{
   socket?.close();
   browser.kill();
