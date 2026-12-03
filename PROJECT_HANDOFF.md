@@ -4,8 +4,8 @@ Updated: 2026-12-03
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 214 (application release 228)
-Live feature checkpoint: commit 72d81c935073a898a92377e70f19d08dab590ae3
+Live release: Sites Version 215 (application release 229)
+Live feature checkpoint: commit e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 215 / application 229 deployed 2026-12-03 22:12:56.639962 UTC from `e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7`. Added Coin Bypass under Tech Services → Farebox, before Coin mech INOP, Coin off line, and Coin bin missing. Existing Farebox entries are unchanged. PR39 remains excluded and the extra Share button in closed PR74 is not included.
+
+[CI run 592](https://github.com/curtistheconqueror/bus-tracker/actions/runs/47214583617) and the targeted catalog order test passed. Facility Map, Defect Log and Down Sheet returned HTTP 200. Live catalog JavaScript matched the packaged build byte-for-byte, including the requested order in both catalog arrays. No production records were changed and no migration was needed. Separate review was waived by Curtis for this catalog-only release.
+
+Native deployment `appgdep_6b11e961dad081918f0d71caef03eda9` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_163a1087a38481919df137c63c277e72`. Immediate rollback: Sites 214 / app 228 at `72d81c935073a898a92377e70f19d08dab590ae3`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5837818f423c8191977a7cd05b364c6a`. Keep the existing map-aware Shop Cloud trigger.
+
+### Previous publication — Sites 214 / application 228
 
 Sites Version 214 / application 228 deployed 2026-12-03 05:26:55.473985 UTC from `72d81c935073a898a92377e70f19d08dab590ae3`. Use Save & Add Another to log a new defect and open a blank form for the same bus. Each defect keeps its own Down Sheet recommendation and membership; the next draft carries over only the bus. Save & Close finishes. Amerex → CNG now includes No modules detected. PR39 remains excluded.
 

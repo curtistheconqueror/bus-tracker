@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 228 is live as Sites Version 214,
-deployed 2026-12-03 05:26:55.473985 UTC from `72d81c935073a898a92377e70f19d08dab590ae3`.
+**STATUS: NONE PENDING.** Application release 229 is live as Sites Version 215,
+deployed 2026-12-03 22:12:56.639962 UTC from `e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7`.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 213 / application 227 at `225cd8dfdf188d57fcc63402b2be54f013a5b173`.
+Previous-live rollback: Sites 214 / application 228 at `72d81c935073a898a92377e70f19d08dab590ae3`.
 Keep the map-aware trigger when rolling back the app. PR39 MCP remains held and excluded.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+On a physical device, open the Farebox picker in Defect Log or Down Sheet. Coin Bypass should appear before the other coin defects. Cancel without saving.
 
 On a physical phone, open Defect Log and verify Save & Add Another and Save & Close on a new defect. If doing a save test, use an isolated offline browser with synthetic bus data; never create a production defect just to verify. Check Amerex → CNG → No modules detected in both pickers without saving.
 

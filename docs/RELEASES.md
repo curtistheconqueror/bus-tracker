@@ -4,7 +4,8 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 214 / application release 228 | Live | 72d81c935073a898a92377e70f19d08dab590ae3 | Save & Add Another for the same bus; Amerex CNG adds No modules detected. |
+| 215 / application release 229 | Live | e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7 | Farebox: Coin Bypass first among the coin defects. |
+| 214 / application release 228 | Previous live; rollback | 72d81c935073a898a92377e70f19d08dab590ae3 | Save & Add Another for the same bus; Amerex CNG adds No modules detected. |
 | 213 / application release 227 | Previous live; rollback | 225cd8dfdf188d57fcc63402b2be54f013a5b173 | Multiple exterior Xs on one defect; preserves saved marks during Shop Cloud sync. |
 | 212 / application release 226 | Previous live; rollback | 5370b627b14e41e2f926264685c94b12f3ec07a2 | Freeform X on the four exterior bus views, without requiring a typed or named location. |
 | 211 / application release 225 | Previous live; rollback | 6717287456d8b9b4366736e99fef91724cc995c7 | Optional four-view Bodywork damage map with 18 zones, Exterior and Interior ordering, phone More shortcut, and location-aware duplicate handling. |
@@ -496,3 +497,11 @@ Deployed 2026-12-03 05:26:55.473985 UTC from `72d81c935073a898a92377e70f19d08dab
 [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/47041375560) passed the build, lint, and isolated Chromium regression for a failed save and two independent defects on one bus. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/73) reviewed the final PR head `65aa97e862d56506121b2c556a5d294df829e1da`. A first Down Sheet link on an existing defect intentionally requires manual correction rather than whole-store Undo: a prior partial write is indistinguishable from an intentional unlinked record. Live Defect Log, Down Sheet and Fixed Repairs returned HTTP 200, and both changed assets matched the packaged build. No production records were saved and no migration was needed.
 
 Native deployment `appgdep_6b10fd9ac5c48191a4a819ffef77c730` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5837818f423c8191977a7cd05b364c6a`. Immediate rollback: Sites 213 / application 227 at `225cd8dfdf188d57fcc63402b2be54f013a5b173`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5937302ed690819196062c7f533e3b57`. Keep the existing map-aware Shop Cloud trigger.
+
+## Sites 215 / application 229 — 2026-12-03
+
+Deployed 2026-12-03 22:12:56.639962 UTC from `e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7`. Added Coin Bypass under Tech Services → Farebox, before Coin mech INOP, Coin off line, and Coin bin missing. Existing Farebox entries are unchanged.
+
+[CI run 592](https://github.com/curtistheconqueror/bus-tracker/actions/runs/47214583617) and the targeted catalog order test passed. Facility Map, Defect Log and Down Sheet returned HTTP 200. Live catalog JavaScript matched the packaged build byte-for-byte, including the requested order in both catalog arrays. No production records were changed and no migration was needed. Separate review was waived by Curtis for this catalog-only release.
+
+Native deployment `appgdep_6b11e961dad081918f0d71caef03eda9` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_163a1087a38481919df137c63c277e72`. Immediate rollback: Sites 214 / app 228 at `72d81c935073a898a92377e70f19d08dab590ae3`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5837818f423c8191977a7cd05b364c6a`. Keep the existing map-aware Shop Cloud trigger.
