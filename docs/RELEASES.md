@@ -4,7 +4,8 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 213 / application release 227 | Live | 225cd8dfdf188d57fcc63402b2be54f013a5b173 | Multiple exterior Xs on one defect; preserves saved marks during Shop Cloud sync. |
+| 214 / application release 228 | Live | 72d81c935073a898a92377e70f19d08dab590ae3 | Save & Add Another for the same bus; Amerex CNG adds No modules detected. |
+| 213 / application release 227 | Previous live; rollback | 225cd8dfdf188d57fcc63402b2be54f013a5b173 | Multiple exterior Xs on one defect; preserves saved marks during Shop Cloud sync. |
 | 212 / application release 226 | Previous live; rollback | 5370b627b14e41e2f926264685c94b12f3ec07a2 | Freeform X on the four exterior bus views, without requiring a typed or named location. |
 | 211 / application release 225 | Previous live; rollback | 6717287456d8b9b4366736e99fef91724cc995c7 | Optional four-view Bodywork damage map with 18 zones, Exterior and Interior ordering, phone More shortcut, and location-aware duplicate handling. |
 | 210 / application release 224 | Previous live; rollback | 0b922a79960d74ec0fd550280dc44c3474eab7ca | Catalog: adds Interlocks INOP and moves ABS warning to second under Brakes. |
@@ -487,3 +488,11 @@ Production Shop Cloud migration `0003_keep_newest_damage_map.sql` was applied be
 Native deployment `appgdep_6b104ed021608191930247a7784943b7` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5937302ed690819196062c7f533e3b57`. Immediate rollback: Sites 212 / application 226 at `5370b627b14e41e2f926264685c94b12f3ec07a2`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_a3e805fd00008191a2339f1e8b0cf147`.
 
 No other release is pending.
+
+## Sites 214 / application 228 — 2026-12-03
+
+Deployed 2026-12-03 05:26:55.473985 UTC from `72d81c935073a898a92377e70f19d08dab590ae3`. Use Save & Add Another to log a new defect and open a blank form for the same bus. Each defect keeps its own Down Sheet recommendation and membership; the next draft carries over only the bus. Save & Close finishes. Amerex → CNG now includes No modules detected.
+
+[CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/47041375560) passed the build, lint, and isolated Chromium regression for a failed save and two independent defects on one bus. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/73) reviewed the final PR head `65aa97e862d56506121b2c556a5d294df829e1da`. A first Down Sheet link on an existing defect intentionally requires manual correction rather than whole-store Undo: a prior partial write is indistinguishable from an intentional unlinked record. Live Defect Log, Down Sheet and Fixed Repairs returned HTTP 200, and both changed assets matched the packaged build. No production records were saved and no migration was needed.
+
+Native deployment `appgdep_6b10fd9ac5c48191a4a819ffef77c730` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5837818f423c8191977a7cd05b364c6a`. Immediate rollback: Sites 213 / application 227 at `225cd8dfdf188d57fcc63402b2be54f013a5b173`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5937302ed690819196062c7f533e3b57`. Keep the existing map-aware Shop Cloud trigger.

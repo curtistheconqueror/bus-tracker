@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-02
+Updated: 2026-12-03
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 213 (application release 227)
-Live feature checkpoint: commit 225cd8dfdf188d57fcc63402b2be54f013a5b173
+Live release: Sites Version 214 (application release 228)
+Live feature checkpoint: commit 72d81c935073a898a92377e70f19d08dab590ae3
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 214 / application 228 deployed 2026-12-03 05:26:55.473985 UTC from `72d81c935073a898a92377e70f19d08dab590ae3`. Use Save & Add Another to log a new defect and open a blank form for the same bus. Each defect keeps its own Down Sheet recommendation and membership; the next draft carries over only the bus. Save & Close finishes. Amerex → CNG now includes No modules detected. PR39 remains excluded.
+
+[CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/47041375560) passed the build, lint, and isolated Chromium regression for a failed save and two independent defects on one bus. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/73) reviewed the final PR head `65aa97e862d56506121b2c556a5d294df829e1da`. A first Down Sheet link on an existing defect intentionally requires manual correction rather than whole-store Undo: a prior partial write is indistinguishable from an intentional unlinked record. Live Defect Log, Down Sheet and Fixed Repairs returned HTTP 200, and both changed assets matched the packaged build. No production records were saved and no migration was needed.
+
+Native deployment `appgdep_6b10fd9ac5c48191a4a819ffef77c730` succeeded; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5837818f423c8191977a7cd05b364c6a`. Immediate rollback: Sites 213 / application 227 at `225cd8dfdf188d57fcc63402b2be54f013a5b173`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_5937302ed690819196062c7f533e3b57`. Keep the existing map-aware Shop Cloud trigger.
+
+### Previous publication — Sites 213 / application 227
 
 Sites Version 213 / application release 227 deployed 2026-12-02 17:01:12.434616 UTC from `225cd8dfdf188d57fcc63402b2be54f013a5b173`. Optional multiple Xs persist on one exterior defect across all four views. Undo last X and Clear all Xs are draft controls; saved defects use normal Mark as Fixed and Delete. No interior map, severity picker, extra defect-entry workflow, or Down Sheet recommendation change. PR39 remains excluded.
 

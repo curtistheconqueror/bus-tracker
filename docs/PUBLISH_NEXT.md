@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 227 is live as Sites Version 213,
-deployed 2026-12-02 17:01:12.434616 UTC from `225cd8dfdf188d57fcc63402b2be54f013a5b173`.
+**STATUS: NONE PENDING.** Application release 228 is live as Sites Version 214,
+deployed 2026-12-03 05:26:55.473985 UTC from `72d81c935073a898a92377e70f19d08dab590ae3`.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 212 / application 226 at `5370b627b14e41e2f926264685c94b12f3ec07a2`.
+Previous-live rollback: Sites 213 / application 227 at `225cd8dfdf188d57fcc63402b2be54f013a5b173`.
 Keep the map-aware trigger when rolling back the app. PR39 MCP remains held and excluded.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+On a physical phone, open Defect Log and verify Save & Add Another and Save & Close on a new defect. If doing a save test, use an isolated offline browser with synthetic bus data; never create a production defect just to verify. Check Amerex → CNG → No modules detected in both pickers without saving.
 
 In Defect Log, open Bodywork or use phone More → Damage Map. On a physical phone and tablet, add multiple Xs in one view and another X on a different view. Verify the count, Undo last X and Clear all Xs, then close without saving a real record. Interior Damage still hides the map. Refresh older tabs before editing saved defect marks.
 
