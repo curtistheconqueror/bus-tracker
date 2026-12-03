@@ -436,6 +436,10 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await wait('document.querySelectorAll(".log-group-header").length===1');
   if(await evalPage('document.querySelector(".log-group-header").getAttribute("aria-expanded")==="false"'))await click(".log-group-header");
   await wait(exists(".grouped-bus-share"));
+  assert.equal(await evalPage(`{
+   const status=document.querySelector(".grouped-bus-share-status");
+   status.getAttribute("role")==="status"&&getComputedStyle(status).display!=="none"&&status.getBoundingClientRect().height<=1
+  }`),true,"the empty status region stays available to assistive technology without using a row");
   const actionLayout=await evalPage(`[...document.querySelectorAll(".grouped-defect-actions > button")].map(button=>{
    const rect=button.getBoundingClientRect();
    return {label:button.textContent.trim(),x:rect.x,right:rect.right,top:rect.top,height:rect.height,color:getComputedStyle(button).backgroundColor};
