@@ -1,0 +1,64 @@
+# SD-QG tiered SOP manifest. NEW (not in the original SOP).
+# A bot loads: tiers[<tier>].modules  +  every trigger module whose trigger fired (tier-router.yaml)
+#              +  the repo's learnings file.  Order = the order listed (tiering rules first).
+# Token figures are rough (characters / 4, expect +/-20%). Measured 2026-11-20 on these files.
+
+source:
+  sop: "source/SD-QG_SOP_v2026-11-20.md (your v2026-11-19 upload + your 2026-11-20 decisions; 20 lines changed, see CHANGELOG.md)"
+  original_upload: "source/SD-QG_SOP_v2026-11-19_original.md (unchanged, 53,640 bytes, ~13,300 tokens)"
+  approx_tokens: 13600
+  split: "verbatim by line; every non-blank source line is in exactly one module (183/183, 0 missing, 0 extra)"
+  one_file_edition: SD-QG_SOP_v2.md
+  new_text_only_in: [core/00-tiering-rules.md, tier-router.yaml, manifest.yaml, registry/owner-decisions.md, README.md, CHANGELOG.md, SD-QG_SOP_v2.md]
+
+tiers:
+  light:
+    modules:
+      - core/00-tiering-rules.md       # 1550
+      - core/00-header.md              # 200
+      - core/A-role-verdicts.md        # 890
+      - core/B-intake-identity.md      # 600
+      - core/C1-scratch-stubs.md       # 290
+      - core/D-learnings-paths.md      # 810
+      - core/E-static-scan.md          # 630
+      - core/F-security.md             # 670
+      - core/G1-finding-bar.md         # 170
+      - core/H-core.md                 # 760  (H0, H-A, H-E, H-F, H-G, H-H/H-I)
+      - core/I-keep-list.md            # 620
+      - core/N-evidence.md             # 300
+      - core/O-premerge-report.md      # 800
+      - core/Q1-scoreboard.md          # 270
+    approx_tokens_base: 8500
+    must_write_na_rows_for: [H-B, H-C, H-D, H-J, H10-unless-loaded, K1-K13, "any S item not applicable"]
+  standard:
+    modules_add_to_light:
+      - standard/G2-G4-deep-review.md      # 720
+      - standard/H-state-modal-reach.md    # 650 (H-B, H-C, H-D, H-J)
+      - standard/K-calibration-patches.md  # 1130 (K1-K13, promoted 2026-11-20)
+    approx_tokens_base: 11000
+  full:
+    modules_add_to_standard: "every trigger/ module (C3, D3, H10, J, L, M, P)"
+    approx_tokens_base: 14100
+    note: "Full loads trigger modules even when their trigger did not fire. L and M still only RUN when there is a re-gate or deploy; loading them is for completeness."
+
+triggers:                              # load at ANY tier when fired (see tier-router.yaml)
+  trigger/J-layout.md: 1050
+  trigger/C3-browser-guard.md: 290
+  trigger/H10-doc-claims.md: 270
+  trigger/D3-tradenificent.md: 360
+  trigger/L-regate.md: 240
+  trigger/M-deploy-gate.md: 370
+  trigger/P-github-review.md: 510
+
+repo_learnings:                        # always load the repo's own file; never another repo's
+  bus-tracker: {file: repo/Q2-bus-tracker.md, tokens: 1480}
+  KEYDENZA: {file: repo/Q3-keydenza.md, tokens: 480}
+  tradenificent: {file: repo/Q4-tradenificent.md, tokens: 440}
+
+typical_loads:                         # what a gate actually reads, rules only (diff and files extra)
+  light_docs_bus-tracker:     "light + H10 + Q2 = ~10,200"
+  light_css_bus-tracker:      "light + J + C3 + Q2 = ~11,300"
+  standard_ui_bus-tracker:    "standard + J + C3 + Q2 = ~13,800"
+  standard_lib_keydenza:      "standard + Q3 = ~11,500"
+  full_trading_tradenificent: "full + Q4 = ~14,500"
+  original_every_gate:        "whole SOP = ~13,600 (no tiering rules, all repos' learnings)"
