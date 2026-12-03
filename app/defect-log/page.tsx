@@ -1554,8 +1554,10 @@ export default function DefectLog(){
   const written=writeFleetStorageResult(localStorage,nextFleet,options);
   setSaveProblem(written.reason||"");
   if(!written.ok)return written;
-  setFleet(nextFleet);setDownEntries(nextDown);
+  setFleet(nextFleet);
   const sheet=writeDownSheetStorageResult(localStorage,nextDown);
+  // A refused write must never show a proposed row as saved in this tab.
+  setDownEntries(sheet.ok?nextDown:readDown(localStorage.getItem(DOWN_KEY)));
   if(!sheet.ok)setSaveProblem(sheet.reason||"");
   return {...written,downSheetSaved:sheet.ok};
  };
@@ -1610,7 +1612,12 @@ export default function DefectLog(){
    alert("The defect was saved, but the Down Sheet could not be updated. Reopen the saved defect to review it before trying again.");
    return;
   }
-  setUndoSnapshot(canUndoSavedDefect(previous,saved)?{fleet:latestFleet,downEntries:latestDown,expectedFleet:localStorage.getItem(FLEET_KEY),expectedDown:localStorage.getItem(DOWN_KEY),label:(hideCompleted?"Logged a fix":"Saved a defect")+" for Bus "+busNumber}:null);clearSearchIfItHides(draft.busId,draft.defect);
+  // A prior partial commit can leave Fleet marked down without a persisted
+  // sheet row. Do not offer to undo a sheet change back to that split state.
+  const wasDown=Boolean(latestFleet.find(bus=>bus.id===draft.busId)?.down);
+  const wasOnSheet=latestDown.some(row=>row.busId===draft.busId&&row.workflow!=="Completed");
+  const consistentBaseline=wasDown===wasOnSheet;
+  setUndoSnapshot(consistentBaseline&&canUndoSavedDefect(previous,saved)?{fleet:latestFleet,downEntries:latestDown,expectedFleet:localStorage.getItem(FLEET_KEY),expectedDown:localStorage.getItem(DOWN_KEY),label:(hideCompleted?"Logged a fix":"Saved a defect")+" for Bus "+busNumber}:null);clearSearchIfItHides(draft.busId,draft.defect);
   if(addAnother){
    // A new ID remounts the whole editor. Only the bus carries forward, never
    // a recommendation, Down Sheet membership, notes, parts or damage marks.

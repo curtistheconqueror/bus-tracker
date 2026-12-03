@@ -381,6 +381,12 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.equal(await evalPage(exists(".save-log-another")),false);
   assert.equal((await reports()).filter(row=>row.details.startsWith("Synthetic partial damage save")).length,1);
   assert.equal((await marks(draw)).length,1);
+  assert.equal(await evalPage(`document.querySelector(${q(downCheck)}).checked`),false,"the reopened checkbox reflects the stored sheet, not the refused write");
+  await click(downCheck);
+  await click(".save-log");
+  await wait(`!document.querySelector(${q(editor)})`);
+  assert.equal((await sheet()).filter(row=>row.defectId===partial.id).length,1,"an explicit fresh edit can restore the missing entry");
+  assert.equal(await evalPage(exists(".feed-undo")),false,"recovery must not offer undo to the split baseline");
 
  }finally{
   socket?.close();
