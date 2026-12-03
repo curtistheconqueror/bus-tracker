@@ -324,6 +324,14 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.equal((await reports()).length,1,"failed fleet save creates no defect");
   assert.equal(await evalPage("document.querySelector('.description-label textarea').value"),"Synthetic Amerex follow-up");
   await evalPage("window.restoreFleetWrite()");
+  await evalPage(`{const read=Storage.prototype.getItem;Storage.prototype.getItem=function(key){
+   return key==="pace-down-sheet-v1"?"invalid sheet text":read.call(this,key);
+  };window.restoreDownRead=()=>{Storage.prototype.getItem=read;}}`);
+  await click(".save-log-another");
+  assert.match(await evalPage("window.testUndoAlert"),/Down Sheet could not be read. Nothing was saved/);
+  assert.equal((await reports()).length,1,"an unreadable sheet cannot be treated as an empty one");
+  assert.equal(await evalPage("document.querySelector('.description-label textarea').value"),"Synthetic Amerex follow-up");
+  await evalPage("window.restoreDownRead()");
   await click(".save-log-another");
   await wait(`document.querySelector(".description-label textarea")?.value==="" && document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
   assert.equal(await evalPage("document.querySelector('#defect-editor-context').textContent"),"SAVED · LOG NEXT DEFECT");
@@ -333,8 +341,12 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   const first=(await reports()).find(row=>row.details==="Synthetic Amerex follow-up");
   assert.equal(first?.issue,"CNG - No modules detected");
   assert.ok(first.downSheetRecommendation,"recommendation is retained only on the first defect");
+  const downCheck=".downsheet-check:not(.downsheet-recommend-check) input";
+  const sheet=()=>evalPage('JSON.parse(localStorage.getItem("pace-down-sheet-v1"))?.entries??[]');
   await choose(category,"Brakes");
   await note("Synthetic second defect");
+  await click(downCheck);
+  await wait(`document.querySelector(${q(downCheck)}).checked`);
   assert.equal(await evalPage('document.querySelector(".save-log").textContent'),"SAVE & CLOSE");
   await click(".save-log");
   await wait(`!document.querySelector(${q(editor)})`);
@@ -345,6 +357,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.equal(second?.category,"Brakes");
   assert.equal(second?.downSheetRecommendation,undefined);
   assert.equal(second?.damageMarks,undefined);
+  assert.equal((await sheet()).filter(row=>row.defectId===second.id).length,1,"the bus was already down for a separate active row");
   assert.ok(final.find(row=>row.id===first.id).downSheetRecommendation);
 
   // Fleet and Down Sheet use separate writes. Inject the second write's
@@ -355,7 +368,6 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await wait(exists(draw));
   await clickPoint(145,80,1);
   await note("Synthetic partial damage save");
-  const downCheck=".downsheet-check:not(.downsheet-recommend-check) input";
   await click(downCheck);
   await wait(`document.querySelector(${q(downCheck)}).checked`);
   await evalPage(`{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){
@@ -366,8 +378,8 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.match(await evalPage("window.testUndoAlert"),/defect was saved, but the Down Sheet could not be updated/);
   const partial=(await reports()).find(row=>row.details.startsWith("Synthetic partial damage save"));
   assert.ok(partial?.damageMapEditedAt,"the first write has already committed its map revision");
-  const sheet=()=>evalPage('JSON.parse(localStorage.getItem("pace-down-sheet-v1"))?.entries??[]');
   assert.ok(!(await sheet()).some(row=>row.defectId===partial.id),"the failed sheet write did not persist");
+  assert.ok((await sheet()).some(row=>row.defectId===second.id),"the other active sheet row still exists");
   await wait(`!document.querySelector(${q(editor)})`);
   assert.match(await evalPage("window.testUndoAlert"),/Reopen the saved defect/);
   assert.equal(await evalPage(exists(".feed-undo")),false,"a partial save is not offered as a coherent undo");
@@ -387,6 +399,21 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await wait(`!document.querySelector(${q(editor)})`);
   assert.equal((await sheet()).filter(row=>row.defectId===partial.id).length,1,"an explicit fresh edit can restore the missing entry");
   assert.equal(await evalPage(exists(".feed-undo")),false,"recovery must not offer undo to the split baseline");
+
+  await click(".grouped-defect-head button:last-child");
+  await choose(category,"Brakes");
+  await note("Synthetic defect with no sheet change");
+  await evalPage(`{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){
+   if(key==="pace-down-sheet-v1")throw new DOMException("Test Down Sheet quota failure","QuotaExceededError");
+   return write.call(this,key,value);
+  };window.restoreDownWrite=()=>{Storage.prototype.setItem=write;}}`);
+  await click(".save-log-another");
+  await wait(`!document.querySelector(${q(editor)})`);
+  assert.match(await evalPage("window.testUndoAlert"),/defect was saved, but the Down Sheet could not be updated/);
+  await evalPage("window.restoreDownWrite()");
+  assert.equal((await reports()).filter(row=>row.details==="Synthetic defect with no sheet change").length,1);
+  assert.equal(await evalPage(exists(".feed-undo")),false);
+
 
  }finally{
   socket?.close();
