@@ -875,6 +875,53 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
  </div>;
 }
 
+/* THE YEAR, WHEN IT IS NOT THIS ONE. `timeLabel` draws "Sep 6 at 10:24 PM",
+    which is right on a screen somebody is reading today and wrong in a file
+    this module's own comment promises "still reads a year from now": a defect
+    carried over from last September is indistinguishable from this one. Added
+    only when the year differs from the share's, so the usual line stays short. */
+const shareTimeLabel=(iso:string)=>{
+ const at=new Date(iso);
+ if(Number.isNaN(at.getTime()))return timeLabel(iso);
+ return timeLabel(iso)+(at.getFullYear()!==new Date().getFullYear()?", "+at.getFullYear():"");
+};
+function busShareRow(record:DefectLogRecord):BusShareDefect{
+ return {defect:record.defect,state:STATE_LABELS[record.defect.state]||record.defect.state,
+  logged:shareTimeLabel(record.createdAt),updated:shareTimeLabel(record.updatedAt),onSheet:Boolean(record.downSheetEntry)};
+}
+function busShareHeadingData(bus?:DefectLogRecord["bus"]){
+ return {n:bus?.n||"",l:bus?.l,status:bus?(STATUS_LABELS[bus.s]||bus.s):""};
+}
+
+/* Keep the expanded card's quick text send separate from Focus's share state.
+   The payload follows the same feed window and order as the card. */
+function ExpandedBusShare({bus,records,filtered}:{bus:DefectLogRecord["bus"];records:DefectLogRecord[];filtered:boolean}){
+ const [result,setResult]=useState<{key:string;message:string}|null>(null);
+ const pending=useRef(false);
+ const heading=busShareHeadingData(bus);
+ const rows=records.map(busShareRow);
+ const preview=busShareText(heading,rows,"",{filtered});
+ const share=async()=>{
+  if(pending.current||!rows.length)return;
+  pending.current=true;
+  setResult(null);
+  try{
+   const text=busShareText(heading,rows,new Date().toLocaleString(),{filtered});
+   if(typeof navigator.share==="function"){
+    await navigator.share({title:"Bus "+bus.n+" defects",text});
+    setResult({key:preview,message:"SHARED"});
+   }else{
+    await copyText(text);
+    setResult({key:preview,message:"COPIED"});
+   }
+  }catch(error){
+   if(!(error instanceof DOMException&&error.name==="AbortError"))
+    setResult({key:preview,message:"COULD NOT SHARE · USE FOCUS TO COPY"});
+  }finally{pending.current=false}
+ };
+ return <><button type="button" className="grouped-bus-share" onClick={share} aria-label={"Share bus "+bus.n+" defects as text"}>SHARE</button><small className="grouped-bus-share-status" role="status">{result?.key===preview?result.message:""}</small></>;
+}
+
 function ShopNotesEditor({record,label,save}:{record:DefectLogRecord;label:string;save:(record:DefectLogRecord,value:string)=>void}){
  const [value,setValue]=useState(record.defect.shopNotes||"");
  useEffect(()=>setValue(record.defect.shopNotes||""),[record.defect.id,record.defect.shopNotes]);
@@ -1254,6 +1301,8 @@ export default function DefectLog(){
  const unsearched=stateOnly.filter(matchesFeedWindow);
  const visible=unsearched.filter(matchesSearch);
  const visibleGroups=groupDefectLogRecords(visible);
+ const allDefectCounts=new Map<string,number>();
+ for(const record of records)allDefectCounts.set(record.bus.id,(allDefectCounts.get(record.bus.id)??0)+1);
  /* WHAT THE WORK ON SCREEN WOULD TAKE, in the same scope as the two counts it
     sits beside: whatever the search and the state filter have left. All three
     numbers on that line therefore always mean the same set of buses, which is
@@ -2021,16 +2070,6 @@ export default function DefectLog(){
     The STATE and the two times are resolved here rather than in the share
     module: `STATE_LABELS` and `timeLabel` are this page's, and a second copy of
     either is the duplication this project has paid for before. */
- /* THE YEAR, WHEN IT IS NOT THIS ONE. `timeLabel` draws "Sep 6 at 10:24 PM",
-    which is right on a screen somebody is reading today and wrong in a file
-    this module's own comment promises "still reads a year from now": a defect
-    carried over from last September is indistinguishable from this one. Added
-    only when the year differs from the share's, so the usual line stays short. */
- const shareTimeLabel=(iso:string)=>{
-  const at=new Date(iso);
-  if(Number.isNaN(at.getTime()))return timeLabel(iso);
-  return timeLabel(iso)+(at.getFullYear()!==new Date().getFullYear()?", "+at.getFullYear():"");
- };
  /* ALL THREE OUTPUTS READ THE SAME LIST. COPY, SHARE and SHARE PAGE are one
     function away from each other on purpose - a page that honoured a swipe
     while the text ignored it would be two different answers to one question,
@@ -2042,14 +2081,8 @@ export default function DefectLog(){
     guard on the path somebody happened to take. An empty share sends
     "0 defects" and "No defects on this bus." about a bus with three open
     defects, which reads as a clean vehicle. */
- const focusShareRows=():BusShareDefect[]=>focusScope.rows.map(record=>({
-  defect:record.defect,
-  state:STATE_LABELS[record.defect.state]||record.defect.state,
-  logged:shareTimeLabel(record.createdAt),
-  updated:shareTimeLabel(record.updatedAt),
-  onSheet:Boolean(record.downSheetEntry),
- }));
- const focusShareBus=()=>({n:focusedGroup?.bus.n||"",l:focusedGroup?.bus.l,status:focusedGroup?(STATUS_LABELS[focusedGroup.bus.s]||focusedGroup.bus.s):""});
+ const focusShareRows=():BusShareDefect[]=>focusScope.rows.map(busShareRow);
+ const focusShareBus=()=>busShareHeadingData(focusedGroup?.bus);
  const copyFocusBus=async()=>{
   if(!focusedGroup||focusShareIsEmpty(focusScope))return;
   try{await copyText(busShareText(focusShareBus(),focusShareRows(),new Date().toLocaleString()));setFocusShareStatus("copied")}
@@ -2386,7 +2419,7 @@ export default function DefectLog(){
      <span className="log-meta"><span className="log-badge-slot">{busOnDownSheet&&<b className="inline-ds-badge">DS</b>}{group.records.length>1&&<b className="defect-count-badge">×{group.records.length}</b>}</span><b className={"state "+groupState}>{STATE_LABELS[groupState]}</b><span className="log-status-cell"><small>{STATUS_LABELS[group.bus.s]||group.bus.s}</small>{groupHasDeferredHistory&&<b className="inline-deferred-history-badge" title="Was deferred, returned to service, still open">WAS DEF</b>}{/* HOLD lives in the status cell rather than the badge slot above it. That slot is a pair of FIXED sub-slots, so DS and the count sit at the same x with or without each other — a third badge there moves them, which is the tab-stop rule two tests were written to hold after the DS badge once measured 4px on top of the repair text. */}{isHeld(group.bus)&&<HoldBadge count={holdCount} onOpen={()=>setHoldBoardOpen(true)}/>}</span>{oldestActiveAt?<span className="log-group-times">{latestStamp}<time dateTime={oldestActiveAt} title="Original logged time of the oldest still-active dated defect">OLDEST {timeLabel(oldestActiveAt)}</time></span>:latestStamp}<i className="group-toggle">{expanded?"CLOSE":"VIEW"}</i>{/* Under LATEST on its own row, so a road call reads as a fact about the bus rather than another status chip competing with the ones above. It falls off on its own seven days after the breakdown. */}
       {roadCall&&<b className="road-call-note" title="Broke down on the road. Shows for seven days, then stays in the bus's history.">{roadCall}</b>}</span>
     </button>
-    {expanded&&<div className="grouped-defect-list"><header className="grouped-defect-head"><span><b>BUS {group.bus.n}</b><small>{group.records.length} DEFECT{group.records.length===1?"":"S"}</small></span>{/* HOLD sits with ADD DEFECT rather than in the per-defect action rows, because it is a fact about the bus and not about any one repair. */}<button type="button" className={"hold-bus-button"+(isHeld(group.bus)?" on":"")} onClick={()=>setHold(group.bus.id,!isHeld(group.bus))}>{isHeld(group.bus)?"TAKE OFF HOLD":"HOLD BUS"}</button><button onClick={()=>setEditing({...newDraft(),busId:group.bus.id})}>+ ADD DEFECT</button></header>
+    {expanded&&<div className="grouped-defect-list"><header className="grouped-defect-head"><span><b>BUS {group.bus.n}</b><small>{group.records.length} DEFECT{group.records.length===1?"":"S"}</small></span><div className="grouped-defect-actions">{/* HOLD sits with ADD DEFECT rather than in the per-defect action rows, because it is a fact about the bus and not about any one repair. */}<button type="button" className={"hold-bus-button"+(isHeld(group.bus)?" on":"")} onClick={()=>setHold(group.bus.id,!isHeld(group.bus))}>{isHeld(group.bus)?"TAKE OFF HOLD":"HOLD BUS"}</button><button type="button" className="grouped-add-defect" onClick={()=>setEditing({...newDraft(),busId:group.bus.id})}>+ ADD DEFECT</button><ExpandedBusShare bus={group.bus} records={group.records} filtered={(allDefectCounts.get(group.bus.id)??0)>group.records.length}/></div></header>
      {/* A bus can be on the sheet for work that was never typed into this log —
          scanned off a paper sheet, or logged straight onto the Down Sheet. Then
          the DS badge is true and no defect below carries the banner, which

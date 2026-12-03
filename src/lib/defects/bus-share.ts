@@ -65,8 +65,9 @@ function defectMeta(entry:BusShareDefect){
 /* Plain text, for pasting into a message. Numbered the way the focus view
    numbers them, so somebody reading the message and somebody looking at the
    screen are pointing at the same thing when they say "number three". */
-export function busShareText(bus:BusShareBus,defects:BusShareDefect[],stamp:string){
- const head=[busHeading(bus),countLine(defects)+" — shared "+stamp];
+export function busShareText(bus:BusShareBus,defects:BusShareDefect[],stamp:string,{filtered=false}:{filtered?:boolean}={}){
+ const count=countLine(defects)+(filtered?" shown (filtered view)":"");
+ const head=[busHeading(bus),count+(stamp?" — shared "+stamp:"")];
  if(!defects.length)return head.join("\n")+"\n\nNo defects on this bus.";
  return [head.join("\n"),...defects.map((entry,index)=>{
   const [flags,times]=defectMeta(entry);

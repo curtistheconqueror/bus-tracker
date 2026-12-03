@@ -269,7 +269,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.match(await evalPage("window.testUndoAlert"),/Another update arrived/);
   // Continue from the real same-bus entry point, with no production records
   // or backend. Both defects must be persisted by actual editor actions.
-  await click(".grouped-defect-head button:last-child");
+  await click(".grouped-add-defect");
   await wait(exists(".save-log-another"));
   const footerGeometry=()=>evalPage(`[...document.querySelectorAll('.log-editor-actions,.log-editor-actions button')].map(node=>{const rect=node.getBoundingClientRect();return [rect.y,rect.height]})`);
   const setWorkStatus=async status=>{
@@ -362,7 +362,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
 
   // Fleet and Down Sheet use separate writes. Inject the second write's
   // failure after the fleet has accepted a new, versioned damage map.
-  await click(".grouped-defect-head button:last-child");
+  await click(".grouped-add-defect");
   await choose(category,"Bodywork");
   await option(issue,"Body panel");
   await wait(exists(draw));
@@ -400,7 +400,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.equal((await sheet()).filter(row=>row.defectId===partial.id).length,1,"an explicit fresh edit can restore the missing entry");
   assert.equal(await evalPage(exists(".feed-undo")),false,"recovery must not offer undo to the split baseline");
 
-  await click(".grouped-defect-head button:last-child");
+  await click(".grouped-add-defect");
   await choose(category,"Brakes");
   await note("Synthetic defect with no sheet change");
   await evalPage(`{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){
@@ -414,6 +414,57 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.equal((await reports()).filter(row=>row.details==="Synthetic defect with no sheet change").length,1);
   assert.equal(await evalPage(exists(".feed-undo")),false);
 
+
+  // Quick sharing reads only the target card, labels filtered excerpts,
+  // and never sends on cancellation or writes a shop record.
+  const shareOnly={...fixture,id:"visible-for-share",details:"ShareTargetAlpha"};
+  const hidden={...fixture,id:"hidden-from-share",details:"SameBusPrivateBeta"};
+  const other={...fixture,id:"other-bus-share",details:"DifferentBusPrivateGamma"};
+  const shareFixture=serializeFleetPayload([
+   {id:"share-bus-a",n:"99131",s:"cng",l:"cng-east",defects:[shareOnly,hidden]},
+   {id:"share-bus-b",n:"99132",s:"cng",l:"cng-east",defects:[other]},
+  ]);
+  await evalPage(`localStorage.setItem("pace-board-v1",${q(shareFixture)})`);
+  await viewport(320,780,true);
+  const previous=await evalPage("performance.timeOrigin");
+  await call("Page.reload",{ignoreCache:true});
+  await wait(`performance.timeOrigin!==${previous} && document.querySelectorAll(".log-group-header").length===2`);
+  const search='.log-search input';
+  await wait(exists(search));
+  await evalPage(`document.querySelector(${q(search)}).focus()`);
+  await call("Input.insertText",{text:"ShareTargetAlpha"});
+  await wait('document.querySelectorAll(".log-group-header").length===1');
+  if(await evalPage('document.querySelector(".log-group-header").getAttribute("aria-expanded")==="false"'))await click(".log-group-header");
+  await wait(exists(".grouped-bus-share"));
+  const actionLayout=await evalPage(`[...document.querySelectorAll(".grouped-defect-actions > button")].map(button=>{
+   const rect=button.getBoundingClientRect();
+   return {label:button.textContent.trim(),x:rect.x,right:rect.right,top:rect.top,height:rect.height,color:getComputedStyle(button).backgroundColor};
+  })`);
+  assert.match(actionLayout[0]?.label??"",/^(HOLD BUS|TAKE OFF HOLD)$/);
+  assert.deepEqual(actionLayout.slice(1).map(button=>button.label),["+ ADD DEFECT","SHARE"]);
+  assert.ok(actionLayout.every(button=>button.height>=44&&button.right<=320&&button.color===actionLayout[1].color));
+  assert.ok(actionLayout.every(button=>button.top===actionLayout[0].top),"actions should stay on one row on a narrow phone");
+  assert.ok(actionLayout.every((button,index)=>index===0||(button.x-actionLayout[index-1].right>=4&&button.x-actionLayout[index-1].right<=8)));
+  const beforeShare=await evalPage('localStorage.getItem("pace-board-v1")');
+  await evalPage(`Object.defineProperty(navigator,"share",{configurable:true,value:async payload=>{window.shareCapture=payload}})`);
+  await click(".grouped-bus-share");
+  await wait('document.querySelector(".grouped-bus-share-status")?.textContent==="SHARED"');
+  const payload=await evalPage("window.shareCapture");
+  assert.deepEqual(Object.keys(payload).sort(),["text","title"]);
+  assert.equal(payload.title,"Bus 99131 defects");
+  assert.match(payload.text,/1 defect shown \(filtered view\)/);
+  assert.match(payload.text,/ShareTargetAlpha/);
+  assert.doesNotMatch(payload.text,/SameBusPrivateBeta|DifferentBusPrivateGamma|99132/);
+  await evalPage(`{window.clipboardCapture="";Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.clipboardCapture=text}}});Object.defineProperty(navigator,"share",{configurable:true,value:async()=>{throw new DOMException("Dismissed","AbortError")}})}`);
+  await click(".grouped-bus-share");
+  await wait('document.querySelector(".grouped-bus-share-status")?.textContent===""');
+  assert.equal(await evalPage("window.clipboardCapture"),"");
+  await evalPage('Object.defineProperty(navigator,"share",{configurable:true,value:undefined})');
+  await click(".grouped-bus-share");
+  await wait('document.querySelector(".grouped-bus-share-status")?.textContent==="COPIED"');
+  assert.match(await evalPage("window.clipboardCapture"),/ShareTargetAlpha/);
+  assert.doesNotMatch(await evalPage("window.clipboardCapture"),/SameBusPrivateBeta|DifferentBusPrivateGamma|99132/);
+  assert.equal(await evalPage('localStorage.getItem("pace-board-v1")'),beforeShare,"share and copy do not change the fleet");
 
  }finally{
   socket?.close();

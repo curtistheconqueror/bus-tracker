@@ -992,6 +992,13 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
 .log-bus em{font-size:8px}
 .log-repair>small{font-size:9px}
 .grouped-defect-head small{font-size:9px}
+.grouped-defect-head>span{flex:none}
+.grouped-defect-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;min-width:0;margin-left:auto}
+.grouped-defect-actions>button{min-width:44px;min-height:44px;white-space:nowrap;line-height:1.1}
+.grouped-defect-actions>.grouped-bus-share-status{flex-basis:100%;text-align:right}
+.grouped-bus-share-status:empty{display:none}
+@media(max-width:380px){.grouped-defect-head{gap:5px}.grouped-defect-actions{gap:4px}.grouped-defect-actions>button{padding-inline:7px}}
+
 .log-meta .work-state-badge{min-height:22px;height:auto;padding:0 7px;font-size:9px}
 .log-actions>button b{font-size:8px}
 .shop-notes-column small{font-size:8px}
