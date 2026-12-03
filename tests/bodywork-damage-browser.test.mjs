@@ -9,11 +9,19 @@ import {test} from "node:test";
 import {serializeFleetPayload} from "../src/lib/storage/storage.ts";
 import {render} from "./helpers/setup.mjs";
 
-test("Chromium: the real Defect Log saves and reopens all Xs without moving the form",{timeout:85000},async t=>{
+test("Chromium: the Defect Log preserves damage marks and saves successive defects independently",{timeout:85000},async t=>{
  const candidates=process.env.CHROME_BIN?[process.env.CHROME_BIN]:["google-chrome","chromium","chromium-browser"];
- const chrome=candidates.find(bin=>spawnSync(bin,["--version"],{timeout:4000}).status===0);
+ // A four-second probe timed out twice while CI was running other browser
+ // tests in parallel. Give Chrome time to start without weakening the gate.
+ const probeFailures=[];
+ const chrome=candidates.find(bin=>{
+  const probe=spawnSync(bin,["--version"],{timeout:15000,stdio:"ignore"});
+  if(probe.status===0)return true;
+  probeFailures.push(bin+": "+(probe.error?.code??probe.signal??probe.status));
+  return false;
+ });
  if(!chrome){
-  assert.notEqual(process.env.GITHUB_ACTIONS,"true","CI requires Chrome for the Defect Log damage-map regression");
+  assert.notEqual(process.env.GITHUB_ACTIONS,"true","CI requires Chrome for the Defect Log browser regression: "+probeFailures.join(", "));
   t.skip("Chrome unavailable; set CHROME_BIN to run the damage-map check");
   return;
  }
@@ -259,6 +267,154 @@ test("Chromium: the real Defect Log saves and reopens all Xs without moving the 
   await wait(`!document.querySelector(".feed-undo")`);
   assert.equal(await storedNote(),"A real update from the shop","Undo never overwrites a real intervening update");
   assert.match(await evalPage("window.testUndoAlert"),/Another update arrived/);
+  // Continue from the real same-bus entry point, with no production records
+  // or backend. Both defects must be persisted by actual editor actions.
+  await click(".grouped-defect-head button:last-child");
+  await wait(exists(".save-log-another"));
+  const footerGeometry=()=>evalPage(`[...document.querySelectorAll('.log-editor-actions,.log-editor-actions button')].map(node=>{const rect=node.getBoundingClientRect();return [rect.y,rect.height]})`);
+  const setWorkStatus=async status=>{
+   await evalPage(`{const field=[...document.querySelectorAll(".log-editor select")].find(node=>node.options[0]?.text==="Open");
+    field.value=${q(status)};field.dispatchEvent(new Event("change",{bubbles:true}));}`);
+   await wait(`document.querySelector(".save-log-another")?.disabled===${status==="completed"}`);
+  };
+  for(const width of [390,1280]){
+   await viewport(width,844,width<760);
+   const before=await footerGeometry();
+   await setWorkStatus("completed");
+   const fixed=await footerGeometry();
+   await setWorkStatus("open");
+   const reopened=await footerGeometry();
+   assert.equal(before.length,6,"footer and five buttons stay mounted");
+   assert.equal(fixed.length,before.length);assert.equal(reopened.length,before.length);
+   for(let i=0;i<before.length;i++)for(let j=0;j<2;j++){
+    sameY(before[i][j],fixed[i][j],`Fixed toggle at ${width}px, footer item ${i}`);
+    sameY(before[i][j],reopened[i][j],`Reopen at ${width}px, footer item ${i}`);
+   }
+  }
+  await viewport(390,844,true);
+
+  await click(".save-log-another");
+  assert.match(await evalPage("window.testUndoAlert"),/category/i);
+  assert.equal(await evalPage(exists(".save-log-another")),true,"validation does not reset the draft");
+  const category='[data-coach="category"]',issue='[data-coach="issue"]';
+  const option=async(scope,label)=>{
+   const target=`[...document.querySelectorAll(${q(scope+' [role="option"]')})].find(el=>el.querySelector("b")?.textContent.trim().endsWith(${q(label)}))`;
+   await wait(`Boolean(${target})`);
+   await evalPage(`(${target}).dispatchEvent(new MouseEvent("mousedown",{bubbles:true,cancelable:true}))`);
+  };
+  const choose=async(scope,label)=>{
+   await click(scope+' [role="combobox"]');
+   await option(scope,label);
+  };
+  const note=async value=>evalPage(`{const field=document.querySelector(".description-label textarea");
+   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(field,${q(value)});
+   field.dispatchEvent(new Event("input",{bubbles:true}));}`);
+  const reports=()=>evalPage('JSON.parse(localStorage.getItem("pace-board-v1")).buses[0].defects');
+  await choose(category,"Amerex");
+  await option(issue,"CNG");
+  await option(issue,"No modules detected");
+  await note("Synthetic Amerex follow-up");
+  await click(".downsheet-recommend-check input");
+  await wait("document.querySelector('.downsheet-recommend-check input').checked");
+  await evalPage(`{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){
+   if(key==="pace-board-v1")throw new DOMException("Test quota failure","QuotaExceededError");
+   return write.call(this,key,value);
+  };window.restoreFleetWrite=()=>{Storage.prototype.setItem=write;}}`);
+  await click(".save-log-another");
+  assert.equal((await reports()).length,1,"failed fleet save creates no defect");
+  assert.equal(await evalPage("document.querySelector('.description-label textarea').value"),"Synthetic Amerex follow-up");
+  await evalPage("window.restoreFleetWrite()");
+  await evalPage(`{const read=Storage.prototype.getItem;Storage.prototype.getItem=function(key){
+   return key==="pace-down-sheet-v1"?"invalid sheet text":read.call(this,key);
+  };window.restoreDownRead=()=>{Storage.prototype.getItem=read;}}`);
+  await click(".save-log-another");
+  assert.match(await evalPage("window.testUndoAlert"),/Down Sheet could not be read. Nothing was saved/);
+  assert.equal((await reports()).length,1,"an unreadable sheet cannot be treated as an empty one");
+  assert.equal(await evalPage("document.querySelector('.description-label textarea').value"),"Synthetic Amerex follow-up");
+  await evalPage("window.restoreDownRead()");
+  await click(".save-log-another");
+  await wait(`document.querySelector(".description-label textarea")?.value==="" && document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
+  assert.equal(await evalPage("document.querySelector('#defect-editor-context').textContent"),"SAVED · LOG NEXT DEFECT");
+  assert.equal(await evalPage("document.querySelector('.downsheet-recommend-check input').checked"),false);
+  assert.equal(await evalPage("document.querySelector('.downsheet-check:not(.downsheet-recommend-check) input').checked"),false);
+  assert.equal(await evalPage(`document.querySelector(${q(category+' input')})?.value`),"","category starts fresh");
+  const first=(await reports()).find(row=>row.details==="Synthetic Amerex follow-up");
+  assert.equal(first?.issue,"CNG - No modules detected");
+  assert.ok(first.downSheetRecommendation,"recommendation is retained only on the first defect");
+  const downCheck=".downsheet-check:not(.downsheet-recommend-check) input";
+  const sheet=()=>evalPage('JSON.parse(localStorage.getItem("pace-down-sheet-v1"))?.entries??[]');
+  await choose(category,"Brakes");
+  await note("Synthetic second defect");
+  await click(downCheck);
+  await wait(`document.querySelector(${q(downCheck)}).checked`);
+  assert.equal(await evalPage('document.querySelector(".save-log").textContent'),"SAVE & CLOSE");
+  await click(".save-log");
+  await wait(`!document.querySelector(${q(editor)})`);
+  const final=await reports();
+  const second=final.find(row=>row.details==="Synthetic second defect");
+  assert.equal(final.length,3,"two separate defects were added to the original bus");
+  assert.notEqual(second?.id,first.id);
+  assert.equal(second?.category,"Brakes");
+  assert.equal(second?.downSheetRecommendation,undefined);
+  assert.equal(second?.damageMarks,undefined);
+  assert.equal((await sheet()).filter(row=>row.defectId===second.id).length,1,"the bus was already down for a separate active row");
+  assert.ok(final.find(row=>row.id===first.id).downSheetRecommendation);
+
+  // Fleet and Down Sheet use separate writes. Inject the second write's
+  // failure after the fleet has accepted a new, versioned damage map.
+  await click(".grouped-defect-head button:last-child");
+  await choose(category,"Bodywork");
+  await option(issue,"Body panel");
+  await wait(exists(draw));
+  await clickPoint(145,80,1);
+  await note("Synthetic partial damage save");
+  await click(downCheck);
+  await wait(`document.querySelector(${q(downCheck)}).checked`);
+  await evalPage(`{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){
+   if(key==="pace-down-sheet-v1")throw new DOMException("Test Down Sheet quota failure","QuotaExceededError");
+   return write.call(this,key,value);
+  };window.restoreDownWrite=()=>{Storage.prototype.setItem=write;}}`);
+  await click(".save-log-another");
+  assert.match(await evalPage("window.testUndoAlert"),/defect was saved, but the Down Sheet could not be updated/);
+  const partial=(await reports()).find(row=>row.details.startsWith("Synthetic partial damage save"));
+  assert.ok(partial?.damageMapEditedAt,"the first write has already committed its map revision");
+  assert.ok(!(await sheet()).some(row=>row.defectId===partial.id),"the failed sheet write did not persist");
+  assert.ok((await sheet()).some(row=>row.defectId===second.id),"the other active sheet row still exists");
+  await wait(`!document.querySelector(${q(editor)})`);
+  assert.match(await evalPage("window.testUndoAlert"),/Reopen the saved defect/);
+  assert.equal(await evalPage(exists(".feed-undo")),false,"a partial save is not offered as a coherent undo");
+  await evalPage("window.restoreDownWrite()");
+  // A keeper can reopen the accepted report in the normal edit flow; the
+  // failed form cannot replay old data or log a duplicate.
+  const target='[...document.querySelectorAll(".grouped-defect-main")].find(node=>node.textContent.includes("Body panel"))';
+  await wait(`Boolean(${target})`);
+  await evalPage(`(${target}).click()`);
+  await wait(exists(draw));
+  assert.equal(await evalPage(exists(".save-log-another")),false);
+  assert.equal((await reports()).filter(row=>row.details.startsWith("Synthetic partial damage save")).length,1);
+  assert.equal((await marks(draw)).length,1);
+  assert.equal(await evalPage(`document.querySelector(${q(downCheck)}).checked`),false,"the reopened checkbox reflects the stored sheet, not the refused write");
+  await click(downCheck);
+  await click(".save-log");
+  await wait(`!document.querySelector(${q(editor)})`);
+  assert.equal((await sheet()).filter(row=>row.defectId===partial.id).length,1,"an explicit fresh edit can restore the missing entry");
+  assert.equal(await evalPage(exists(".feed-undo")),false,"recovery must not offer undo to the split baseline");
+
+  await click(".grouped-defect-head button:last-child");
+  await choose(category,"Brakes");
+  await note("Synthetic defect with no sheet change");
+  await evalPage(`{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){
+   if(key==="pace-down-sheet-v1")throw new DOMException("Test Down Sheet quota failure","QuotaExceededError");
+   return write.call(this,key,value);
+  };window.restoreDownWrite=()=>{Storage.prototype.setItem=write;}}`);
+  await click(".save-log-another");
+  await wait(`!document.querySelector(${q(editor)})`);
+  assert.match(await evalPage("window.testUndoAlert"),/defect was saved, but the Down Sheet could not be updated/);
+  await evalPage("window.restoreDownWrite()");
+  assert.equal((await reports()).filter(row=>row.details==="Synthetic defect with no sheet change").length,1);
+  assert.equal(await evalPage(exists(".feed-undo")),false);
+
+
  }finally{
   socket?.close();
   browser.kill();

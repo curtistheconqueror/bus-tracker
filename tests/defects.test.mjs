@@ -737,7 +737,7 @@ test("a search ends when somebody ends it, and never says so silently", async ()
     protects a search somebody is still using. Choosing another bus says they
     are not. */
  assert.match(page, /onBusPicked=\{clearSearchIfBusIsOutside\}/, "picking another bus ends a stale bus-number search");
- assert.match(page, /clearSearchIfItHides\(draft\.busId,draft\.defect\);closeEditor\(\)/, "and so does saving onto a bus the search hides");
+ assert.match(page, /clearSearchIfItHides\(draft\.busId,draft\.defect\);[\s\S]*?else closeEditor\(\)/, "and so does saving onto a bus the search hides");
  /* THE TWO MOMENTS KNOW DIFFERENT THINGS, and collapsing them breaks a working
     case. At bus-pick time no repair has been chosen, so only a BUS-NUMBER
     search can be judged; testing a TEXT search there cleared "brake" the moment
@@ -1952,6 +1952,18 @@ test("the parking brake knob and the rear air valves are in the catalog",()=>{
    assert.ok(REPAIR_OPTION_GROUPS[category][group]?.includes(rest.join(" - ")),category+" / "+issue+" is missing from REPAIR_OPTION_GROUPS");
   }
  }
+});
+
+test("Amerex CNG offers No modules detected and preserves it on save",()=>{
+ const category="Amerex",group="CNG",label="No modules detected",issue=group+" - "+label;
+ assert.equal(REPAIR_OPTION_GROUPS[category][group].filter(option=>option===label).length,1);
+ assert.equal(REPAIR_OPTIONS[category].filter(option=>option===issue).length,1);
+ assert.equal(repairIssueDisplayLabel(label,group),label);
+ assert.ok(searchCatalogForCategory(label,category).inCategory.some(result=>result.value===issue));
+ const draft=defectFromDraft({category,issue,details:"",state:"open",operability:"service"},"select","amerex-cng-module");
+ const [saved]=normalizeDefects([draft]);
+ assert.equal(saved.category,category);
+ assert.equal(saved.issue,issue);
 });
 
 test("the Amerex panel is two systems, and the states that down a bus say so",async()=>{
@@ -3294,7 +3306,7 @@ test("saving fixed with a part asks for the number and flags it when left for la
  // The patch is passed INTO the save rather than set on state first. Setting it
  // and then saving would write the defect as it was a render earlier, dropping
  // the number on the very save that asked for it.
- assert.match(logPage,/const validateAndSave=\(complete:boolean,patch:Partial<StructuredDefect>=\{\},parts\?:\{rows:DefectPart\[\];used:boolean\}\)=>\{const patched=\{\.\.\.value\.defect,\.\.\.patch\};const defect=parts\?withDefectParts\(patched,parts\.rows,parts\.used\):patched/,
+ assert.match(logPage,/const validateAndSave=\(complete:boolean,patch:Partial<StructuredDefect>=\{\},parts\?:\{rows:DefectPart\[\];used:boolean\},addAnother=false\)=>\{const patched=\{\.\.\.value\.defect,\.\.\.patch\};const defect=parts\?withDefectParts\(patched,parts\.rows,parts\.used\):patched/,
   "the spread happens first and the assembler last, so a deleted key stays deleted");
  /* DRIVEN, because the gate above is a shape and this is the behaviour: the
     assembled record spread over the stored one brings the array back. */
