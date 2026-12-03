@@ -11,9 +11,17 @@ import {render} from "./helpers/setup.mjs";
 
 test("Chromium: the Defect Log preserves damage marks and saves successive defects independently",{timeout:85000},async t=>{
  const candidates=process.env.CHROME_BIN?[process.env.CHROME_BIN]:["google-chrome","chromium","chromium-browser"];
- const chrome=candidates.find(bin=>spawnSync(bin,["--version"],{timeout:4000}).status===0);
+ // A four-second probe timed out twice while CI was running other browser
+ // tests in parallel. Give Chrome time to start without weakening the gate.
+ const probeFailures=[];
+ const chrome=candidates.find(bin=>{
+  const probe=spawnSync(bin,["--version"],{timeout:15000,stdio:"ignore"});
+  if(probe.status===0)return true;
+  probeFailures.push(bin+": "+(probe.error?.code??probe.signal??probe.status));
+  return false;
+ });
  if(!chrome){
-  assert.notEqual(process.env.GITHUB_ACTIONS,"true","CI requires Chrome for the Defect Log damage-map regression");
+  assert.notEqual(process.env.GITHUB_ACTIONS,"true","CI requires Chrome for the Defect Log browser regression: "+probeFailures.join(", "));
   t.skip("Chrome unavailable; set CHROME_BIN to run the damage-map check");
   return;
  }
