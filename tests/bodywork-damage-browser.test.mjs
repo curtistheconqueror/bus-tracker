@@ -324,6 +324,40 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.equal(second?.damageMarks,undefined);
   assert.ok(final.find(row=>row.id===first.id).downSheetRecommendation);
 
+  // Fleet and Down Sheet use separate writes. Inject the second write's
+  // failure after the fleet has accepted a new, versioned damage map.
+  await click(".grouped-defect-head button:last-child");
+  await choose(category,"Bodywork");
+  await option(issue,"Exterior damage");
+  await wait(exists(draw));
+  await clickPoint(145,80,1);
+  await note("Synthetic partial damage save");
+  const downCheck=".downsheet-check:not(.downsheet-recommend-check) input";
+  await click(downCheck);
+  await wait(`document.querySelector(${q(downCheck)}).checked`);
+  await evalPage(`{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){
+   if(key==="pace-down-sheet-v1")throw new DOMException("Test Down Sheet quota failure","QuotaExceededError");
+   return write.call(this,key,value);
+  };window.restoreDownWrite=()=>{Storage.prototype.setItem=write;}}`);
+  await click(".save-log-another");
+  assert.match(await evalPage("window.testUndoAlert"),/defect was saved, but the Down Sheet could not be updated/);
+  const partial=(await reports()).find(row=>row.details.startsWith("Synthetic partial damage save"));
+  assert.ok(partial?.damageMapEditedAt,"the first write has already committed its map revision");
+  const sheet=()=>evalPage('JSON.parse(localStorage.getItem("pace-down-sheet-v1"))?.entries??[]');
+  assert.ok(!(await sheet()).some(row=>row.defectId===partial.id),"the failed sheet write did not persist");
+  assert.equal(await evalPage(exists(".save-log-another")),true);
+  await evalPage("window.restoreDownWrite()");
+  await click(".save-log-another");
+  await wait(`document.querySelector(".description-label textarea")?.value==="" && document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
+  const afterRetry=(await reports()).filter(row=>row.details.startsWith("Synthetic partial damage save"));
+  assert.equal(afterRetry.length,1,"retry cannot duplicate the committed defect");
+  assert.equal(afterRetry[0].id,partial.id);
+  assert.equal(afterRetry[0].damageMapEditedAt,partial.damageMapEditedAt);
+  assert.deepEqual(afterRetry[0].damageMark,partial.damageMark);
+  assert.equal((await sheet()).filter(row=>row.defectId===partial.id).length,1,"retry persists the companion sheet entry");
+  assert.equal(await evalPage(`document.querySelector(${q(downCheck)}).checked`),false,"the next defect does not inherit direct placement");
+
+
  }finally{
   socket?.close();
   browser.kill();
