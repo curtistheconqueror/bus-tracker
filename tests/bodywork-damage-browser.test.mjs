@@ -271,6 +271,28 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   // or backend. Both defects must be persisted by actual editor actions.
   await click(".grouped-defect-head button:last-child");
   await wait(exists(".save-log-another"));
+  const footerGeometry=()=>evalPage(`[...document.querySelectorAll('.log-editor-actions,.log-editor-actions button')].map(node=>{const rect=node.getBoundingClientRect();return [rect.y,rect.height]})`);
+  const setWorkStatus=async status=>{
+   await evalPage(`{const field=[...document.querySelectorAll(".log-editor select")].find(node=>node.options[0]?.text==="Open");
+    field.value=${q(status)};field.dispatchEvent(new Event("change",{bubbles:true}));}`);
+   await wait(`document.querySelector(".save-log-another")?.disabled===${status==="completed"}`);
+  };
+  for(const width of [390,1280]){
+   await viewport(width,844,width<760);
+   const before=await footerGeometry();
+   await setWorkStatus("completed");
+   const fixed=await footerGeometry();
+   await setWorkStatus("open");
+   const reopened=await footerGeometry();
+   assert.equal(before.length,6,"footer and five buttons stay mounted");
+   assert.equal(fixed.length,before.length);assert.equal(reopened.length,before.length);
+   for(let i=0;i<before.length;i++)for(let j=0;j<2;j++){
+    sameY(before[i][j],fixed[i][j],`Fixed toggle at ${width}px, footer item ${i}`);
+    sameY(before[i][j],reopened[i][j],`Reopen at ${width}px, footer item ${i}`);
+   }
+  }
+  await viewport(390,844,true);
+
   await click(".save-log-another");
   assert.match(await evalPage("window.testUndoAlert"),/category/i);
   assert.equal(await evalPage(exists(".save-log-another")),true,"validation does not reset the draft");
@@ -304,6 +326,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await evalPage("window.restoreFleetWrite()");
   await click(".save-log-another");
   await wait(`document.querySelector(".description-label textarea")?.value==="" && document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
+  assert.equal(await evalPage("document.querySelector('#defect-editor-context').textContent"),"SAVED · LOG NEXT DEFECT");
   assert.equal(await evalPage("document.querySelector('.downsheet-recommend-check input').checked"),false);
   assert.equal(await evalPage("document.querySelector('.downsheet-check:not(.downsheet-recommend-check) input').checked"),false);
   assert.equal(await evalPage(`document.querySelector(${q(category+' input')})?.value`),"","category starts fresh");

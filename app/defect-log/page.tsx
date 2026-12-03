@@ -89,7 +89,7 @@ import {withDamageMarks,legacyDamageMark,storedDamageMarks,type DamageMark,BODYW
 import ComboField from "@/src/components/shared/combo-field";
 import {BROWSE_ALL,CATALOG_OPTIONS,searchCatalogForCategory,searchCategories} from "@/src/lib/defects/defect-search.ts";
 import WelcomeGate from "@/src/components/shared/welcome-gate";
-type LogDraft={busId:string;defect:StructuredDefect;quickIssue:string;onDownSheet:boolean;rememberScope?:PartMemoryScope;isNew?:true};
+type LogDraft={busId:string;defect:StructuredDefect;quickIssue:string;onDownSheet:boolean;rememberScope?:PartMemoryScope;isNew?:true;afterSave?:true};
 /* scanBatch marks a removal of a whole scan sweep. Undoing one is not a plain
    restore of the old fleet: the records have to come back stamped as new work,
    and the cloud ledger has to forget them, or the shop cloud keeps them deleted.
@@ -526,7 +526,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
    close={()=>setPartPrompt(false)}
    confirm={number=>{setPartPrompt(false);/* ALWAYS `partsUsed:true`, WHICH IS WHAT ENTER LATER PROMISES. The prompt says in as many words that the repair "is marked MISSING PART # on the Fixed Repairs page until the number is added", and ENTER LATER arrives here with an empty number - which the assembler read as "no parts were used", so the repair saved completed with no flag at all and the promise on screen was false. The third argument is the checkbox's answer and ENTER LATER is somebody saying a part WAS used. THROUGH THE ASSEMBLER. This patched `{partsUsed:true,partNumber}` straight onto the record, so on a repair that already held a `parts` array the mirrored pair said one thing and the array another - and the number typed here was never learned, because the save reads the array. It becomes the FIRST row now, which is the one the memory takes. */const rows=normalizeDefectParts(value.defect.parts,value.defect);const first=rows[0];/* ENTER LATER MUST NOT ERASE A NUMBER ALREADY TYPED. It arrives here with an EMPTY number, and writing that over the first row wiped a part the mechanic had entered on the form a moment earlier - the prompt even opens prefilled with it. "I will enter it later" is a statement about a number that is NOT there; with one on the record it is a press of the wrong button, and losing the number is the expensive reading. Only a number given here replaces the row. */const next=number?[{id:first?first.id:"part-0",partNumber:number,...(first?.partName?{partName:first.partName}:{})},...rows.slice(1)]:rows;validateAndSave(true,{},{rows:next,used:true});}}/>}
   <form className="log-editor" onSubmit={submit} ref={editorRef} tabIndex={-1}>
-   <header className="log-editor-head"><span><small>REAL-TIME DEFECT</small><h2>{selectedBus?"Bus "+selectedBus.n:"Log Repair"}</h2></span><div className="log-editor-header-actions"><button className="close-log-editor" type="button" onClick={close} aria-label="Close">×</button></div></header>
+   <header className="log-editor-head"><span><small id="defect-editor-context" role="status">{draft.afterSave?"SAVED · LOG NEXT DEFECT":"REAL-TIME DEFECT"}</small><h2>{selectedBus?"Bus "+selectedBus.n:"Log Repair"}</h2></span><div className="log-editor-header-actions"><button className="close-log-editor" type="button" onClick={close} aria-label="Close">×</button></div></header>
    {coach&&<FormCoachBar step={coach} hide={()=>setCoachHidden(true)}/>}
    <div className="log-form">
     {/* ONE BUS BOX, opened like the category: nothing takes the cursor when
@@ -835,7 +835,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
       <label>DIAGNOSTIC HOURS<HoursField value={value.defect.diagnosticHours} placeholder={String(MINIMUM_DIAGNOSTIC_HOURS)} ariaLabel="Diagnostic hours" onChange={hours=>updateDefect("diagnosticHours",normalizeDiagnosticHours(hours===undefined?"":String(hours)))}/></label>
      </div>
      <small>{diagnosticDefect
-      ?"This is a diagnostic defect. Record diagnostic hours even when the bus is not fixed — press SAVE DEFECT rather than SAVE AS FIXED and the time is kept against an open repair."
+      ?"This is a diagnostic defect. Record diagnostic hours even when the bus is not fixed — use an ordinary save rather than SAVE AS FIXED to keep the time against an open repair."
       :"Decimal hours: .5 is half an hour. Diagnostic time starts at "+MINIMUM_DIAGNOSTIC_HOURS+" hour and only goes up. Leave blank if no time is being billed."}</small>
     </fieldset>
     </div></details>}
@@ -870,7 +870,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
        tested, 360 through 1180: one of five steps pointing at something
        nobody could see. This footer sits OUTSIDE `.log-form`, so it is on
        screen whatever the form is scrolled to. */}
-   <footer className="log-editor-actions" data-add-another={canAddAnother?"true":undefined} data-coach="save"><button type="submit" className="save-log" disabled={Boolean(recentDuplicate)}>{saveLabel}</button>{canAddAnother&&<button type="submit" value="add-another" className="save-log-another" disabled={Boolean(recentDuplicate)}>SAVE &amp; ADD ANOTHER</button>}<button type="button" className="save-fixed-bottom" disabled={Boolean(recentDuplicate)} onClick={()=>validateAndSave(true)}>SAVE AS FIXED</button><button type="button" className="save-fixed-part-bottom" disabled={Boolean(recentDuplicate)} onClick={()=>setPartPrompt(true)}>SAVE FIXED W/ PART</button><button type="button" onClick={close}>CLOSE</button></footer>
+   <footer className="log-editor-actions" data-add-another={draft.isNew?"true":undefined} data-coach="save"><button type="submit" className="save-log" disabled={Boolean(recentDuplicate)}>{saveLabel}</button>{draft.isNew&&<button type="submit" value="add-another" className="save-log-another" disabled={!canAddAnother||Boolean(recentDuplicate)}>SAVE &amp; ADD ANOTHER</button>}<button type="button" className="save-fixed-bottom" disabled={Boolean(recentDuplicate)} onClick={()=>validateAndSave(true)}>SAVE AS FIXED</button><button type="button" className="save-fixed-part-bottom" disabled={Boolean(recentDuplicate)} onClick={()=>setPartPrompt(true)}>SAVE FIXED W/ PART</button><button type="button" onClick={close}>CLOSE</button></footer>
   </form>
  </div>;
 }
@@ -1616,7 +1616,7 @@ export default function DefectLog(){
    // A new ID remounts the whole editor. Only the bus carries forward, never
    // a recommendation, Down Sheet membership, notes, parts or damage marks.
    partialSave.current=null;
-   setEditing({...newDraft(),busId:draft.busId});
+   setEditing({...newDraft(),busId:draft.busId,afterSave:true});
   }else closeEditor();
  };
  const saveDraft=(draft:LogDraft,addAnother=false)=>persistDraft(draft,false,addAnother);
