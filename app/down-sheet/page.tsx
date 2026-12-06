@@ -693,6 +693,56 @@ export default function DownSheet(){
      silently. Restoring the sheet IS touching it, so the stamp is honest. */
   forgetRemovedEntries(localStorage,snapshot.entries.map(entry=>entry.id));
   const result={...plain,entries:plain.entries.map(entry=>held.has(entry.id)?entry:{...entry,updatedAt:restoredAt})};writeDownSheetStorage(localStorage,result.entries);writeFleetStorage(localStorage,result.fleet);localStorage.removeItem(DOWN_SHEET_CLEAR_UNDO_KEY);setEntries(result.entries);setFleet(result.fleet);setUndoClearAvailable(false)};
+ const addManualScan=(records:ScanImportRecord[])=>{
+  const now=new Date().toISOString();
+  const updatedBy=defaultInitials||"DRAFT";
+  const changes=records.map((record,index)=>{
+   const prior=entries.find(entry=>isActive(entry)&&entry.busId===record.busId);
+   const audit={at:now,initials:updatedBy,action:"Reviewed manual photo draft"};
+   if(prior){
+    const duplicate=prior.repairItems.some(item=>!item.done&&item.category===record.category&&item.repair===record.repair&&item.details.trim()===record.reason.trim());
+    const repairItems=duplicate?prior.repairItems:[...prior.repairItems,{
+     ...blankRepairItem(prior.repairItems.length),category:record.category,repair:record.repair,details:record.reason,
+    }];
+    return {...prior,repairItems,assignedTo:record.assignedTo||prior.assignedTo,updatedAt:now,updatedBy,history:[...prior.history,audit]};
+   }
+   return markAddedInApp(normalizeEntry({
+    id:`repair-draft-${Date.now()}-${index}`,busId:record.busId,busNumber:record.busNumber,
+    category:record.category,repair:record.repair,customReason:record.reason,
+    defectId:matchingUnresolvedDefectId(fleet.find(bus=>bus.id===record.busId),record),
+    assignmentType:record.section==="Vendor Repair"?"Vendor":"Mechanic",assignedTo:record.assignedTo,
+    section:record.section,shift:record.shift,operationalStatus:record.operationalStatus,
+    updatedAt:now,updatedBy,history:[audit],
+   },index));
+  });
+  const byId=new Map(changes.map(entry=>[entry.id,entry]));
+  const existingIds=new Set(entries.map(entry=>entry.id));
+  const nextEntries=[...entries.map(entry=>byId.get(entry.id)||entry),...changes.filter(entry=>!existingIds.has(entry.id))];
+  if(nextEntries.filter(isActive).length>MAX_ENTRIES){
+   alert("This draft would exceed the 98-bus Down Sheet capacity. Deselect some rows and try again.");
+   return;
+  }
+  const nextFleet=changes.reduce((current,entry)=>applyDownEntryToFleet(current,{...entry,location:undefined},now),fleet);
+  const originalSheet=localStorage.getItem(DOWN_KEY);
+  const originalUndo=localStorage.getItem(SCAN_UNDO_KEY);
+  const undo=writeSetting(localStorage,SCAN_UNDO_KEY,JSON.stringify({createdAt:now,entries,fleet}));
+  if(!undo.ok){setSaveProblem(undo.reason||"failed");alert("The draft was not saved because this device could not create an undo copy.");return}
+  const sheet=writeDownSheetStorageResult(localStorage,nextEntries);
+  const saved=sheet.ok?writeFleetStorageResult(localStorage,nextFleet):sheet;
+  if(!saved.ok){
+   const restore=(key:string,value:string|null)=>{
+    if(value!==null)return writeSetting(localStorage,key,value).ok;
+    localStorage.removeItem(key);
+    return true;
+   };
+   const recovered=(!sheet.ok||restore(DOWN_KEY,originalSheet))&&restore(SCAN_UNDO_KEY,originalUndo);
+   setSaveProblem(saved.reason||"failed");
+   alert(recovered?"The draft could not be saved. Your prior Down Sheet is still on this device.":"The draft save was interrupted. Check the Down Sheet and its undo copy before continuing.");
+   return;
+  }
+  setSaveProblem("");setEntries(nextEntries);setFleet(nextFleet);setUndoScanAvailable(true);setScannerOpen(false);
+  alert(`${changes.length} reviewed bus${changes.length===1?"":"es"} added or updated. Other entries stayed on the Down Sheet.`);
+ };
  const importScan=(records:ScanImportRecord[])=>{
   const now=new Date().toISOString(),incomingIds=new Set(records.map(record=>record.busId)),removed=scannedSheetRemovals(entries,incomingIds),baseFleet=prepareFleetForScannedReplacement(fleet,removed,now);
   const imported=records.map((record,index)=>{
@@ -1205,7 +1255,7 @@ export default function DownSheet(){
       key is a new editor, opened on the entry it was handed. */}
   {editing&&<DownSheetEditor key={editing.id} carriedInitials={carriedInitials} reopened={reopened} onOpenExisting={(entryId,typedInitials,typedRepairs)=>{const found=entries.find(item=>item.id===entryId);if(found)setCarriedInitials(typedInitials);if(found)setReopened(true);if(found)setEditing({...found,repairItems:[...normalizeRepairItems(found.repairItems,{category:found.category,repair:found.repair,details:found.customReason,timeEstimate:found.timeEstimate}),...(typedRepairs.length?typedRepairs:[blankRepairItem()])]})}} entry={editing} fleet={fleet} entries={entries} defaultInitials={defaultInitials} onClose={()=>setEditing(null)} onSave={saveEntry}/>}
   
-  {scannerOpen&&<DownSheetScanner fleet={fleet} currentEntries={active} defaultShift={defaultShift} handed={handed} onClose={()=>setScannerOpen(false)} onImport={importScan}/>}
+  {scannerOpen&&<DownSheetScanner fleet={fleet} currentEntries={active} defaultShift={defaultShift} handed={handed} onClose={()=>setScannerOpen(false)} onImport={(records,mode)=>mode==="add"?addManualScan(records):importScan(records)}/>}
   {paperOpen&&<ScanPaper here={PAPER_HERE} onClose={()=>setPaperOpen(false)} onHere={openPaperHere}/>}
   {sweepAsk&&<div className="down-shade" role="dialog" aria-modal="true" aria-labelledby="sweep-ask-title">
    <section className="sweep-ask-modal">

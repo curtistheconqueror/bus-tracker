@@ -773,7 +773,7 @@ test("photo scan review validates fleet numbers and safely merges repeated rows"
   assert.ok(route.includes("OPENROUTER_API_KEY"));
   assert.ok(route.includes('import("cloudflare:workers")'));
   assert.ok(route.includes('"google/gemini-2.5-flash"'));
-  assert.ok(route.includes("https://openrouter.ai/api/v1/chat/completions"));
+  assert.match(route, /readHostedSheet\(\{/);
   assert.ok(route.includes('response_format:{type:"json_schema"'));
   assert.ok(route.includes('"Cache-Control":"no-store"'));
   assert.ok(route.includes("OpenRouter credits"));

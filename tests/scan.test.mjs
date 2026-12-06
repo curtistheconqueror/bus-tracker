@@ -295,7 +295,7 @@ test("the question the first look asks is built from the table of sheets", async
   assert.match(code(route), /enum:\[\.\.\.PAPER_DOCUMENT_VALUES\]/);
   assert.match(code(route), /files\.length>PAPER_MAX_PHOTOS/);
   assert.ok(route.includes("OPENROUTER_API_KEY"));
-  assert.ok(route.includes("https://openrouter.ai/api/v1/chat/completions"));
+  assert.match(code(route), /readHostedSheet\(\{/);
   assert.match(code(route), /if\(!key\)return json\(\{error:"Photo processing is not configured yet\."\},503\)/);
   /* It decides nothing: no verdict, no threshold, no kind is named in it. */
   assert.doesNotMatch(code(route), /paperVerdict|paperPlaced|PAPER_SURE|"heat"|"sweep"|"down-sheet"/);
@@ -565,8 +565,8 @@ test("SCAN SHEET on the screen: it identifies, hands on, and files nothing", asy
   assert.match(downPage, /\{paperOpen&&<ScanPaper here=\{PAPER_HERE\} onClose=\{\(\)=>setPaperOpen\(false\)\} onHere=\{openPaperHere\}\/>\}/);
   assert.doesNotMatch(code(downPage), /onClick=\{\(\)=>setScannerOpen\(true\)\}/, "no button opens the scanner past the door");
   assert.equal(count(code(downPage), /setScannerOpen\(true\)/g), 2, "the scanner opens from the door on this page and from a hand-off off the address, and nowhere else");
-  assert.equal(count(code(downPage), /setScannerOpen\(/g), 4, "and is only ever set outright: those two, CLOSE, and the end of an import — a toggle would be a fifth");
-  assert.equal(count(code(downPage), /setScannerOpen\(false\)/g), 2);
+  assert.equal(count(code(downPage), /setScannerOpen\(/g), 5, "opens twice and closes on cancel, replacement, or an additive draft save");
+  assert.equal(count(code(downPage), /setScannerOpen\(false\)/g), 3);
   /* The name is drawn from the one constant by everything that says it: the
      button, the box it opens, the Down Sheet scanner's own heading, and what
      a scanner says when it refuses photos the door sent. Typed nowhere. */
