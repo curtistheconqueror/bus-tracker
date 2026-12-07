@@ -16,17 +16,17 @@ import ScanPaper from "@/src/components/scan/scan-paper";
 import {PAPER_DOOR,PAPER_PHOTOS_PARAM,PAPER_SCAN_PARAM} from "@/src/lib/scan/paper-kinds";
 import {paperHandIn,type HandedPhotos} from "@/src/lib/scan/paper-handoff";
 import {readSweep,startSweep} from "@/src/lib/fleet/facility-sweep";
-import {downSheetRepairLinks,applyDownEntryToFleet} from "@/src/lib/down-sheet/down-sheet-sync";
+import {applyDownEntryToFleet} from "@/src/lib/down-sheet/down-sheet-sync";
 import {matchingUnresolvedDefectId} from "@/src/lib/defects/duplicate-defects";
 import {learnFinding,readFindingsMemory,writeFindingsMemory} from "@/src/lib/defects/findings-memory";
 import {clearDownSheetState,DOWN_SHEET_CLEAR_UNDO_KEY,readDownSheetClearSnapshot,restoreDownSheetState} from "@/src/lib/down-sheet/down-sheet-clear";
-import {isUnresolved,normalizeFinding,type StructuredDefect} from "@/src/lib/defects/repair-catalog";
+import {defectSupportingDetails,isUnresolved,normalizeFinding,type StructuredDefect} from "@/src/lib/defects/repair-catalog";
 import {reconcileDownSheetMembership} from "@/src/lib/down-sheet/down-sheet-counter";
 import {addMintedEntries,mintSkippedMessage} from "@/src/lib/down-sheet/sheet-mint";
 import {clearAddedInApp,entryOriginLabel,markAddedInApp} from "@/src/lib/down-sheet/entry-origin";
 import {reconcileRoadCallsFromSheet} from "@/src/lib/fleet/road-calls";
-import {formatRepairTime,normalizeRepairTimeEstimate,repairTimeTotal,type RepairTimeEstimate} from "@/src/lib/down-sheet/repair-time-estimates";
-import {blankRepairItem,isQuarantineEntry,normalizeRepairItems,repairItemFromDefect,repairItemsProgress,repairItemsReason,repairItemsTotal,type DownSheetRepairItem} from "@/src/lib/down-sheet/down-sheet-repair-items";
+import {estimateFromHours,formatRepairTime,normalizeRepairTimeEstimate,repairTimeTotal,type RepairTimeEstimate} from "@/src/lib/down-sheet/repair-time-estimates";
+import {blankRepairItem,isQuarantineEntry,normalizeRepairItems,repairItemsProgress,repairItemsReason,repairItemsTotal,type DownSheetRepairItem} from "@/src/lib/down-sheet/down-sheet-repair-items";
 import type {ScanImportRecord} from "@/src/lib/down-sheet/down-sheet-scan-import";
 import {prepareFleetForScannedReplacement,scannedSheetRemovals} from "@/src/lib/down-sheet/down-sheet-replace";
 import {recordSheetSwap} from "@/src/lib/down-sheet/sheet-ledger";
@@ -196,7 +196,7 @@ function entriesFromFleet(fleet:FleetBus[]):DownEntry[]{
   category:bus.defects?.find(isUnresolved)?.category||"Miscellaneous",
   repair:bus.defects?.find(isUnresolved)?.issue||bus.pendingRepair?.trim()||STATUS_LABELS[bus.s]||"Repair required",
   customReason:bus.defects?.find(isUnresolved)?.details||"",
-  repairItems:(bus.defects||[]).filter(isUnresolved).map(repairItemFromDefect),
+  repairItems:(bus.defects||[]).filter(isUnresolved).map((defect,index)=>({...blankRepairItem(index),category:defect.category,repair:defect.issue,details:defectSupportingDetails(defect),estimateEnabled:true,timeEstimate:estimateFromHours(defect.estimateHours,defect.category,defect.issue)})),
   assignmentType:"Mechanic",
   assignedTo:bus.mechanic||"",
   section:bus.roadcall?"Roadcall":"Pending",
@@ -648,36 +648,12 @@ export default function DownSheet(){
   if(!wroteDown.ok){setSaveProblem(wroteDown.reason||"failed");alert("Bus "+label+" was updated, but the Down Sheet could not be saved on this device. Check the sheet before relying on it.");return}
   if(applied.saved<applied.attempted)alert("Bus "+label+" was updated, but "+(applied.attempted-applied.saved)+" of its repairs would not save. Check the bus on the Defect Log.");
  };
- const saveEntry=(next:DownEntry)=>{
-  if(next.workflow!=="Completed"&&entries.some(entry=>entry.id!==next.id&&entry.workflow!=="Completed"&&entry.busId===next.busId))
-   return "That bus already has an active down-sheet entry.";
-  const latest=readFleetPayload<FleetBus>(localStorage.getItem(FLEET_KEY));
-  const currentFleet=latest.valid?latest.buses:fleet;
-  const bus=currentFleet.find(item=>item.id===next.busId);
-  if(!bus)return "This bus is no longer on the fleet board. Nothing was saved.";
-  const links=downSheetRepairLinks(next,bus);
-  for(const item of next.repairItems||[]){
-   if(item.linkedDefectId&&!bus.defects?.some(defect=>defect.id===item.linkedDefectId))
-    return "A linked defect is no longer available. Remove its card to continue. Nothing was saved.";
-   if(item.tirePositions===undefined)continue;
-   const linked=links.get(item.id);
-   if(linked?.state==="completed")return "This defect has been completed. Discard the tire-position edits to save your other changes.";
-   if(item.linkedDefectId&&!linked)return "The linked defect is no longer available. Nothing was saved.";
-  }
-  const nextFleet=applyDownEntryToFleet(currentFleet,next);
-  const written=writeFleetStorageResult(localStorage,nextFleet);
-  setSaveProblem(written.reason||"");
-  if(!written.ok)return "This device could not save the fleet update. Your draft is still open. Fix the storage issue and try again.";
-  setFleet(nextFleet);
+ const saveEntry=(next:DownEntry)=>{if(next.workflow!=="Completed"&&entries.some(entry=>entry.id!==next.id&&entry.workflow!=="Completed"&&entry.busId===next.busId)){alert("That bus already has an active down-sheet entry.");return}const nextFleet=applyDownEntryToFleet(fleet,next);setFleet(nextFleet);writeFleetStorage(localStorage,nextFleet);
   /* MOVE BUS TO is an instruction, not a property of the repair, so it is
      cleared once it has been carried out. Left on the entry it would re-run on
      every later save: park the bus somewhere on the map, reopen the entry to
      fix a typo, and the bus would jump back to wherever the sheet last said. */
-  next={...next,location:undefined};
-  // The fleet defect owns this field. Persisting the editor's patch on the
-  // sheet would let a later edit there overwrite a correction in the log.
-  if(next.repairItems?.some(item=>item.tirePositions!==undefined))
-   next={...next,repairItems:next.repairItems.map(item=>{const stored={...item};delete stored.tirePositions;return stored})};/* Every repair on the entry teaches its own cause, under its own symptom. */
+  next={...next,location:undefined};/* Every repair on the entry teaches its own cause, under its own symptom. */
  const found=(next.repairItems||[]).filter(item=>normalizeFinding(item.finding));
  if(found.length)writeFindingsMemory(localStorage,found.reduce((memory,item)=>learnFinding(memory,{category:item.category,issue:item.repair,finding:item.finding}),readFindingsMemory(localStorage)));setEntries(current=>current.some(entry=>entry.id===next.id)?current.map(entry=>entry.id===next.id?next:entry):[...current,next]);setEditing(null)};
  const clearEntireDownSheet=()=>{if(!entries.length&&!fleet.some(bus=>bus.down)){alert("The down sheet is already clear.");return}if(!confirm("Clear the entire down sheet and uncheck every tracker bus marked on it? Bus locations and defects will stay unchanged."))return;const result=clearDownSheetState(entries,fleet);setSaveProblem(writeSetting(localStorage,DOWN_SHEET_CLEAR_UNDO_KEY,JSON.stringify(result.snapshot)).reason||"");
@@ -880,22 +856,13 @@ export default function DownSheet(){
      they were. Location and whoever has the bus are deliberately not, because
      they may have moved on and are not this undo's business. */
   const bus=fleet.find(item=>item.id===entry.busId);
-  const previousUndo=localStorage.getItem(ENTRY_UNDO_KEY);
   if(!writeSetting(localStorage,ENTRY_UNDO_KEY,JSON.stringify({kind:"fixed",fixedAt:now,entry,bus:bus&&{id:bus.id,s:bus.s,defects:bus.defects||[],pendingRepair:bus.pendingRepair||""}})).ok){
    setSaveProblem("storage-full");
    alert("This device has no room to save an undo copy, so nothing was changed. Export a backup and clear space, then try again.");
    return;
   }
-  const saveError=saveEntry(normalizeEntry({...entry,workflow:"Completed",completedAt:now,completedBy:who,updatedAt:now,updatedBy:who||entry.updatedBy,
+  saveEntry(normalizeEntry({...entry,workflow:"Completed",completedAt:now,completedBy:who,updatedAt:now,updatedBy:who||entry.updatedBy,
    history:[...(entry.history||[]),{at:now,initials:who||"—",action:"Marked fixed from the Down Sheet"}]}));
-  if(saveError){
-   if(previousUndo===null||!writeSetting(localStorage,ENTRY_UNDO_KEY,previousUndo).ok){
-    localStorage.removeItem(ENTRY_UNDO_KEY);
-    setRowAction(null);
-   }
-   alert("Bus "+entry.busNumber+" could not be marked fixed. The repair was left unchanged.");
-   return;
-  }
   setRowAction({kind:"fixed",id:entry.id,busNumber:entry.busNumber});
  };
  /* Putting a closed-out row back is not the same operation as putting a deleted

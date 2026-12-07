@@ -1,4 +1,4 @@
-import {defectCountField,defectSummary,defectSupportingDetails,normalizeDefects,normalizeFinding,normalizeRepairCount,normalizeRepairHours,normalizeTirePositions,type StructuredDefect,type TirePosition} from "../defects/repair-catalog.ts";
+import {defectCountField,defectSummary,normalizeDefects,normalizeFinding,normalizeRepairCount,normalizeRepairHours,tirePositionsLabel,type StructuredDefect} from "../defects/repair-catalog.ts";
 import {stampOperationalChange} from "../shared/operational-time.ts";
 import {hasRequiredInteriorCleaning,hasUnresolvedDefects} from "../fleet/smart-status.ts";
 import {moveBusToArea,RELOCATION_AREAS} from "../fleet/facility-areas.ts";
@@ -24,8 +24,6 @@ export type SyncRepairItem={
  category:string;
  repair:string;
  details:string;
- linkedDefectId?:string;
- tirePositions?:TirePosition[];
  done?:boolean;
  actionTaken?:string;
  finding?:string;
@@ -112,7 +110,7 @@ function legacyDefectIds(entry:SyncDownEntry){
    restated next to the cleanup, because two copies of this rule would drift and
    the symptom would be silent: duplicates quietly coming back days later. */
 export function downSheetDefectIdCandidates(entry:SyncDownEntry){
- return [...legacyDefectIds(entry),...carriedItems(entry).flatMap(item=>[item.linkedDefectId,"downsheet-"+entryKey(entry)+"-"+item.id])].filter((id):id is string=>Boolean(id));
+ return [...legacyDefectIds(entry),...carriedItems(entry).map(item=>"downsheet-"+entryKey(entry)+"-"+item.id)];
 }
 
 /* A repair the bus is already carrying is that repair, whoever wrote it down.
@@ -137,8 +135,7 @@ export function downSheetDefectIdCandidates(entry:SyncDownEntry){
 function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
  const items=carriedItems(entry);
  const legacyIds=legacyDefectIds(entry);
- const byId=new Map(current.map(defect=>[defect.id,defect]));
- const legacy=legacyIds.map(id=>byId.get(id)).find(Boolean);
+ const legacy=current.find(defect=>legacyIds.includes(defect.id));
  /* A record a card on THIS entry has taken over (`sheetCard`) is set aside
     before any card is matched, so no OTHER card can adopt it - not even one
     placed ahead of its owner, which used to take it over, owner, credit and
@@ -147,12 +144,10 @@ function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
     repair cards whose card id is made afresh on every read - the record is
     matched as it always was. */
  const owners=new Set(items.map(item=>"downsheet-"+entryKey(entry)+"-"+item.id));
- const ownerHere=(defect:StructuredDefect)=>owners.has(defect.id)?defect.id:defect.sheetCard&&owners.has(defect.sheetCard)?defect.sheetCard:undefined;
- const explicitIds=new Set(items.map(item=>item.linkedDefectId));
- const taken=new Set(current.filter(defect=>ownerHere(defect)||explicitIds.has(defect.id)).map(defect=>defect.id));
- const assigned=new Set<string>();
- const adopt=(category:string,repair:string,details:string,tirePositions?:TirePosition[])=>
-  adoptableDefect(current,{category,issue:repair,details,tirePositions},taken);
+ const heldHere=(defect:StructuredDefect)=>Boolean(defect.sheetCard&&owners.has(defect.sheetCard));
+ const taken=new Set<string>(current.filter(heldHere).map(defect=>defect.id));
+ const adopt=(category:string,repair:string,details:string)=>
+  adoptableDefect(current,{category,issue:repair,details},taken);
  /* An adopted record keeps its OWN details. It already says what the card says —
     that is what made it a match — and a card built by the app spells a record
     out, folding its lamp, alarm number and reported symptoms in ahead of the
@@ -162,11 +157,11 @@ function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
  if(!items.length){
   const adopted=legacy?undefined:adopt(entry.category,entry.repair,entry.customReason);
   const id=legacy?.id||adopted?.id||legacyIds[0];
-  return [{id,category:entry.category,repair:entry.repair,details:adopted?.details??entry.customReason,done:entry.workflow==="Completed",actionTaken:"",finding:undefined,quantity:undefined,repairHours:undefined,diagnosticHours:undefined,tirePositions:undefined,itemId:undefined}];
+  return [{id,category:entry.category,repair:entry.repair,details:adopted?adopted.details:entry.customReason,done:entry.workflow==="Completed",actionTaken:"",finding:undefined,quantity:undefined,repairHours:undefined,diagnosticHours:undefined}];
  }
- return items.flatMap((item,index)=>{
+ return items.map((item,index)=>{
   const own="downsheet-"+entryKey(entry)+"-"+item.id;
-  const mine=byId.get(own);
+  const mine=current.some(defect=>defect.id===own);
   /* A RECORD THIS CARD TOOK OVER IS STILL THIS CARD'S. Adoption only takes an
      UNRESOLVED record, so once the card finished the record it had taken over
      from the Defect Log, the next save could not find it again and minted a
@@ -174,26 +169,17 @@ function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
      hours counted as 6 (the publisher's check of 202). The save now stamps
      the record it takes over with the card (`sheetCard`), and every later
      save, from any screen, writes back to that record. */
-  const claimed=current.find(defect=>defect.sheetCard===own);
-  const explicit=item.linkedDefectId?byId.get(item.linkedDefectId):undefined;
-  // A missing explicit link must never retarget a different wheel by text.
-  const owner=explicit&&ownerHere(explicit);
-  if(item.linkedDefectId&&(!explicit||assigned.has(explicit.id)||(owner&&owner!==own)))return [];
-  const owned=explicit||mine||claimed;
-  /* A record another card has taken over is that card's. */
-  const legacyLink=index===0&&legacy&&!owned&&!taken.has(legacy.id)?legacy:undefined;
-  const adopted=owned||legacyLink?undefined:adopt(item.category,item.repair,item.details,item.tirePositions);
-  const id=owned?.id||legacyLink?.id||adopted?.id||own;
-  assigned.add(id);
+  const claimed=mine?undefined:current.find(defect=>defect.sheetCard===own);
+  /* a record another card has taken over is that card's, not this one's */
+  const adopts=index===0&&legacy&&!mine&&!claimed&&!taken.has(legacy.id);
+  const adopted=adopts||mine||claimed?undefined:adopt(item.category,item.repair,item.details);
+  const id=adopts?legacy.id:mine?own:claimed?.id||adopted?.id||own;
   taken.add(id);
   /* A record taken over from the Defect Log keeps the Defect Log's name for
      it: renamed there ("Overheating" to "Coolant leak"), the next sheet save
      must not put the old name back (cold read). */
-  const source=explicit?.id===own?undefined:explicit||(!mine?claimed:undefined);
-  const legacyDetails=legacyLink&&defectSupportingDetails(legacyLink)===item.details?legacyLink.details:undefined;
-  return [{id,card:own,claimed:Boolean(source&&source.id!==own),category:source?.category??item.category,repair:source?.issue??item.repair,details:source?.details??adopted?.details??legacyDetails??item.details,done:item.done===true,
-   actionTaken:item.actionTaken,finding:item.finding,quantity:item.quantity,repairHours:item.repairHours,diagnosticHours:item.diagnosticHours,
-   tirePositions:item.tirePositions,itemId:item.id}];
+  return {id,card:own,itemId:item.id,hasStableLink:Boolean(adopts||mine||claimed),claimed:Boolean(claimed),category:claimed?claimed.category:item.category,repair:claimed?claimed.issue:item.repair,details:claimed?claimed.details:adopted?adopted.details:item.details,done:item.done===true,
+   actionTaken:item.actionTaken,finding:item.finding,quantity:item.quantity,repairHours:item.repairHours,diagnosticHours:item.diagnosticHours};
  });
 }
 
@@ -211,16 +197,21 @@ export function downSheetDefectIds(entry:SyncDownEntry,defects:StructuredDefect[
  return defectTargets(entry,defects).map(target=>target.id).filter(Boolean);
 }
 
-export function downSheetRepairLinks(entry:SyncDownEntry,bus:SyncFleetBus|undefined){
- const links=new Map<string,StructuredDefect>();
- if(!bus)return links;
+/* Only display positions for an established card link to the same repair. */
+export function downSheetTirePositionLabels(entry:SyncDownEntry,bus:SyncFleetBus|undefined){
+ const labels=new Map<string,string>();
+ if(!bus)return labels;
  const defects=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id);
  const byId=new Map(defects.map(defect=>[defect.id,defect]));
+ const items=new Map(entry.repairItems?.map(item=>[item.id,item]));
  for(const target of defectTargets(entry,defects)){
-  const saved=byId.get(target.id);
-  if(target.itemId&&saved)links.set(target.itemId,saved);
+  if(!("hasStableLink" in target)||!target.hasStableLink)continue;
+  const defect=byId.get(target.id),item=items.get(target.itemId);
+  if(!defect||!item||item.category!==defect.category||item.repair!==defect.issue)continue;
+  const positions=tirePositionsLabel(defect);
+  if(positions)labels.set(item.id,positions);
  }
- return links;
+ return labels;
 }
 
 export function applyDownEntryToFleet<T extends SyncFleetBus>(fleet:T[],entry:SyncDownEntry,now=new Date().toISOString()):T[]{
@@ -251,14 +242,13 @@ export function applyDownEntryToFleet<T extends SyncFleetBus>(fleet:T[],entry:Sy
       by a sheet save whose card is still unticked: MARK FIXED in the Defect
       Log was erased by the next save of the row (cold read). The sheet's
       card is the stale side; the record is left exactly as it is. */
-   if(linked?.state==="completed"&&(target.tirePositions!==undefined||("claimed" in target&&target.claimed&&!completed)))continue;
+   if("claimed" in target&&target.claimed&&linked?.state==="completed"&&!completed)continue;
    const state:StructuredDefect["state"]=completed?"completed":openState;
    const nextDefect:StructuredDefect={...linked,
     id:target.id,
     category:target.category||"Miscellaneous",
     issue:target.repair||"Repair required",
     details:clean(target.details),
-    tirePositions:normalizeTirePositions(target.tirePositions??linked?.tirePositions,target.category,target.repair),
     operability:entry.operationalStatus==="out"?"down":"service",
     state,
     createdAt:linked?.createdAt||now,

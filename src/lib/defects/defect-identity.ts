@@ -9,7 +9,7 @@
    It is one copy on purpose. Two would drift, and the symptom would be silent:
    duplicates quietly coming back on a board nobody is auditing. */
 
-import {defectSupportingDetails,isUnresolved,normalizeDefects,normalizeTirePositions,type StructuredDefect} from "./repair-catalog.ts";
+import {defectSupportingDetails,isUnresolved,normalizeDefects,normalizeTirePositions,tirePositionsLabel,type StructuredDefect} from "./repair-catalog.ts";
 
 export type DuplicateBus={id:string;n?:string;defects?:StructuredDefect[];pendingRepair?:string};
 
@@ -60,10 +60,10 @@ export function comparableFingerprint(fingerprint:string){
 
    Still exact text either way. Nothing here guesses that two differently worded
    records are "probably" the same thing. */
-function writtenFingerprints(defect:StructuredDefect,withPositions:boolean){
- const tirePositions=withPositions?defect.tirePositions:undefined;
- const stored=defectFingerprint({...defect,tirePositions});
- const supporting=defectFingerprint({category:defect.category,issue:defect.issue,details:defectSupportingDetails(defect),tirePositions});
+function writtenFingerprints(defect:StructuredDefect){
+ const {category,issue,details}=defect;
+ const stored=defectFingerprint({category,issue,details});
+ const supporting=defectFingerprint({category,issue,details:defectSupportingDetails(defect)});
  return stored===supporting?[stored]:[stored,supporting];
 }
 
@@ -75,16 +75,15 @@ function writtenFingerprints(defect:StructuredDefect,withPositions:boolean){
    same save, so two cards on one entry can never both land on one record. */
 export function adoptableDefect(
  defects:StructuredDefect[],
- repair:DefectIdentity,
+ repair:Omit<DefectIdentity,"tirePositions">,
  taken?:ReadonlySet<string>
 ){
  const wanted=defectFingerprint(repair);
  if(!comparableFingerprint(wanted))return undefined;
- const withPositions=Boolean(normalizeTirePositions(repair.tirePositions,repair.category||"",repair.issue||""));
- const matches=defects.filter(defect=>isUnresolved(defect)&&writtenFingerprints(defect,withPositions).includes(wanted));
- // A positionless description cannot select a wheel, even if another card already owns one candidate.
- const match=withPositions?matches.find(defect=>!taken?.has(defect.id)):matches.length===1?matches[0]:undefined;
- return match&&!taken?.has(match.id)?match:undefined;
+ const matches=defects.filter(defect=>isUnresolved(defect)&&writtenFingerprints(defect).includes(wanted));
+ // A card or scan without wheel information cannot choose among positioned matches.
+ if(matches.length>1&&matches.some(tirePositionsLabel))return undefined;
+ return matches.find(defect=>!taken?.has(defect.id));
 }
 
 /* What a scan should write to instead of minting a new record.

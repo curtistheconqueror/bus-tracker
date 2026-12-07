@@ -38,7 +38,7 @@ const clean=(value:unknown)=>typeof value==="string"?value.trim():"";
 import {downSheetDefectIdCandidates,type SyncDownEntry} from "../down-sheet/down-sheet-sync.ts";
 /* The identity rule lives on its own so the Down Sheet can ask the same
    question before it writes without these two files importing each other. */
-import {comparableFingerprint,defectFingerprint,matchingUnresolvedDefectId,type DuplicateBus} from "./defect-identity.ts";
+import {comparableFingerprint,defectFingerprint,type DuplicateBus} from "./defect-identity.ts";
 
 export {defectFingerprint,matchingUnresolvedDefectId} from "./defect-identity.ts";
 export type {DuplicateBus};
@@ -245,12 +245,12 @@ export function mergeDuplicateDefects<TBus extends DuplicateBus,TEntry extends S
  }
 
  const groups:DuplicateGroupReport[]=[];
- const redirectsByBus=new Map<string,Map<string,string>>();
+ const redirect=new Map<string,string>();
  /* busId -> (what a repair says -> the record that now holds it). An entry
     still on the sheet that describes a merged repair is pointed here even when
     it never named a defect id, because the id it WOULD mint is a new record
     saying the same thing. */
- const mergedByBus=new Map<string,Set<string>>();
+ const survivorByText=new Map<string,Map<string,string>>();
  let removed=0;
 
  const nextBuses=buses.map(bus=>{
@@ -265,14 +265,12 @@ export function mergeDuplicateDefects<TBus extends DuplicateBus,TEntry extends S
   }
   const dropped=new Set<string>();
   const replacements=new Map<string,StructuredDefect>();
-  for(const group of byFingerprint.values()){
+  for(const [fingerprint,group] of byFingerprint){
    if(group.length<2)continue;
    const survivor=chooseSurvivor(group,anchored);
-   const kept=mergedByBus.get(bus.id)||new Set<string>();
-   kept.add(survivor.id);
-   mergedByBus.set(bus.id,kept);
-   const redirect=redirectsByBus.get(bus.id)||new Map<string,string>();
-   redirectsByBus.set(bus.id,redirect);
+   const byText=survivorByText.get(bus.id)||new Map<string,string>();
+   byText.set(fingerprint,survivor.id);
+   survivorByText.set(bus.id,byText);
    const merged=mergedRecord(group,survivor,now);
    replacements.set(survivor.id,merged);
    const droppedIds:string[]=[];
@@ -294,23 +292,11 @@ export function mergeDuplicateDefects<TBus extends DuplicateBus,TEntry extends S
   return {...bus,defects,pendingRepair:defectSummary(defects)};
  });
 
- const cleanedByBus=new Map(nextBuses.map(bus=>[bus.id,bus]));
  let relinkedEntries=0;
  const nextEntries=entries.map(entry=>{
   /* An entry that named one of the folded records now names the survivor. */
-  const redirect=redirectsByBus.get(entry.busId);
-  const named=redirect?.get(text(entry.defectId));
-  let cardsRelinked=false;
-  const repairItems=entry.repairItems?.map(item=>{
-   const linkedDefectId=redirect?.get(text(item.linkedDefectId));
-   if(!linkedDefectId)return item;
-   cardsRelinked=true;
-   return {...item,linkedDefectId};
-  });
-  if(named||cardsRelinked){
-   relinkedEntries++;
-   return {...entry,...(named?{defectId:named}:{}),...(cardsRelinked?{repairItems}:{})};
-  }
+  const named=redirect.get(text(entry.defectId));
+  if(named){relinkedEntries++;return {...entry,defectId:named}}
   /* And an entry that named nothing, but describes a repair that was just
      merged, is pointed at the survivor too.
 
@@ -321,15 +307,14 @@ export function mergeDuplicateDefects<TBus extends DuplicateBus,TEntry extends S
      shift. Naming the survivor makes that save an update.
 
      Only entries whose single defect comes from the entry's own text: once an
-     entry carries repair cards, their existing links were handled above. */
+     entry carries repair cards, each card owns a stable id of its own and there
+     is nothing here to re-point. */
   const carries=(entry.repairItems||[]).some(item=>
    text(item.category)||text(item.repair)||text(item.details));
   if(carries||text(entry.defectId))return entry;
-  const merged=mergedByBus.get(entry.busId);
-  if(!merged)return entry;
-  const target=matchingUnresolvedDefectId(cleanedByBus.get(entry.busId),
-   {category:entry.category,repair:entry.repair,reason:entry.customReason});
-  if(!target||!merged.has(target))return entry;
+  const target=survivorByText.get(entry.busId)?.get(
+   defectFingerprint({category:entry.category,issue:entry.repair,details:entry.customReason}));
+  if(!target)return entry;
   relinkedEntries++;
   return {...entry,defectId:target};
  });

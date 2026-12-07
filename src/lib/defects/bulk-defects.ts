@@ -1,4 +1,4 @@
-import {tirePositionsLabel,defectSummary,isUnresolved,type StructuredDefect} from "./repair-catalog.ts";
+import {defectSummary,isUnresolved,type StructuredDefect} from "./repair-catalog.ts";
 import {statusForLocation,type FleetStatus} from "../fleet/smart-status.ts";
 import {stampOperationalChange} from "../shared/operational-time.ts";
 
@@ -14,7 +14,7 @@ export type BulkDefectBus={
 };
 
 function uniqueIds(ids:string[]){return [...new Set(ids.filter(Boolean))]}
-function defectIdentity(defect:StructuredDefect){return [defect.category,defect.issue,defect.details,defect.operability,tirePositionsLabel(defect)].map(value=>value.trim().toLowerCase()).join("|")}
+function defectIdentity(defect:StructuredDefect){return [defect.category,defect.issue,defect.details,defect.operability].map(value=>value.trim().toLowerCase()).join("|")}
 
 export function applyDefectToBuses<T extends BulkDefectBus>(fleet:T[],selectedIds:string[],defect:StructuredDefect,now=new Date().toISOString()):{fleet:T[];applied:number;skipped:number;error:"missing-bus"|null}{
  const ids=uniqueIds(selectedIds),selected=ids.map(id=>fleet.find(bus=>bus.id===id));

@@ -2,13 +2,12 @@
 
 import {TIRE_POSITIONS,type TirePosition} from "@/src/lib/defects/repair-catalog";
 
-export default function TirePositionPicker({value,onChange,disabled=false}:{
+export default function TirePositionPicker({value,onChange}:{
  value:readonly TirePosition[]|undefined;
- disabled?:boolean;
  onChange:(positions:TirePosition[])=>void;
 }){
  const selected=value||[];
- return <fieldset className="wide tire-position-picker" disabled={disabled}>
+ return <fieldset className="wide tire-position-picker">
   <legend>TIRE / WHEEL POSITION (OPTIONAL)</legend>
   <div>{TIRE_POSITIONS.map(position=><label className="tire-position-option" key={position}>
    <input type="checkbox" checked={selected.includes(position)} onChange={event=>{

@@ -5,9 +5,8 @@ import ComboField from "@/src/components/shared/combo-field";
 import BusSelector from "@/src/components/shared/bus-selector";
 import HoursField from "@/src/components/shared/hours-field";
 import {useEffect, useMemo, useRef, useState} from "react";
-import {hasTirePositionField,type StructuredDefect,defectCountField,MINIMUM_DIAGNOSTIC_HOURS,normalizeDiagnosticHours,normalizeRepairHours,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
-import {downSheetRepairLinks} from "@/src/lib/down-sheet/down-sheet-sync";
-import TirePositionPicker from "@/src/components/defects/tire-position-picker";
+import {type StructuredDefect,defectCountField,MINIMUM_DIAGNOSTIC_HOURS,normalizeDiagnosticHours,normalizeRepairHours,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
+import {downSheetTirePositionLabels} from "@/src/lib/down-sheet/down-sheet-sync";
 import {findingMatchKey,readFindingsMemory,recallFindings} from "@/src/lib/defects/findings-memory";
 import {lockPageScroll} from "@/src/lib/shared/scroll-lock";
 import {
@@ -61,15 +60,13 @@ const ESTIMATE_FIELDS:{key:Exclude<keyof RepairTimeEstimate,"notes">;label:strin
 
 function hoursValue(minutes:number){return Number((minutes/60).toFixed(2))}
 
-export default function DownSheetEditor({entry,fleet,entries,defaultInitials,carriedInitials="",reopened=false,onClose,onSave,onOpenExisting}:{entry:DownSheetRecord;fleet:FleetBus[];entries:DownSheetRecord[];defaultInitials:string;onClose:()=>void;onSave:(entry:DownSheetRecord)=>string|void;carriedInitials?:string;reopened?:boolean;onOpenExisting?:(entryId:string,typedInitials:string,typedRepairs:DownSheetRepairItem[])=>void}){
+export default function DownSheetEditor({entry,fleet,entries,defaultInitials,carriedInitials="",reopened=false,onClose,onSave,onOpenExisting}:{entry:DownSheetRecord;fleet:FleetBus[];entries:DownSheetRecord[];defaultInitials:string;onClose:()=>void;onSave:(entry:DownSheetRecord)=>void;carriedInitials?:string;reopened?:boolean;onOpenExisting?:(entryId:string,typedInitials:string,typedRepairs:DownSheetRepairItem[])=>void}){
   const [draft,setDraft]=useState(()=>({...entry,repairItems:normalizeRepairItems(entry.repairItems,{category:entry.category,repair:entry.repair,details:entry.customReason,timeEstimate:entry.timeEstimate})}));
   /* Initials typed before ADD TO THAT ENTRY come across with it. That button
      opens a fresh editor on the existing entry, and seeding from that entry
      would put whoever last updated it in the box — a foreman who had already
      typed his own and did not look again saves under somebody else's name. */
   const [initials,setInitials]=useState(carriedInitials||defaultInitials||entry.updatedBy);
-  const [saveError,setSaveError]=useState("");
-  const repairLinks=downSheetRepairLinks(draft,fleet.find(bus=>bus.id===draft.busId));
   /* THE KEYBOARD PICKS UP WHERE IT WAS. ADD TO THAT ENTRY opens a new editor
      on the existing entry, and the button that had focus goes with the old
      one, so focus fell to the page and the next Tab landed on the header's X:
@@ -94,7 +91,9 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
   },[reopened]);
   /* Named so the "leave it" option can say where that actually is. A foreman
      deciding whether to move a bus needs to know where it is sitting now. */
-  const currentArea=sectionForLocation(fleet.find(bus=>bus.id===draft.busId)?.l||"");
+  const currentBus=fleet.find(bus=>bus.id===draft.busId);
+  const currentArea=sectionForLocation(currentBus?.l||"");
+  const tirePositionLabels=downSheetTirePositionLabels(draft,currentBus);
   const update=<K extends keyof DownSheetRecord>(key:K,value:DownSheetRecord[K])=>setDraft(current=>({...current,[key]:value}));
   const updateItem=(id:string,change:(item:DownSheetRepairItem)=>DownSheetRepairItem)=>setDraft(current=>({...current,repairItems:current.repairItems.map(item=>item.id===id?change(item):item)}));
   const updateEstimateHours=(id:string,key:Exclude<keyof RepairTimeEstimate,"notes">,value:string)=>updateItem(id,item=>({...item,timeEstimate:{...item.timeEstimate,[key]:Math.max(0,Math.round((Number(value)||0)*60))}}));
@@ -182,7 +181,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
     const repairItems=draft.repairItems.filter(item=>item.category||item.repair||item.details||item.estimateEnabled);
     const first=repairItems[0];
     const action=(isNew?"Created down-sheet entry":"Updated repair entry - "+draft.workflow)+(estimateTotal?" - mechanic estimate "+formatRepairTime(estimateTotal):" - no time estimate");
-    setSaveError(onSave({
+    onSave({
       ...draft,
       busNumber:bus.n,
       category:first?.category||"Miscellaneous",
@@ -194,7 +193,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
       updatedBy:operator,
       completedAt:draft.workflow==="Completed"?(draft.completedAt||now):"",
       history:[...draft.history,{at:now,initials:operator,action}],
-    })||"");
+    });
   };
 
   /* Hold the page still. Without this a scroll inside the form carried straight
@@ -221,7 +220,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
            knowing the bus. Nothing is focused when
            it opens: the bus box opens its list on a tap, without the keyboard. */}
           <BusSelector fleet={fleet} busId={draft.busId}
-           select={busId=>{const bus=fleet.find(item=>item.id===busId);setDraft(current=>current.busId===busId?current:{...current,busId,busNumber:bus?.n||"",operationalStatus:bus?.s||current.operationalStatus,defectId:undefined,repairItems:current.repairItems.map(item=>({...item,linkedDefectId:undefined}))})}}/>
+           select={busId=>{const bus=fleet.find(item=>item.id===busId);setDraft(current=>({...current,busId,busNumber:bus?.n||"",operationalStatus:bus?.s||current.operationalStatus}))}}/>
           {existingEntry&&<p className="repair-existing-entry"><b>Bus {existingEntry.busNumber} is already on the sheet.</b><span>{existingEntry.section} &middot; {existingEntry.repair||existingEntry.category||"no repair named"}</span>{onOpenExisting&&<button type="button" onClick={()=>addToThatEntry(existingEntry)}>ADD TO THAT ENTRY</button>}{refusalShown&&<small className="repair-transfer-blocked" role="alert">{refusalShown}</small>}</p>}
         <label>SECTION<select value={draft.section} onChange={event=>update("section",event.target.value as RepairSection)}>{SECTIONS.map(value=><option key={value}>{value}</option>)}</select></label>
 
@@ -230,8 +229,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
           <div className="repair-items-head"><span><b>BUS TOTAL</b><small>Each repair keeps its own optional estimate.</small></span><strong>{estimateTotal?formatRepairTime(estimateTotal):"NOT SET"}</strong></div>
           <div className="repair-item-list">{draft.repairItems.map((item,index)=>{
             const itemTotal=item.estimateEnabled?repairItemsTotal([item]):0;
-            const linked=repairLinks.get(item.id);
-            const positionsLocked=linked?.state==="completed";
+            const wheelPositions=tirePositionLabels.get(item.id);
             return <section className="repair-item-card" key={item.id}>
               <header><b>DEFECT {index+1}</b><span>{item.estimateEnabled?formatRepairTime(itemTotal):"No estimate"}</span>{draft.repairItems.length>1&&<button type="button" onClick={()=>setDraft(current=>({...current,repairItems:current.repairItems.filter(candidate=>candidate.id!==item.id)}))}>REMOVE</button>}</header>
               <label className="repair-item-done"><input type="checkbox" checked={item.done===true} onChange={event=>setRepairDone(item.id,event.target.checked)}/><span>{item.done?"FINISHED":"MARK THIS REPAIR FINISHED"}</span></label>
@@ -255,7 +253,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
                  placeholder="Tap to choose"
                  emptyText="No category matches that"
                  search={query=>searchCategories(query).map(row=>({value:row.value,label:row.label}))}
-                 onPick={category=>updateItem(item.id,current=>({...current,category,repair:"",quantity:undefined,tirePositions:undefined,estimateEnabled:Boolean(category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,"")}))}/>
+                 onPick={category=>updateItem(item.id,current=>({...current,category,repair:"",quantity:undefined,estimateEnabled:Boolean(category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,"")}))}/>
                 {/* THE SAME PICKERS AS THE DEFECT LOG'S, asked for by name: Curtis,
                     "make downsheet operate similarly". The list opens without
                     the keyboard; tap the box again, or TYPE, to type. */}
@@ -288,16 +286,10 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
                      too, which is the whole point of not locking the second box:
                      type "wiper motor", and Bus Accessories fills itself in. */
                   const category=row?.category||item.category;
-                  updateItem(item.id,current=>({...current,category,repair,quantity:undefined,tirePositions:hasTirePositionField(category,repair)?current.tirePositions:undefined,estimateEnabled:Boolean(repair||category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,repair)}));
+                  updateItem(item.id,current=>({...current,category,repair,quantity:undefined,estimateEnabled:Boolean(repair||category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,repair)}));
                   if(category==="Interior Cleaning"&&repair==="Cleaning Required")update("operationalStatus","shop");
                  }}/>
-                {hasTirePositionField(item.category,item.repair)&&<>
-                 <TirePositionPicker value={positionsLocked?linked.tirePositions:item.tirePositions??linked?.tirePositions} disabled={positionsLocked}
-                  onChange={tirePositions=>updateItem(item.id,current=>({...current,tirePositions,linkedDefectId:linked?.id||current.linkedDefectId}))}/>
-                 {positionsLocked&&<p className="wide">Tire positions are locked because this defect is completed.
-                  {item.tirePositions!==undefined&&<button type="button" onClick={()=>updateItem(item.id,current=>({...current,tirePositions:undefined}))}>DISCARD POSITION EDITS</button>}
-                 </p>}
-                </>}
+                {wheelPositions&&<p className="wide">Wheel positions: {wheelPositions}</p>}
                 <label className="wide">DETAILS<textarea value={item.details} onChange={event=>updateItem(item.id,current=>({...current,details:event.target.value}))} placeholder="Optional notes for this repair"/></label>
                 {/* Sits with the repair, not inside the completion block: a fan
                     count is what was reported and an air bag count is what the
@@ -353,7 +345,6 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
         <label className="operator-initials">UPDATED BY - INITIALS<input required maxLength={6} autoCapitalize="characters" value={initials} onChange={event=>setInitials(event.target.value.replace(/[^a-z0-9]/gi,""))} placeholder="Initials"/><small>Required.</small></label>
       </div>
       {draft.history.length>0&&<section className="repair-history editor-history"><b>RECENT CHANGE HISTORY</b>{draft.history.slice(-5).reverse().map((item,index)=><div key={item.at+index}><strong>{item.initials}</strong><span>{item.action}</span><time>{new Date(item.at).toLocaleString()}</time></div>)}</section>}
-      {saveError&&<p className="repair-transfer-blocked" role="alert">{saveError}</p>}
       <div className="repair-editor-actions"><button type="button" onClick={onClose}>CANCEL</button><button className="save-repair" type="submit">SAVE UPDATE</button></div>
     </form>
   </div>;
