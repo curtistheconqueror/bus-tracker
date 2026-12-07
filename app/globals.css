@@ -1414,3 +1414,12 @@ html.page-scroll-locked,body.page-scroll-locked{overflow:hidden;overscroll-behav
    and the top padding keeps the title clear of the × at every height. */
 .welcome-gate{align-items:flex-start;padding-top:calc(max(10px,env(safe-area-inset-top)) + 58px);padding-bottom:calc(26px + env(safe-area-inset-bottom))}
 .welcome-gate>.welcome-inner{margin:auto}
+
+/* Same two-column layout, native checkboxes and touch targets as the Defect Log's symptom picker. */
+.tire-position-picker{grid-column:1/-1;display:grid;min-width:0;gap:8px;margin:0;padding:10px;border:1px solid var(--log-border,var(--fixed-line,#8fa6c6));border-radius:8px;color:inherit}
+.tire-position-picker legend{padding:0 5px;font-size:11px;font-weight:900}
+.tire-position-picker>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.tire-position-picker label.tire-position-option{display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0;min-height:46px;padding:8px 10px;border:1px solid var(--log-border,var(--fixed-line,#8fa6c6));border-radius:7px;color:inherit;font-size:13px;font-weight:800;cursor:pointer;touch-action:manipulation}
+.tire-position-picker .tire-position-option input[type=checkbox]{flex:0 0 auto;width:19px;height:19px;min-height:19px;margin:0;padding:0;accent-color:var(--log-accent,#0873df)}
+.tire-position-picker label.tire-position-option:has(input:checked){border-color:var(--log-accent,#0873df);box-shadow:inset 0 0 0 1px var(--log-accent,#0873df)}
+@media(max-width:760px){.tire-position-picker label.tire-position-option{min-height:50px}}

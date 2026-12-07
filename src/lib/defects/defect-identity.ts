@@ -9,7 +9,7 @@
    It is one copy on purpose. Two would drift, and the symptom would be silent:
    duplicates quietly coming back on a board nobody is auditing. */
 
-import {defectSupportingDetails,isUnresolved,normalizeDefects,type StructuredDefect} from "./repair-catalog.ts";
+import {defectSupportingDetails,isUnresolved,normalizeDefects,normalizeTirePositions,tirePositionsLabel,type StructuredDefect} from "./repair-catalog.ts";
 
 export type DuplicateBus={id:string;n?:string;defects?:StructuredDefect[];pendingRepair?:string};
 
@@ -19,10 +19,12 @@ export type DuplicateBus={id:string;n?:string;defects?:StructuredDefect[];pendin
    differing in a field the label leaves out, and a printed line is a
    presentation decision that will change again; identity for a stored record
    has to be about what the record says. */
-export function defectFingerprint(defect:{category?:string;issue?:string;details?:string}){
- return [defect.category,defect.issue,defect.details]
-  .map(value=>String(value??"").trim().toLowerCase().replace(/\s+/g," "))
-  .join("|");
+type DefectIdentity=Partial<Pick<StructuredDefect,"category"|"issue"|"details"|"tirePositions">>;
+export function defectFingerprint(defect:DefectIdentity){
+ const positions=normalizeTirePositions(defect.tirePositions,defect.category||"",defect.issue||"");
+ const text=[defect.category,defect.issue,defect.details]
+  .map(value=>String(value??"").trim().toLowerCase().replace(/\s+/g," "));
+ return JSON.stringify([...text,positions||[]]);
 }
 
 /* What an untyped defect normalizes to: the catch-all category and symptom the
@@ -59,8 +61,9 @@ export function comparableFingerprint(fingerprint:string){
    Still exact text either way. Nothing here guesses that two differently worded
    records are "probably" the same thing. */
 function writtenFingerprints(defect:StructuredDefect){
- const stored=defectFingerprint(defect);
- const supporting=defectFingerprint({category:defect.category,issue:defect.issue,details:defectSupportingDetails(defect)});
+ const {category,issue,details}=defect;
+ const stored=defectFingerprint({category,issue,details});
+ const supporting=defectFingerprint({category,issue,details:defectSupportingDetails(defect)});
  return stored===supporting?[stored]:[stored,supporting];
 }
 
@@ -72,13 +75,15 @@ function writtenFingerprints(defect:StructuredDefect){
    same save, so two cards on one entry can never both land on one record. */
 export function adoptableDefect(
  defects:StructuredDefect[],
- repair:{category?:string;issue?:string;details?:string},
+ repair:Omit<DefectIdentity,"tirePositions">,
  taken?:ReadonlySet<string>
 ){
  const wanted=defectFingerprint(repair);
  if(!comparableFingerprint(wanted))return undefined;
- return defects.find(defect=>
-  isUnresolved(defect)&&!taken?.has(defect.id)&&writtenFingerprints(defect).includes(wanted));
+ const matches=defects.filter(defect=>isUnresolved(defect)&&writtenFingerprints(defect).includes(wanted));
+ // A card or scan without wheel information cannot choose among positioned matches.
+ if(matches.length>1&&matches.some(tirePositionsLabel))return undefined;
+ return matches.find(defect=>!taken?.has(defect.id));
 }
 
 /* What a scan should write to instead of minting a new record.

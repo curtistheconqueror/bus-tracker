@@ -1,4 +1,4 @@
-import {defectCountField,defectSummary,normalizeDefects,normalizeFinding,normalizeRepairCount,normalizeRepairHours,type StructuredDefect} from "../defects/repair-catalog.ts";
+import {defectCountField,defectSummary,normalizeDefects,normalizeFinding,normalizeRepairCount,normalizeRepairHours,tirePositionsLabel,type StructuredDefect} from "../defects/repair-catalog.ts";
 import {stampOperationalChange} from "../shared/operational-time.ts";
 import {hasRequiredInteriorCleaning,hasUnresolvedDefects} from "../fleet/smart-status.ts";
 import {moveBusToArea,RELOCATION_AREAS} from "../fleet/facility-areas.ts";
@@ -178,7 +178,7 @@ function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
   /* A record taken over from the Defect Log keeps the Defect Log's name for
      it: renamed there ("Overheating" to "Coolant leak"), the next sheet save
      must not put the old name back (cold read). */
-  return {id,card:own,claimed:Boolean(claimed),category:claimed?claimed.category:item.category,repair:claimed?claimed.issue:item.repair,details:claimed?claimed.details:adopted?adopted.details:item.details,done:item.done===true,
+  return {id,card:own,itemId:item.id,hasStableLink:Boolean(adopts||mine||claimed),claimed:Boolean(claimed),category:claimed?claimed.category:item.category,repair:claimed?claimed.issue:item.repair,details:claimed?claimed.details:adopted?adopted.details:item.details,done:item.done===true,
    actionTaken:item.actionTaken,finding:item.finding,quantity:item.quantity,repairHours:item.repairHours,diagnosticHours:item.diagnosticHours};
  });
 }
@@ -195,6 +195,23 @@ function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
    what the save does, because it IS what the save does. */
 export function downSheetDefectIds(entry:SyncDownEntry,defects:StructuredDefect[]){
  return defectTargets(entry,defects).map(target=>target.id).filter(Boolean);
+}
+
+/* Only display positions for an established card link to the same repair. */
+export function downSheetTirePositionLabels(entry:SyncDownEntry,bus:SyncFleetBus|undefined){
+ const labels=new Map<string,string>();
+ if(!bus)return labels;
+ const defects=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id);
+ const byId=new Map(defects.map(defect=>[defect.id,defect]));
+ const items=new Map(entry.repairItems?.map(item=>[item.id,item]));
+ for(const target of defectTargets(entry,defects)){
+  if(!("hasStableLink" in target)||!target.hasStableLink)continue;
+  const defect=byId.get(target.id),item=items.get(target.itemId);
+  if(!defect||!item||item.category!==defect.category||item.repair!==defect.issue)continue;
+  const positions=tirePositionsLabel(defect);
+  if(positions)labels.set(item.id,positions);
+ }
+ return labels;
 }
 
 export function applyDownEntryToFleet<T extends SyncFleetBus>(fleet:T[],entry:SyncDownEntry,now=new Date().toISOString()):T[]{

@@ -5,7 +5,8 @@ import ComboField from "@/src/components/shared/combo-field";
 import BusSelector from "@/src/components/shared/bus-selector";
 import HoursField from "@/src/components/shared/hours-field";
 import {useEffect, useMemo, useRef, useState} from "react";
-import {defectCountField,MINIMUM_DIAGNOSTIC_HOURS,normalizeDiagnosticHours,normalizeRepairHours,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
+import {type StructuredDefect,defectCountField,MINIMUM_DIAGNOSTIC_HOURS,normalizeDiagnosticHours,normalizeRepairHours,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
+import {downSheetTirePositionLabels} from "@/src/lib/down-sheet/down-sheet-sync";
 import {findingMatchKey,readFindingsMemory,recallFindings} from "@/src/lib/defects/findings-memory";
 import {lockPageScroll} from "@/src/lib/shared/scroll-lock";
 import {
@@ -26,11 +27,11 @@ type Shift="1st"|"2nd"|"3rd";
 type Workflow="Scheduled"|"In Progress"|"Waiting for Parts"|"On Hold"|"Completed"|"Deferred";
 type AssignmentType="Mechanic"|"Vendor";
 type RepairSection="Pending"|"Accident"|"Scheduled Repair"|"Inspection"|"Vendor Repair"|"Roadcall"|"Other";
-type FleetBus={id:string;n:string;s:FleetStatus;l:string};
+type FleetBus={id:string;n:string;s:FleetStatus;l:string;defects?:StructuredDefect[];pendingRepair?:string};
 type RepairHistory={at:string;initials:string;action:string};
 
 export type DownSheetRecord={
-  id:string;busId:string;busNumber:string;category:string;repair:string;customReason:string;
+  id:string;defectId?:string;busId:string;busNumber:string;category:string;repair:string;customReason:string;
   repairItems?:DownSheetRepairItem[];
   assignmentType:AssignmentType;assignedTo:string;section:RepairSection;shift:Shift;
   workflow:Workflow;operationalStatus:FleetStatus;priority:"Routine"|"High"|"Critical";
@@ -90,7 +91,9 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
   },[reopened]);
   /* Named so the "leave it" option can say where that actually is. A foreman
      deciding whether to move a bus needs to know where it is sitting now. */
-  const currentArea=sectionForLocation(fleet.find(bus=>bus.id===draft.busId)?.l||"");
+  const currentBus=fleet.find(bus=>bus.id===draft.busId);
+  const currentArea=sectionForLocation(currentBus?.l||"");
+  const tirePositionLabels=downSheetTirePositionLabels(draft,currentBus);
   const update=<K extends keyof DownSheetRecord>(key:K,value:DownSheetRecord[K])=>setDraft(current=>({...current,[key]:value}));
   const updateItem=(id:string,change:(item:DownSheetRepairItem)=>DownSheetRepairItem)=>setDraft(current=>({...current,repairItems:current.repairItems.map(item=>item.id===id?change(item):item)}));
   const updateEstimateHours=(id:string,key:Exclude<keyof RepairTimeEstimate,"notes">,value:string)=>updateItem(id,item=>({...item,timeEstimate:{...item.timeEstimate,[key]:Math.max(0,Math.round((Number(value)||0)*60))}}));
@@ -226,6 +229,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
           <div className="repair-items-head"><span><b>BUS TOTAL</b><small>Each repair keeps its own optional estimate.</small></span><strong>{estimateTotal?formatRepairTime(estimateTotal):"NOT SET"}</strong></div>
           <div className="repair-item-list">{draft.repairItems.map((item,index)=>{
             const itemTotal=item.estimateEnabled?repairItemsTotal([item]):0;
+            const wheelPositions=tirePositionLabels.get(item.id);
             return <section className="repair-item-card" key={item.id}>
               <header><b>DEFECT {index+1}</b><span>{item.estimateEnabled?formatRepairTime(itemTotal):"No estimate"}</span>{draft.repairItems.length>1&&<button type="button" onClick={()=>setDraft(current=>({...current,repairItems:current.repairItems.filter(candidate=>candidate.id!==item.id)}))}>REMOVE</button>}</header>
               <label className="repair-item-done"><input type="checkbox" checked={item.done===true} onChange={event=>setRepairDone(item.id,event.target.checked)}/><span>{item.done?"FINISHED":"MARK THIS REPAIR FINISHED"}</span></label>
@@ -285,6 +289,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
                   updateItem(item.id,current=>({...current,category,repair,quantity:undefined,estimateEnabled:Boolean(repair||category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,repair)}));
                   if(category==="Interior Cleaning"&&repair==="Cleaning Required")update("operationalStatus","shop");
                  }}/>
+                {wheelPositions&&<p className="wide">Wheel positions: {wheelPositions}</p>}
                 <label className="wide">DETAILS<textarea value={item.details} onChange={event=>updateItem(item.id,current=>({...current,details:event.target.value}))} placeholder="Optional notes for this repair"/></label>
                 {/* Sits with the repair, not inside the completion block: a fan
                     count is what was reported and an air bag count is what the
