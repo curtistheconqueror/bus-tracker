@@ -976,7 +976,7 @@ test("a deferred bus can be released from the drawer that lists it, and the badg
      in the app already goes through them, and a caller that forgot is exactly
      how this goes stale again. */
   assert.match(storage,/storage\.setItem\(FLEET_STORAGE_KEY,serializeFleetPayload\(buses,current\.envelope\)\);announceWrite\(FLEET_STORAGE_KEY\);return OK/);
-  assert.match(storage,/storage\.setItem\(DOWN_SHEET_STORAGE_KEY,serializeDownSheetPayload\(entries,current\.envelope\)\);announceWrite\(DOWN_SHEET_STORAGE_KEY\);return OK/);
+  assert.match(storage,/storage\.setItem\(DOWN_SHEET_STORAGE_KEY,serializeDownSheetPayload\(entries,(?:options\?\{\.\.\.current\.envelope,\.\.\.options\.envelopeFields\}:)?current\.envelope\)\);announceWrite\(DOWN_SHEET_STORAGE_KEY\);return OK/);
   /* Only after a write that SUCCEEDED - a refused write changed nothing and
      must not make a listener re-read as though it had. Both announcements sit
      inside the try, ahead of the return, never in the catch. */

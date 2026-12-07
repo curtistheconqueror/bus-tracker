@@ -1003,7 +1003,7 @@ test("the Down Sheet is the only thing that decides whether a bus is down",async
     normalize: hydration, and the storage event that fires when the Settings
     page writes. */
  assert.match(sheet,/restored=nextEntries\.map\(normalizeEntry\)/);
- assert.match(sheet,/if\(payload\.valid\)setEntries\(payload\.entries\.map\(normalizeEntry\)\)/);
+ assert.match(sheet,/if\(payload\.valid\)\{?setEntries\(payload\.entries\.map\(normalizeEntry\)\)/);
  /* And what the sheet used to do when its entries changed - mark the buses
     down - the import does itself, because the map draws its badges from that
     flag and nobody may have the sheet open. */
@@ -3164,7 +3164,7 @@ test("the Down Sheet's header is REFRESH, SCAN and SHARE, and SHARE's drawer wea
   /* ADD DOWN BUS and SEARCH sit together, and the recovery undos come up beside
      them only while there is something to undo. */
   const controls=page.slice(page.indexOf('<section className="down-controls">'),page.indexOf('{openTab==="shift"&&'));
-  for(const inside of ["down-primary-action","down-search","{(undoScanAvailable||undoClearAvailable)&&",'className="down-tabs"'])
+  for(const inside of ["down-primary-action","down-search","{(undoScanAvailable||undoClearAvailable||recoveryUndoAvailable)&&",'className="down-tabs"'])
    assert.ok(controls.includes(inside),inside+" is in the ADD DOWN BUS box");
   for(const gone of ["shift-filter","completed-toggle","scan-sheet-button","clear-downsheet","down-status-report-action"])
    assert.ok(!controls.includes(gone),gone+" is not in the ADD DOWN BUS box");

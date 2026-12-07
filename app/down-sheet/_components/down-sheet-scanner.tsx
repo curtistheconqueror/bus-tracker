@@ -7,6 +7,7 @@ import {REPAIR_OPTIONS,repairCategoryLabel} from "@/src/lib/defects/repair-catal
 import {unreadBusNumbers} from "@/src/lib/down-sheet/scan-multi-bus";
 import {describeLineGaps,isMarginRow,mergeReviewedRows,normalizedSection,reviewScannedRows,scannedLineGaps,type ReviewedScanRow,type ScanFleetBus,type ScanImportRecord,type ScannedDownSheetRow,usableScannedPage} from "@/src/lib/down-sheet/down-sheet-scan-import";
 import {copyableRecoveryRows,parseManualScanDraft,reviewManualDraftRows} from "@/src/lib/down-sheet/manual-scan-draft";
+import type {RecoverySelection} from "@/src/lib/down-sheet/scan-recovery-save";
 import type {LocalScanWarning} from "@/src/lib/down-sheet/local-scan-layout";
 import {knownMechanicNames} from "@/src/lib/down-sheet/scan-spelling";
 import {downSheetGroup,downSheetGroupLabel} from "@/src/lib/down-sheet/down-sheet-view";
@@ -25,6 +26,8 @@ type Props={
  defaultShift:"1st"|"2nd"|"3rd";
  onClose:()=>void;
  onImport:(records:ScanImportRecord[])=>void;
+ onRecoverySave:(rows:RecoverySelection[])=>string|null;
+ canSaveRecovery:boolean;
  /* Set when SCAN SHEET was the way in: the photos it took, already identified
     as this scanner's sheet. Absent only when the page was opened at an
     address asking for this scanner with no photos. */
@@ -38,7 +41,7 @@ const LOW_CONFIDENCE=0.75;
 const BATCH_READ_MS=120_000;
 const LOCAL_READ_MS=45_000;
 
-export default function DownSheetScanner({fleet,currentEntries,defaultShift,onClose,onImport,handed}:Props){
+export default function DownSheetScanner({fleet,currentEntries,defaultShift,onClose,onImport,onRecoverySave,canSaveRecovery,handed}:Props){
  /* Asked once, when the scanner opens. A hand-off is for this opening only. */
  const [start]=useState(()=>handedStart(handed,"down-sheet"));
  const [photos,setPhotos]=useState<SelectedPhoto[]>(()=>start.files.slice(0,MAX_FILES).map((file,index)=>({file,url:URL.createObjectURL(file),key:`handed-${index}-${file.name}-${file.lastModified}`})));
@@ -91,6 +94,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
    ?"Earlier pages supplied the rows marked with a page number. Check those rows against the photos and type or paste any missing buses."
    :localTried ? "No on-device candidates were found. Type or paste missing rows from the photos."
    :"No photos were automatically read for this draft. Type or paste the rows you want from the photos below.";
+ const checkedRecovery=manual?rows.filter(row=>row.selected&&row.fleetMatch==="matched"&&row.busId):[];
  const copyRows=manual?copyableRecoveryRows(rows):"";
  const comingOff=useMemo(()=>manual?[]:scannedSheetRemovals(currentEntries,imports.map(record=>record.busId)),[currentEntries,imports,manual]);
  /* Two different doubts, and only one of them was ever shown.
@@ -239,8 +243,9 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     if(closed)return;
     setLocalWarnings(warnings);setLocalTried(true);setLocalRowCount(localRows.length);
     setRecoveryPhotoKeys(photos.map(photo=>photo.key));
-    setRows([...reviewPhotoRows(scanned),...reviewManualDraftRows(localRows.map(row=>({...row,copiedReview:true as const})),fleet)
-     .map(row=>({...row,key:"local-"+row.key,selected:false}))]);
+    const localReview=reviewManualDraftRows(localRows.map(row=>({...row,copiedReview:true as const})),fleet)
+     .map(row=>({...row,key:"local-"+row.key}));
+    setRows([...reviewPhotoRows(scanned),...localReview].map(row=>({...row,selected:false})));
    }else if(!manual||!rows.length){
     setRows([]);
    }
@@ -263,7 +268,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const reviewDraft=()=>{
   const result=parseManualScanDraft(draft,defaultShift);
   if(result.problem!==undefined){setError(result.problem);return}
-  const reviewed=reviewManualDraftRows(result.rows,fleet).map(row=>({...row,key:`draft-${++draftRowNumber.current}`,confidence:1}));
+  const reviewed=reviewManualDraftRows(result.rows,fleet).map(row=>({...row,key:`draft-${++draftRowNumber.current}`,confidence:1,selected:false}));
   recoveryEdited.current=true;
   invalidateCopy();setRows(current=>[...current,...reviewed]);setDraft("");setError("");
  };
@@ -306,7 +311,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     {fromPaper&&start.note&&<p className="scan-handed" role="status">{start.note}</p>}
     {fromPaper&&start.warning&&<p className="scan-handed held-back" role="alert">{start.warning}</p>}
     {manual&&<>
-     <p className="scan-error" role="status"><b>{retainedPages?"PHOTO READING INCOMPLETE":"PHOTO READING UNAVAILABLE"}</b><br/>{recoveryPhotoMessage} Copy checked rows before closing. This draft is for reference only.</p>
+     <p className="scan-error" role="status"><b>{retainedPages?"PHOTO READING INCOMPLETE":"PHOTO READING UNAVAILABLE"}</b><br/>{recoveryPhotoMessage} {canSaveRecovery?"Check each row you want to add or update. You will review the changes before saving.":"Copy checked rows to use with Shop Cloud."}</p>
      {!recoveryPhotosChanged&&localWarnings.length>0&&<div className="scan-line-gaps" role="status">
       <b>{localRowCount?localRowCount+" ON-DEVICE CANDIDATES":"CHECK THESE PHOTOS"}</b>
       <ul>{localWarnings.map((warning,index)=><li key={index}>Page {warning.page}{warning.line?" · line "+warning.line:""} — {warning.message}</li>)}</ul>
@@ -373,7 +378,8 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     </>}
     {error&&<p className="scan-error" role="alert">{error}</p>}
    </div>
-   <footer className="repair-editor-actions"><button type="button" onClick={onClose}>{manual?"Close draft":"CANCEL"}</button>
+   <footer className="repair-editor-actions"><button type="button" onClick={onClose}>{manual?"Cancel draft":"CANCEL"}</button>
+      {manual&&canSaveRecovery&&!retryPhotos&&checkedRecovery.length>0&&<button className="save-repair" type="button" disabled={busy||recoveryPhotosChanged} onClick={()=>{const problem=onRecoverySave(checkedRecovery);if(problem)setError(problem)}}>REVIEW AND SAVE CHECKED ROWS</button>}
       {!manual&&rows.length>0&&<button className="save-repair" type="button" onClick={approve} disabled={!imports.length}>IMPORT APPROVED ({imports.length})</button>}</footer>
   </section>
  </div>;

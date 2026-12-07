@@ -76,10 +76,23 @@ gets a visible `Text: ` prefix so a spreadsheet paste treats it as text.
 Paste the full block back into recovery to restore the original values.
 A blank reason stays blank so the reviewer can add it from the paper.
 Local upload validation still shows its upload or retake error.
-If clipboard access fails, select the text from the
-copy field or retry. This reference draft has no save action or link into the
-regular entry editor. Its rows and notes are never written to the fleet,
-Down Sheet, import history, or Shop Cloud.
+If clipboard access fails, select the text from the copy field or retry.
+
+On a device without current or previous Shop Cloud configuration, check each
+row to save and choose **Review and Save Checked Rows**. The confirmation
+lists new entries and repairs that will be added to existing entries.
+Existing repair history and assignments are kept. An explicit reassignment
+belongs in the normal editor. Confirm writes the Down Sheet and its fallback
+Undo data together, without changing fleet defects or locations or recording
+a sheet replacement. Cancel returns to the draft without a record write.
+**Undo Fallback Save** reverses unchanged rows from the last such save and
+keeps later unrelated sheet edits. If a saved row changed, Undo stops and
+keeps the sheet and snapshot.
+
+A device configured now or previously for Shop Cloud can copy the reviewed
+rows. The fallback save and Undo require local storage because shared Undo
+would need revision-aware writes and deletes. The on-device reader does not
+promote unverified pages or margin entries into a complete read.
 
 ## Separate issue in ordinary editor storage
 

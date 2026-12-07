@@ -565,9 +565,9 @@ test("SCAN SHEET on the screen: it identifies, hands on, and files nothing", asy
   assert.match(downPage, /\{paperOpen&&<ScanPaper here=\{PAPER_HERE\} onClose=\{\(\)=>setPaperOpen\(false\)\} onHere=\{openPaperHere\}\/>\}/);
   assert.doesNotMatch(code(downPage), /onClick=\{\(\)=>setScannerOpen\(true\)\}/, "no button opens the scanner past the door");
   assert.equal(count(code(downPage), /setScannerOpen\(true\)/g), 2, "the scanner opens from the door on this page and from a hand-off off the address, and nowhere else");
-  assert.equal(count(code(downPage), /setScannerOpen\(/g), 4, "and is only ever set outright: those two, CLOSE, and the end of an import — a toggle would be a fifth");
-  assert.equal(count(code(downPage), /setScannerOpen\(false\)/g), 2);
-  assert.match(downPage, /onImport=\{importScan\}\/>/);
+  assert.equal(count(code(downPage), /setScannerOpen\(/g), 5, "and is only ever set outright: those two, close, hosted import, and fallback save — a toggle would be a fifth");
+  assert.equal(count(code(downPage), /setScannerOpen\(false\)/g), 3);
+  assert.match(downPage, /onImport=\{importScan\}\s+onRecoverySave=\{saveRecovery\}/);
   const scanner = await read("../app/down-sheet/_components/down-sheet-scanner.tsx");
   assert.doesNotMatch(code(scanner), /onOpenEditor|editorOpen|saveEntry/);
   assert.match(scanner, /COPY CHECKED ROWS/);
