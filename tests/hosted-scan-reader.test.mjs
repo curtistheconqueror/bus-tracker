@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { readHostedSheet, scanFailureDiagnostic } from "../src/lib/scan/hosted-reader.ts";
@@ -10,6 +11,9 @@ const request = {
   response_format: { type: "json_schema", json_schema: { name: "synthetic", strict: true } },
 };
 const primary = "example/primary";
+const primaryKey = "synthetic-primary";
+const backupKey = "synthetic-backup";
+const keyDigest = key => createHash("sha256").update(key).digest("hex");
 const backup = "google/gemini-3.8-flash";
 const approvedProvider = "google-vertex/global";
 const approvedPolicy = {
@@ -26,14 +30,16 @@ const error = status => Response.json({ error: { message: "private input excerpt
 function reader(t, respond) {
   const calls = [];
   t.mock.method(globalThis, "fetch", (url, options) => {
-    const args = { url, body: JSON.parse(options.body), signal: options.signal };
+    const args = { url, authorization: options.headers.Authorization, body: JSON.parse(options.body), signal: options.signal };
     calls.push(args);
     return respond(args, calls.length);
   });
   return {
     calls,
     run: options => readHostedSheet(request, {
-      key: "synthetic-key",
+      key: primaryKey,
+      fallbackKey: backupKey,
+      fallbackKeyDigest: keyDigest(backupKey),
       primaryModel: primary,
       fallbackProvider: approvedProvider,
       fallbackDataPolicy: "zdr-only",
@@ -46,7 +52,9 @@ function reader(t, respond) {
 test("primary success preserves the exact request and makes one call", async t => {
   const { calls, run } = reader(t, success);
   assert.equal((await run()).ok, true);
-  assert.deepEqual(calls.map(call => call.body), [{ ...request, model: primary }]);
+  assert.deepEqual(calls.map(({ body, authorization }) => ({ body, authorization })), [
+    { body: { ...request, model: primary }, authorization: "Bearer " + primaryKey },
+  ]);
 });
 
 test("a retired primary falls back once with the same prompt and schema", async t => {
@@ -56,6 +64,7 @@ test("a retired primary falls back once with the same prompt and schema", async 
     { ...request, model: primary },
     { ...request, model: backup, provider: approvedPolicy },
   ]);
+  assert.deepEqual(calls.map(call => call.authorization), ["Bearer " + primaryKey, "Bearer " + backupKey]);
 });
 
 test("two provider errors stop with a diagnostic that contains no input", async t => {
@@ -63,7 +72,7 @@ test("two provider errors stop with a diagnostic that contains no input", async 
   const result = await run({ fallbackSetting: `  ${backup}  ` });
   assert.deepEqual(calls.map(call => call.body.model), [primary, backup]);
   assert.deepEqual(scanFailureDiagnostic(result), { upstreamStatus: 503, upstreamCode: "http", attempts: 2 });
-  assert.doesNotMatch(JSON.stringify(result), /private input|synthetic-key/);
+  assert.doesNotMatch(JSON.stringify(result), /private input|synthetic-(primary|backup)/);
 });
 
 for (const status of [400, 401, 402, 403, 413, 422, 429]) {
@@ -78,13 +87,21 @@ test("off and same-model settings leave only the configured primary", async t =>
   const { calls, run } = reader(t, () => error(503));
   assert.equal((await run({ fallbackSetting: " OFF " })).attempts, 1);
   assert.equal((await run({ primaryModel: backup })).attempts, 1);
-  assert.deepEqual(calls.map(call => call.body.model), [primary, backup]);
+  assert.deepEqual(calls.map(({ body, authorization }) => [body, authorization]), [
+    [{ ...request, model: primary }, "Bearer " + primaryKey],
+    [{ ...request, model: backup }, "Bearer " + primaryKey],
+  ]);
 });
 
 test("a second call requires explicit approval of the model, endpoint and strict retention policy", async t => {
   const { calls, run } = reader(t, () => error(503));
   for (const disallowed of [
     { fallbackProvider: undefined, fallbackDataPolicy: undefined },
+    { fallbackKey: undefined },
+    { fallbackKey: primaryKey, fallbackKeyDigest: keyDigest(primaryKey) },
+    { fallbackKey: "synthetic-key-after-rotation" },
+    { fallbackKeyDigest: undefined },
+    { fallbackKeyDigest: "malformed" },
     { fallbackProvider: undefined },
     { fallbackDataPolicy: undefined },
     { fallbackProvider: "google-ai-studio" },
@@ -132,6 +149,7 @@ function readerClock(t) {
   let elapsed = 0;
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(performance, "now", () => elapsed);
+  t.mock.method(crypto.subtle, "digest", async (_algorithm, key) => new Uint8Array(createHash("sha256").update(key).digest()).buffer);
   return async (ms, clockMs = ms) => {
     elapsed += clockMs;
     t.mock.timers.tick(ms);

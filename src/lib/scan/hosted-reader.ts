@@ -26,6 +26,8 @@ type ReaderOptions = {
   key: string;
   primaryModel: string;
   fallbackSetting?: string;
+  fallbackKey?: string;
+  fallbackKeyDigest?: string;
   fallbackProvider?: string;
   fallbackDataPolicy?: string;
   signal: AbortSignal;
@@ -54,15 +56,14 @@ export function scanFailureDiagnostic(result: Failure) {
  * error text, which can contain input excerpts or account metadata. */
 export async function readHostedSheet(
   request: Record<string, unknown>,
-  { key, primaryModel, fallbackSetting, fallbackProvider, fallbackDataPolicy, signal, budget = DEFAULT_BUDGET }: ReaderOptions,
+  { key, primaryModel, fallbackSetting, fallbackKey, fallbackKeyDigest, fallbackProvider, fallbackDataPolicy, signal, budget = DEFAULT_BUDGET }: ReaderOptions,
 ): Promise<ReadResult> {
   const fallback = fallbackSetting?.trim() || APPROVED_FALLBACK_MODEL;
-  const fallbackApproved = fallback === APPROVED_FALLBACK_MODEL
-    && fallbackProvider?.trim() === APPROVED_FALLBACK_PROVIDER
-    && fallbackDataPolicy?.trim() === "zdr-only";
+  const dedicatedKey = fallbackKey?.trim();
+  const approvedDigest = fallbackKeyDigest?.trim().toLowerCase();
   const deadline = performance.now() + budget.totalMs;
 
-  async function attempt(model: string, attempts: 1 | 2): Promise<ReadResult> {
+  async function attempt(model: string, credential: string, attempts: 1 | 2): Promise<ReadResult> {
     const failure = (code: Failure["code"], status: number | null = null): Failure =>
       ({ ok: false, status, code, attempts });
     if (signal.aborted) return failure("cancelled");
@@ -87,7 +88,7 @@ export async function readHostedSheet(
         const response = await fetch(OPENROUTER_URL, {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${key}`,
+            Authorization: `Bearer ${credential}`,
             "Content-Type": "application/json",
             "HTTP-Referer": "https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site",
             "X-Title": "Fleet Maintenance Bus Tracker",
@@ -124,9 +125,21 @@ export async function readHostedSheet(
     }
   }
 
-  const primary = await attempt(primaryModel, 1);
-  if (primary.ok || !fallbackApproved || fallback === primaryModel || signal.aborted) return primary;
+  const primary = await attempt(primaryModel, key, 1);
+  if (primary.ok || signal.aborted || fallback === primaryModel || fallback !== APPROVED_FALLBACK_MODEL
+    || fallbackProvider?.trim() !== APPROVED_FALLBACK_PROVIDER || fallbackDataPolicy?.trim() !== "zdr-only"
+    || !dedicatedKey || dedicatedKey === key.trim() || !approvedDigest || !/^[0-9a-f]{64}$/.test(approvedDigest)) return primary;
   const retryable = primary.code === "network" || primary.code === "timeout" ||
     (primary.code === "http" && primary.status !== null && RETRYABLE_STATUS.has(primary.status));
-  return retryable && performance.now() < deadline ? attempt(fallback, 2) : primary;
+  if (!retryable || performance.now() >= deadline) return primary;
+
+  // Bind approval to the dedicated key. Rotation invalidates it until reviewed.
+  try {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(dedicatedKey));
+    const digest = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+    if (digest !== approvedDigest) return primary;
+  } catch {
+    return primary;
+  }
+  return !signal.aborted && performance.now() < deadline ? attempt(fallback, dedicatedKey, 2) : primary;
 }

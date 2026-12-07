@@ -4,24 +4,38 @@ The four scan endpoints select their primary exactly as before. If a specific
 reader has no override, it inherits `DOWN_SHEET_SCAN_MODEL` and then the
 original code default.
 
-Hosted fallback is off until the deployment explicitly sets
-`SCAN_FALLBACK_PROVIDER=google-vertex/global` and
-`SCAN_FALLBACK_DATA_POLICY=zdr-only`. First approve OpenRouter and that
-specific Google Vertex endpoint for the photo data, then verify that the
-OpenRouter workspace or guardrail applied to the server key is set to **ZDR
-only** for Google, excludes Safety Retention, and has prompt/input logging
-disabled. The deployment flag records that verification. OpenRouter's
-per-request `zdr: true` inherits the account or guardrail setting for Safety
-Retention.
+Hosted fallback requires a dedicated Worker secret, `SCAN_FALLBACK_OPENROUTER_API_KEY`.
+Assign a guardrail directly to that key that enforces **ZDR only** for Google
+and excludes Safety Retention. Verify prompt/input logging is disabled for
+the fallback setup. Keep the primary key and its approved workspace and
+account routing as they are. OpenRouter's per-request `zdr: true` respects
+the effective guardrail and account choice about Safety Retention.
+
+After the endpoint and handling policy have been approved for shop photos,
+set `SCAN_FALLBACK_PROVIDER=google-vertex/global` and
+`SCAN_FALLBACK_DATA_POLICY=zdr-only`. Set
+`SCAN_FALLBACK_APPROVED_KEY_SHA256` to the hex SHA-256 of the reviewed
+fallback secret itself, with no trailing newline. Calculate it in the
+authorized secret-management environment and keep the raw key out of logs,
+shell history and source control. A missing, shared or rotated key cannot
+pass this approval check. The application checks key identity. The
+guardrail remains an administrative control. Disable backup before changing
+the guardrail or key, then reverify both before enabling it again.
+
+Most shared Vertex routes use Safety Retention and so are excluded.
+An approved Google Cloud zero-retention agreement and correctly declared
+bring-your-own-key route may be needed to make the pinned endpoint eligible.
 
 The only supported backup is `google/gemini-3.8-flash`. The request pins
 the standard Vertex endpoint, disables provider fallback, denies data
 collection, and requires structured-output support. Set `SCAN_FALLBACK_MODEL=off`
-or remove either approval value to disable it. The original primary and the
-Down Sheet manual recovery remain available. Preserve unrelated environment
-values when changing these settings. Confirm the approved endpoint remains
-eligible and test it with a synthetic image on an authorized staging key
-before enabling it for shop photos.
+or remove the dedicated key or its approval to disable it. The primary still
+uses `OPENROUTER_API_KEY` and its original model and provider routing. Manual
+recovery stays available. If an earlier setup already changed the shared
+OpenRouter routing or Google retention setting, have the workspace owner
+verify the previously approved policy before restoring it. Leave backup off
+until the dedicated endpoint is eligible and verified with a synthetic
+image on an authorized staging key.
 
 See [provider routing](https://openrouter.ai/docs/guides/routing/provider-selection),
 [zero data retention](https://openrouter.ai/docs/guides/features/zdr), and the
@@ -35,8 +49,9 @@ charge. The fallback requires provider support for the request parameters.
 The first look gets 7.5 seconds per attempt and 15 seconds overall. Each full
 page read gets up to 22 seconds per attempt and 40 seconds overall. The Down
 Sheet client also bounds a multi-page read to two minutes and cancels when the
-scanner closes. Diagnostics include only status, a fixed category and attempt
-count.
+scanner closes. These deadlines still apply in primary-only mode. Restoring
+the pre-backup timing behavior requires rolling back the Worker and client
+build. Diagnostics include only status, a fixed category and attempt count.
 
 ## Down Sheet review and recovery
 
@@ -45,16 +60,18 @@ lines and the exact buses coming off. The operator can continue with the
 existing full-sheet confirmation or cancel the entire import. That flow
 keeps the existing Undo Import behavior.
 
-When a page fails or has no usable fleet rows, the scanner keeps the photos
-and any earlier usable rows, with page and line labels. You can edit those
+When the reader fails, a page has no usable fleet rows, or preparing a
+later photo fails, the scanner keeps the photos and any earlier usable rows,
+with page and line labels. Local upload validation still shows its upload
+or retake error. You can edit those
 rows, check which ones to copy, and type or paste more
 (`bus | reason | optional mechanic or vendor`, or three tab-separated
 columns). Recovery stays in memory until the scanner closes.
 
-**Add Down Bus** opens the regular editor with no bus preselected. Use the
-existing **Add to That Entry** action when the bus already has an active row.
-Confirm each repair in that editor. Closing the editor returns to the
-recovery. The recovery itself has no batch save, removal, Undo record, or
+**Edit Existing Entry** opens the regular editor for a matched bus already
+on the sheet, even at 98 active entries. **Add Down Bus** opens it with no
+bus preselected and retains the new-entry capacity limit. Confirm each
+repair in that editor. Closing the editor returns to recovery. The recovery itself has no batch save, removal, Undo record, or
 Shop Cloud write.
 
 ## Deferred shared batch Undo
