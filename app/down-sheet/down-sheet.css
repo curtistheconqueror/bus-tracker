@@ -1043,3 +1043,4 @@ html.down-editor-open,body.down-editor-open{overflow:hidden;overscroll-behavior:
    RECOMMENDED and UNASSIGNED broke mid-word beside it - found in review. */
 .down-tab.set>.down-tab-icon{display:none}
 .down-tab.set{overflow-wrap:normal}
+@media(max-width:760px){.scan-row .scan-select{min-height:44px;justify-content:center;cursor:pointer}.scan-body .scan-rows{flex-shrink:0;overflow:visible}}
