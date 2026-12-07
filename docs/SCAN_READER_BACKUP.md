@@ -85,8 +85,9 @@ check the photo for missing, crossed-out or handwritten rows.
 Open **View or adjust page** to crop or rotate a retained photo, then choose
 **Read crop on device**. A crop keeps existing edits and checkboxes and adds
 unchecked rows. If a crop reads the same bus differently, compare both rows
-with the photo and select only one row per bus. The cropped image stays on
-the device.
+with the photo and select one row per bus for this save. When a second row
+is a different repair, keep its details and add that repair in the Down Sheet
+editor after saving the first. The cropped image stays on the device.
 
 On a device without current or previous Shop Cloud configuration, check each
 row to save and choose **Review and Save Checked Rows**. The confirmation

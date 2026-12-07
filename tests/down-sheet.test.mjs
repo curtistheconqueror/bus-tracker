@@ -1003,13 +1003,13 @@ test("the Down Sheet is the only thing that decides whether a bus is down",async
     normalize: hydration, and the storage event that fires when the Settings
     page writes. */
  assert.match(sheet,/restored=nextEntries\.map\(normalizeEntry\)/);
- assert.match(sheet,/readDownSheetPayload<DownEntry>\(localStorage\.getItem\(DOWN_KEY\)\)[\s\S]*const next=sheet\.entries\.map\(normalizeEntry\);\s*readOnlyEntries\.current\.add\(next\);\s*setEntries\(next\)/);
+ assert.match(sheet,/const raw=localStorage\.getItem\(DOWN_KEY\);\s*const sheet=readDownSheetPayload<DownEntry>\(raw\);[\s\S]*const next=sheet\.entries\.map\(\(entry,index\)=>normalizeEntry\([\s\S]*?readOnlyEntries\.current\.add\(next\);\s*setEntries\(next\)/);
  /* And what the sheet used to do when its entries changed - mark the buses
     down - the import does itself, because the map draws its badges from that
     flag and nobody may have the sheet open. */
  const settings=await readFile(new URL("../app/settings/page.tsx",import.meta.url),"utf8");
  assert.match(settings,/const active=entries\.filter\(entry=>entry\.workflow!=="Completed"\)\.map\(entry=>entry\.busId\);/);
- assert.match(settings,/persist\(reconcileDownSheetMembership\(fleet,active\),entries\)/);
+ assert.match(settings,/const board=reconcileRoadCallsFromSheet\(reconcileDownSheetMembership\(fleet,active\),entries\)\.fleet;\s*if\(!persist\(board,entries\)\.ok\)/);
 });
 
 test("one repair on the sheet is one defect on the bus",async()=>{
@@ -2462,7 +2462,7 @@ test("the Down Sheet uses the Defect Log's bus picker, and adds to a bus already
     changing that entry's one FIXED BY, which re-credits every repair on it. */
  assert.match(editor,/Untick FINISHED to add the repair to that entry, or finish every repair here and save this as its own entry\./);
  assert.doesNotMatch(editor,/finish it on that entry/);
- assert.match(page,/const saveEntry=\(next:DownEntry\)=>\{if\(next\.workflow!=="Completed"&&entries\.some\(/);
+ assert.match(page,/const saveEntry=\(next:DownEntry,statusEdited:boolean\)=>\{if\(next\.workflow!=="Completed"&&entries\.some\(/);
  {
   const {finishedSignoffConflict,entrySignoff,blankRepairItem}=await import("../src/lib/down-sheet/down-sheet-repair-items.ts");
   const open={...blankRepairItem(),category:"Engine",repair:"Overheating"};

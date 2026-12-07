@@ -2124,10 +2124,13 @@ test("a road call logged on the sheet reaches the bus, whichever source saw it f
  assert.equal(standingRoadCalls({roadcall:false,roadCalls:[{id:"a",at:hoursAgo(2)}]},now,36).length,0,
   "fixed and back in service: the flag is off and the history stays, and it must not be counted");
 
- /* Wired where EVERY change to the sheet passes through - a scan, a typed row,
-    a cloud merge - rather than on the scanner alone, which is one of the three. */
+ /* Local edits and other writers use the same reconciler. A receiving tab
+    displays the resulting state without replaying the originating write. */
  assert.match(page,/reconcileRoadCallsFromSheet\(membership,entries\)\.fleet/,
-  "reconciled beside DS membership, at the one chokepoint every sheet write crosses");
+  "local edits reconcile road calls and membership together");
+ const map=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
+ assert.match(map,/plan\.kind==="downsheet"[\s\S]{0,900}reconcileRoadCallsFromSheet\(current\.map\(item=>item\.id===bus\.id\?savedBus:item\),payload\.entries\)\.fleet/,
+  "the map's operator action reconciles within its originating save");
 });
 
 test("Fixed Repairs takes a typed bus number, not only a dropdown",async()=>{

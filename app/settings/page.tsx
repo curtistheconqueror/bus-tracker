@@ -53,6 +53,7 @@ import {defectLogRecords,locationLabel,type DefectLogDownEntry,type DefectLogFle
 import {normalizeDefects} from "@/src/lib/defects/repair-catalog";
 import {mergeDuplicateDefects} from "@/src/lib/defects/duplicate-defects";
 import {adoptTombstones,readMergedAway,readRemovedEntries,writeMergedAway,writeRemovedEntries,type MergedAwayDefects} from "@/src/lib/cloud/cloud-sync";
+import {reconcileRoadCallsFromSheet} from "@/src/lib/fleet/road-calls";
 import {reconcileDownSheetMembership} from "@/src/lib/down-sheet/down-sheet-counter";
 import {dropTombstonedDefects,dropTombstonedEntries} from "@/src/lib/cloud/cloud-live";
 import SectionTransferControls from "@/src/components/settings/section-transfer-controls";
@@ -457,7 +458,8 @@ export default function SettingsPage(){
      ENTRIES; the only thing it writes to the board is each bus's down flag, so
      the guard cannot be tripped by it and stays armed. */
   const active=entries.filter(entry=>entry.workflow!=="Completed").map(entry=>entry.busId);
-  if(!persist(reconcileDownSheetMembership(fleet,active),entries).ok)return refused;
+  const board=reconcileRoadCallsFromSheet(reconcileDownSheetMembership(fleet,active),entries).fleet;
+  if(!persist(board,entries).ok)return refused;
   writeRemovedEntries(localStorage,adoptTombstones(readRemovedEntries(localStorage),payload.removedEntries));
   return mergeSummary("down-sheet",merged,after.dropped.length);
  }}/>;

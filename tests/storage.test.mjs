@@ -265,7 +265,7 @@ test("every setting in the app lives on one page, behind the gear in the nav",as
  assert.equal(/SectionTransferControls/.test(logPage),false);
  assert.equal(/SectionTransferControls/.test(downPage),false);
  assert.match(page,/if\(!persist\(after\.buses as SettingsBus\[\],downEntries,\{[^}]*\}\)\.ok\)return refused;/,"a refused Defect Log import says so instead of claiming a merge");
- assert.match(page,/if\(!persist\(reconcileDownSheetMembership\(fleet,active\),entries\)\.ok\)return refused;/,"an imported sheet marks its buses down on the map at once, and a refused write says so");
+ assert.match(page,/const board=reconcileRoadCallsFromSheet\(reconcileDownSheetMembership\(fleet,active\),entries\)\.fleet;\s*if\(!persist\(board,entries\)\.ok\)return refused;/,"a transfer reconciles membership and road calls before writing and reports a refused write");
 
  /* THE TOMBSTONE LEDGERS TRAVEL ON A TRANSFER FILE.
 
@@ -304,7 +304,7 @@ test("every setting in the app lives on one page, behind the gear in the nav",as
     from another device. Left armed, the import this feature exists for would be
     refused outright — the phone in the shop carries 49 defect tombstones. */
  assert.match(page,/persist\(after\.buses as SettingsBus\[\],downEntries,\{allowBulkDefectLoss:after\.dropped\.length>0\}\)/,"a tombstoned Defect Log import is allowed past the bulk-loss guard");
- assert.equal(/reconcileDownSheetMembership\(fleet,active\),entries,\{allowBulkDefectLoss/.test(page),false,"the sheet import drops entries, not defects, so its guard stays armed");
+ assert.equal(/persist\(board,entries,\{allowBulkDefectLoss/.test(page),false,"the sheet import keeps the fleet loss guard armed");
 
  /* And the flag is load-bearing rather than decorative: the same write is
     refused without it and accepted with it. */

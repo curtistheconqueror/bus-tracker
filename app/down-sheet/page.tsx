@@ -108,13 +108,12 @@ type DownEntry={
 };
 
 const MAX_ENTRIES=98;
-/* ONE SET OF RULES FOR BOTH MINT PATHS. `MAX_ENTRIES` is the ACTIVE capacity —
+/* `MAX_ENTRIES` is the ACTIVE capacity —
    that is what it means at ADD DOWN BUS, at the scan import's refusal, at PUT
    BACK, on the button and on the capacity tile. It was applied to the sheet's
-   TOTAL in the two mint paths alone, which deleted stored repair records on a
+   TOTAL during minting, which deleted stored repair records on a
    page load and dropped buses that were genuinely down. See
-   `src/lib/down-sheet/sheet-mint.ts`; module scope so neither path can hold a
-   different copy of it. */
+   `src/lib/down-sheet/sheet-mint.ts`. */
 const MINT_RULES={activeLimit:MAX_ENTRIES,isActive:(entry:DownEntry)=>isActive(entry),busIdOf:(entry:DownEntry)=>String(entry?.busId??"")};
 const SETTINGS_KEY="pace-down-sheet-settings-v1";
 const SCAN_UNDO_KEY="pace-down-sheet-scan-undo-v1";
@@ -426,11 +425,12 @@ export default function DownSheet(){
     const sheet=readDownSheetPayload<DownEntry>(raw);
     const board=readFleetPayload<FleetBus>(localStorage.getItem(FLEET_KEY));
     if(sheet.valid&&sheet.supported){
-     const next=sheet.entries.map(normalizeEntry);
+     const latestStatuses=new Map(board.valid&&board.supported?board.buses.map(bus=>[bus.id,bus.s]):[]);
+     const next=sheet.entries.map((entry,index)=>normalizeEntry({...entry,operationalStatus:latestStatuses.get(entry.busId)??entry.operationalStatus},index));
      readOnlyEntries.current.add(next);
      setEntries(next);
      setRecoveryUndo(recoveryIsLocal(localStorage)?recoveryUndoToken(sheet.envelope):"");
-     if(board.valid&&board.supported)setFleet(reconcileDownSheetMembership(board.buses,next.filter(isActive).map(entry=>entry.busId)));
+     if(board.valid&&board.supported)setFleet(reconcileRoadCallsFromSheet(reconcileDownSheetMembership(board.buses,next.filter(isActive).map(entry=>entry.busId)),next).fleet);
     }else if(board.valid&&board.supported)setFleet(board.buses);
    }
    if(event.key===DOWN_SHEET_CLEAR_UNDO_KEY)setUndoClearAvailable(Boolean(readDownSheetClearSnapshot<DownEntry>(localStorage.getItem(DOWN_SHEET_CLEAR_UNDO_KEY))));
@@ -657,7 +657,7 @@ export default function DownSheet(){
     wrong. Nothing is written at all if the board's answer would not save. */
  const answerDeferred=(busId:string,defects:StructuredDefect[],action:"downsheet"|"return")=>{
   const now=new Date().toISOString(),bus=fleet.find(item=>item.id===busId),label=bus?.n||busId;
-  const applied=answerDeferredBus(fleet as DefectLogFleetBus[],entries as DownEntry[] as DefectLogDownEntry[],busId,defects,action,{now});
+  const applied=answerDeferredBus(fleetWithoutRecoveryProjection(localStorage,fleet) as DefectLogFleetBus[],entries as DownEntry[] as DefectLogDownEntry[],busId,defects,action,{now});
   if(!applied.saved){alert("Nothing on Bus "+label+" would save — the repairs holding it are no longer where the board expected them. Open the bus on the Defect Log.");return}
   const wroteFleet=writeFleetStorageResult(localStorage,applied.fleet as FleetBus[]);
   setSaveProblem(wroteFleet.reason||"");
@@ -672,7 +672,7 @@ export default function DownSheet(){
     go wrong: nothing would save, or the fleet saved and the sheet did not. */
  const answerRecommended=(busId:string,defects:StructuredDefect[],action:"downsheet"|"dismiss")=>{
   const now=new Date().toISOString(),bus=fleet.find(item=>item.id===busId),label=bus?.n||busId;
-  const applied=answerRecommendedBus(fleet as DefectLogFleetBus[],entries as DownEntry[] as DefectLogDownEntry[],busId,defects,action,{now});
+  const applied=answerRecommendedBus(fleetWithoutRecoveryProjection(localStorage,fleet) as DefectLogFleetBus[],entries as DownEntry[] as DefectLogDownEntry[],busId,defects,action,{now});
   if(!applied.saved){alert("Nothing on Bus "+label+" would save — the repairs the board expected are no longer where it left them. Open the bus on the Defect Log.");return}
   const wroteFleet=writeFleetStorageResult(localStorage,applied.fleet as FleetBus[]);
   setSaveProblem(wroteFleet.reason||"");
@@ -682,7 +682,7 @@ export default function DownSheet(){
   if(!wroteDown.ok){setSaveProblem(wroteDown.reason||"failed");alert("Bus "+label+" was updated, but the Down Sheet could not be saved on this device. Check the sheet before relying on it.");return}
   if(applied.saved<applied.attempted)alert("Bus "+label+" was updated, but "+(applied.attempted-applied.saved)+" of its repairs would not save. Check the bus on the Defect Log.");
  };
- const saveEntry=(next:DownEntry)=>{if(next.workflow!=="Completed"&&entries.some(entry=>entry.id!==next.id&&entry.workflow!=="Completed"&&entry.busId===next.busId)){alert("That bus already has an active down-sheet entry.");return}const previous=fleetWithoutRecoveryProjection(localStorage,fleet),nextFleet=applyDownEntryToFleet(previous,next);setFleet(nextFleet);writeFleetStorage(localStorage,nextFleet);
+ const saveEntry=(next:DownEntry,statusEdited:boolean)=>{if(next.workflow!=="Completed"&&entries.some(entry=>entry.id!==next.id&&entry.workflow!=="Completed"&&entry.busId===next.busId)){alert("That bus already has an active down-sheet entry.");return}const latest=readFleetPayload<FleetBus>(localStorage.getItem(FLEET_KEY));if(!latest.valid||!latest.supported){setSaveProblem("unreadable");return}const bus=latest.buses.find(item=>item.id===next.busId);if(!statusEdited&&bus)next={...next,operationalStatus:bus.s};const nextFleet=applyDownEntryToFleet(latest.buses,next);setFleet(nextFleet);writeFleetStorage(localStorage,nextFleet);
   /* MOVE BUS TO is an instruction, not a property of the repair, so it is
      cleared once it has been carried out. Left on the entry it would re-run on
      every later save: park the bus somewhere on the map, reopen the entry to

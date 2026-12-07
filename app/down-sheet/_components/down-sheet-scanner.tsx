@@ -213,7 +213,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
   invalidateCopy();
   setRows(current=>[...current,...additional]);
   setLocalWarnings(current=>[...current.filter(warning=>warning.page!==index+1),...result.warnings,
-   {page:index+1,message:additional.length?`Crop added ${additional.length} unchecked rows. Compare them with the rows you already reviewed. Select only one draft row per bus.`
+   {page:index+1,message:additional.length?`Crop added ${additional.length} unchecked rows. Compare repeats with the photo. Select one row per bus for this save. If a second row is a different repair, add it in the Down Sheet editor.`
     :"The crop found no new rows. Existing review rows were kept."}]);
   setLocalTried(true);setLocalRowCount(count=>count+additional.length);
   setRecoveryPhotoKeys(photos.map(photo=>photo.key));
