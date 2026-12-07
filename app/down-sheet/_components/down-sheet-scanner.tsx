@@ -9,6 +9,7 @@ import {describeLineGaps,isMarginRow,mergeReviewedRows,normalizedSection,reviewS
 import {copyableRecoveryRows,parseManualScanDraft,reviewManualDraftRows} from "@/src/lib/down-sheet/manual-scan-draft";
 import type {RecoverySelection} from "@/src/lib/down-sheet/scan-recovery-save";
 import type {LocalScanWarning} from "@/src/lib/down-sheet/local-scan-layout";
+import type {LocalPhotoCrop} from "@/src/lib/down-sheet/local-scan-reader";
 import {knownMechanicNames} from "@/src/lib/down-sheet/scan-spelling";
 import {downSheetGroup,downSheetGroupLabel} from "@/src/lib/down-sheet/down-sheet-view";
 import {scannedSheetRemovals,type ReplaceDownEntry} from "@/src/lib/down-sheet/down-sheet-replace";
@@ -17,6 +18,7 @@ import {readScanNotes,rememberScanNotes,SCAN_NOTES_KEY,SCAN_NOTES_LIMIT} from "@
 import {writeSetting} from "@/src/lib/storage/storage";
 import {handedStart,type HandedPhotos} from "@/src/lib/scan/paper-handoff";
 import {PAPER_DOOR} from "@/src/lib/scan/paper-kinds";
+import DownSheetScanCrop from "./down-sheet-scan-crop";
 
 type SelectedPhoto={file:File;url:string;key:string};
 
@@ -161,6 +163,58 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  };
  /* Use the same shop vocabulary for candidates retained after a failed page. */
  const reviewPhotoRows=(scanned:ScannedDownSheetRow[])=>reviewScannedRows(scanned,fleet,knownMechanicNames(currentEntries)).map(row=>({...row,shift:row.shift||defaultShift}));
+ const localReviewRows=(scanned:ScannedDownSheetRow[])=>reviewManualDraftRows(scanned.map(row=>({...row,copiedReview:true as const})),fleet)
+  .map(row=>({...row,selected:false,key:`local-${++draftRowNumber.current}`}));
+ const readOnDevice=async(start:number,crop?:LocalPhotoCrop)=>{
+  const request=new AbortController();
+  runningRead.current=request;
+  const warnings:LocalScanWarning[]=[];
+  const candidates:ScannedDownSheetRow[]=[];
+  const timeout=window.setTimeout(()=>request.abort(),LOCAL_READ_MS);
+  const stop=new Promise<never>((_,reject)=>{
+   request.signal.addEventListener("abort",()=>reject(new DOMException("Local scan stopped","AbortError")),{once:true});
+  });
+  stop.catch(()=>{});
+  let page=start+1;
+  try{
+   setProgress("STARTING ON-DEVICE READING");
+   const {readLocalDownSheet}=await Promise.race([import("@/src/lib/down-sheet/local-scan-reader"),stop]);
+   await Promise.race([readLocalDownSheet(photos.map(photo=>photo.file),start,defaultShift,request.signal,
+    next=>{page=next;setProgress(`READING PAGE ${page} OF ${photos.length} ON THIS DEVICE`)},
+    result=>{candidates.push(...result.rows);warnings.push(...result.warnings)},crop),stop]);
+  }catch{
+   if(request.signal.aborted&&runningRead.current!==request)return null;
+   warnings.push({page,message:request.signal.aborted
+    ?"On-device reading timed out. Check the remaining photos and type missing rows."
+    :"On-device OCR was unavailable. Check the photos and type missing rows."});
+  }finally{
+   window.clearTimeout(timeout);
+   if(runningRead.current===request)runningRead.current=null;
+  }
+  return {candidates,warnings};
+ };
+ const readCrop=async(index:number,crop:LocalPhotoCrop)=>{
+  if(busy||recoveryPhotosChanged)return;
+  setBusy(true);
+  const result=await readOnDevice(index,crop);
+  if(!result)return;
+  const next=localReviewRows(result.candidates);
+  // Preserve review edits and selections. A crop can add previously missed buses from this page.
+  const seen=new Set(rows.filter(row=>row.pageNumber===index+1).map(row=>row.busNumber));
+  const additional=next.filter(row=>{
+   if(seen.has(row.busNumber))return false;
+   seen.add(row.busNumber);
+   return true;
+  });
+  invalidateCopy();
+  setRows(current=>[...current,...additional]);
+  setLocalWarnings(current=>[...current.filter(warning=>warning.page!==index+1),...result.warnings,
+   {page:index+1,message:additional.length?`Crop added ${additional.length} unchecked rows. Existing review rows were kept.`
+    :"The crop found no new buses. Existing review rows were kept."}]);
+  setLocalTried(true);setLocalRowCount(count=>count+additional.length);
+  setRecoveryPhotoKeys(photos.map(photo=>photo.key));
+  setBusy(false);setProgress("");
+ };
  const readSheet=async()=>{
   if(!photos.length||busy)return;
   if(manual&&(recoveryEdited.current||draft.trim())&&!confirm("Read these photos again? If all pages are read, the new review will replace your recovery edits. A failed retry keeps them. Copy the checked rows and any unreviewed notes first if you want to keep them."))return;
@@ -210,42 +264,11 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
    // A failed retry must not replace edited recovery rows with another partial read.
    if((!manual||!rows.length)&&recover){
     window.clearTimeout(timer);
-    const local=new AbortController();
-    runningRead.current=local;
-    const warnings:LocalScanWarning[]=[];
-    const localRows:ScannedDownSheetRow[]=[];
-    const timeout=window.setTimeout(()=>local.abort(),LOCAL_READ_MS);
-    let cancelLocal=()=>{};
-    const stoppedLocal=new Promise<never>((_,reject)=>{
-     cancelLocal=()=>reject(new DOMException("Local scan stopped","AbortError"));
-     local.signal.addEventListener("abort",cancelLocal,{once:true});
-    });
-    stoppedLocal.catch(()=>{});
-    let closed=false,localPage=pageIndex+1;
-    try{
-     setProgress("STARTING ON-DEVICE READING");
-     const {readLocalDownSheet}=await Promise.race([import("@/src/lib/down-sheet/local-scan-reader"),stoppedLocal]);
-     await Promise.race([readLocalDownSheet(photos.map(photo=>photo.file),pageIndex,defaultShift,local.signal,
-      page=>{localPage=page;setProgress(`READING PAGE ${page} OF ${photos.length} ON THIS DEVICE`)},
-      result=>{localRows.push(...result.rows);warnings.push(...result.warnings)}),stoppedLocal]);
-    }catch{
-     closed=local.signal.aborted&&runningRead.current!==local;
-     if(!closed){
-      const remaining=photos.length-pageIndex;
-      warnings.push({page:localPage,message:local.signal.aborted
-       ?`On-device reading timed out. Check the remaining pages and type missing rows.`
-       :`On-device OCR was unavailable for the remaining ${remaining===1?"page":remaining+" pages"}. Check the photos and type missing rows.`});
-     }
-    }finally{
-     window.clearTimeout(timeout);local.signal.removeEventListener("abort",cancelLocal);
-     if(runningRead.current===local)runningRead.current=null;
-    }
-    if(closed)return;
-    setLocalWarnings(warnings);setLocalTried(true);setLocalRowCount(localRows.length);
+    const local=await readOnDevice(pageIndex);
+    if(!local)return;
+    setLocalWarnings(local.warnings);setLocalTried(true);setLocalRowCount(local.candidates.length);
     setRecoveryPhotoKeys(photos.map(photo=>photo.key));
-    const localReview=reviewManualDraftRows(localRows.map(row=>({...row,copiedReview:true as const})),fleet)
-     .map(row=>({...row,key:"local-"+row.key}));
-    setRows([...reviewPhotoRows(scanned),...localReview].map(row=>({...row,selected:false})));
+    setRows([...reviewPhotoRows(scanned).map(row=>({...row,selected:false})),...localReviewRows(local.candidates)]);
    }else if(!manual||!rows.length){
     setRows([]);
    }
@@ -317,10 +340,9 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
       <ul>{localWarnings.map((warning,index)=><li key={index}>Page {warning.page}{warning.line?" · line "+warning.line:""} — {warning.message}</li>)}</ul>
      </div>}
      {rows.length>0&&<button className="scan-read" type="button" onClick={()=>setRetryPhotos(!retryPhotos)} disabled={busy}>{retryPhotos?"BACK TO RECOVERY":"RETRY OR CHANGE PHOTOS"}</button>}
-     {!retryPhotos&&photos.map((photo,index)=><details key={photo.key} className="scan-draft-photo">
-      <summary>View page {index+1}</summary>
-      <img src={photo.url} alt={`Selected page ${index+1}`}/>
-     </details>)}
+     {!retryPhotos&&photos.map((photo,index)=><DownSheetScanCrop key={photo.key} url={photo.url}
+      page={index+1} busy={busy||recoveryPhotosChanged} onRead={crop=>void readCrop(index,crop)}/>)}
+     {busy&&!retryPhotos&&localTried&&<p className="scan-handed" role="status">{progress}</p>}
     </>}
     {(!rows.length||retryPhotos)&&<>
      <div className="scan-intro"><b>ADD UP TO 6 PAGES</b><span>Photos are sent for processing only after you press Read Sheet.</span></div>
@@ -361,10 +383,11 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
       const section=normalizedSection(row.section||row.reason);
       const band=downSheetGroup({busNumber:row.busNumber,category:row.category,repair:row.repair,customReason:row.reason,assignmentType:section==="Vendor Repair"?"Vendor":"Mechanic",assignedTo:row.assignedTo,section});
       const localCandidate=row.key.startsWith("local-");
+      const rowLocation=isMarginRow(row)?localCandidate&&!row.lineNumber?"LINE UNVERIFIED":"MARGIN":"L"+row.lineNumber;
       const unsure=row.confidence<LOW_CONFIDENCE;
       return <article className={`scan-row ${row.fleetMatch}${unsure?" unsure":""}`} key={row.key}>
        <label className="scan-select"><input type="checkbox" aria-label={`Select bus ${row.busNumber || "row"}`} checked={row.selected} disabled={row.fleetMatch!=="matched"} onChange={event=>updateRow(row.key,{selected:event.target.checked})}/><span/></label>
-       <div className="scan-bus">{row.pageNumber===0?<small>MANUAL DRAFT</small>:<small>P{row.pageNumber} · {isMarginRow(row)?"MARGIN":"L"+row.lineNumber}</small>}<b>{row.busNumber||"NO BUS"}</b><em>{row.fleetMatch==="matched"?row.repeatedCount>1?`${row.repeatedCount} ROWS · MERGED`:"FLEET MATCH":row.fleetMatch==="duplicate"?"DUPLICATE FLEET NUMBER":"NOT IN FLEET"}</em>{unsure&&<u>{localCandidate?"CHECK AGAINST PHOTO":`CHECK THIS ROW · ${Math.round(row.confidence*100)}% SURE`}</u>}</div>
+       <div className="scan-bus">{row.pageNumber===0?<small>MANUAL DRAFT</small>:<small>P{row.pageNumber} · {rowLocation}</small>}<b>{row.busNumber||"NO BUS"}</b><em>{row.fleetMatch==="matched"?row.repeatedCount>1?`${row.repeatedCount} ROWS · MERGED`:"FLEET MATCH":row.fleetMatch==="duplicate"?"DUPLICATE FLEET NUMBER":"NOT IN FLEET"}</em>{unsure&&<u>{localCandidate?"CHECK AGAINST PHOTO":`CHECK THIS ROW · ${Math.round(row.confidence*100)}% SURE`}</u>}</div>
        <label className="scan-reason">REASON<input value={row.reason} onChange={event=>updateRow(row.key,{reason:event.target.value})}/>{row.reviewNote&&<small>{row.reviewNote}</small>}</label>
        <label>CATEGORY<select value={category} onChange={event=>{const next=event.target.value;updateRow(row.key,{category:next,repair:manual?"":REPAIR_OPTIONS[next][0]})}}>{manual&&<option value="">No category</option>}{Object.keys(REPAIR_OPTIONS).map(option=><option value={option} key={option}>{repairCategoryLabel(option)}</option>)}</select></label>
        <label>REPAIR<select value={repair} disabled={!category} onChange={event=>updateRow(row.key,{repair:event.target.value})}>{manual&&<option value="">No repair</option>}{repairs.map(option=><option key={option}>{option}</option>)}</select></label>

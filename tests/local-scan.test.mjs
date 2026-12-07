@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
 import { test } from "node:test";
-import { localStripDraft } from "../src/lib/down-sheet/local-scan-layout.ts";
+import { localBusColumn, localLooseDraft, localStripDraft } from "../src/lib/down-sheet/local-scan-layout.ts";
 
 const columns = [100, 300, 800];
 const word = (text, x, confidence = 96) => ({ text, x, confidence });
@@ -48,6 +48,29 @@ test("low-confidence local reads keep a visible uncertainty warning", () => {
   assert.equal(rows[0].operationalStatus, "unknown");
   assert.equal(warnings[0].page, 2);
   assert.match(warnings[0].message, /Uncertain/);
+});
+
+test("sparse rows follow a sloping bus column and omit a crossed row and a totals line", () => {
+  const w = (text, x, y, width = 45, height = 16) => ({ ...word(text, x), y, width, height });
+  const words = [
+    w("90011", 118, 100), w("Coolant", 214, 94), w("leak", 270, 92),
+    w("90012", 124, 150), w("Door", 220, 143),
+    w("90013", 130, 200), w("A", 216, 194), w("-", 234, 193), w("21", 250, 192),
+    w("No", 112, 249), w("90014", 250, 242), w("90015", 315, 240), w("Heat", 118, 269),
+    w("Total", 210, 310), w("90077", 300, 310),
+  ];
+  const column = localBusColumn(words, 950);
+  assert.ok(column);
+  const { rows, warnings } = localLooseDraft(words, column, 950, 2, "2nd", word => word.text === "90012");
+  assert.deepEqual(rows.map(row => [row.busNumber, row.reason, row.repair, row.confidence]), [
+    ["90011", "Coolant leak", "Coolant leak", .5],
+    ["90013", "A - 21", "A-21", .5],
+    ["90014", "No Heat", "Heating - No heat", .5],
+    ["90015", "No Heat", "Heating - No heat", .5],
+  ]);
+  assert.ok(rows.every(row => row.pageNumber === 2 && !row.assignedTo));
+  assert.match(warnings[0].message, /cross-out/);
+  assert.equal(localBusColumn([w("90011", 90, 100), w("90012", 260, 139), w("90013", 305, 205)], 950), null);
 });
 
 test("production client contains the worker, compiled engine, and model at same-origin paths", async () => {

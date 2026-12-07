@@ -78,6 +78,15 @@ A blank reason stays blank so the reviewer can add it from the paper.
 Local upload validation still shows its upload or retake error.
 If clipboard access fails, select the text from the copy field or retry.
 
+If the device cannot verify the printed grid, it looks for the repeated bus
+number column and a few recognizable grouped rows. These candidates start
+unchecked. Compare each reason with the paper, enter the assignment, and
+check the photo for missing, crossed-out or handwritten rows.
+Open **View or adjust page** to crop or rotate a retained photo, then choose
+**Read crop on device**. That second read adds newly found unchecked buses
+for that page and keeps existing edits and checkboxes. The cropped image stays
+on the device.
+
 On a device without current or previous Shop Cloud configuration, check each
 row to save and choose **Review and Save Checked Rows**. The confirmation
 lists new entries and repairs that will be added to existing entries.
