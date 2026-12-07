@@ -51,7 +51,10 @@ export function parseManualScanDraft(
       continue;
     }
     const tabular = line.includes("\t");
-    const rawFields = line.split(clipboard || tabular ? "\t" : "|").map(field => field.trim());
+    const cells = line.split(clipboard || tabular ? "\t" : "|");
+    // A spreadsheet may pad data rows to the width of the framed draft header.
+    if (framed && cells.length === 6 && cells[5] === "") cells.pop();
+    const rawFields = cells.map(field => field.trim());
     let fields: string[];
     try {
       fields = clipboard ? rawFields.map(readClipboardCell) : rawFields;

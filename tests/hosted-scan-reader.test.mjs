@@ -330,6 +330,25 @@ test("a long recovery copy pastes intact and rejects truncated or missing rows",
   }
 });
 
+test("a spreadsheet can pad each framed recovery row by exactly one blank column", () => {
+  const first = "90011\tABS warning\t\tBrakes\tBrake inspection";
+  const second = "90017\t\t\tCooling System\t";
+  const end = recoveryEnd + "2\t\t\t\t";
+  const sheetCopy = [recoveryHeader, first + "\t", second + "\t", end].join("\r\n");
+  const { rows } = parseManualScanDraft(sheetCopy, "1st");
+  assert.deepEqual(rows.map(({ busNumber, reason, category, repair }) => [busNumber, reason, category, repair]), [
+    ["90011", "ABS warning", "Brakes", "Brake inspection"],
+    ["90017", "", "Cooling System", ""],
+  ]);
+  for (const extra of ["\tUnexpected field", "\t ", "\t\t"]) {
+    assert.equal(parseManualScanDraft([recoveryHeader, first + extra, second + "\t", end].join("\n"), "1st").rows, undefined);
+  }
+  for (const incomplete of [[recoveryHeader, first + "\t"], [recoveryHeader, first + "\t", end]]) {
+    assert.match(parseManualScanDraft(incomplete.join("\n"), "1st").problem, /copied draft is incomplete/i);
+  }
+  assert.equal(parseManualScanDraft([clipboardHeader, first + "\t"].join("\n"), "1st").rows, undefined);
+});
+
 test("copied recovery text is literal in TSV and reversible without changing ordinary pastes", () => {
   const fleet = [{ id: "fixture-11", n: "90011" }];
   const { rows } = parseManualScanDraft("90011 | Synthetic note", "1st");
