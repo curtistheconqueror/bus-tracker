@@ -62,15 +62,21 @@ keeps the existing Undo Import behavior.
 
 When the reader fails, a page has no usable fleet rows, or preparing a
 later photo fails, the scanner keeps the photos and any earlier usable rows,
-with page and line labels. Local upload validation still shows its upload
-or retake error. You can edit those rows, check which ones to copy, and
+with page and line labels. **Retry or Change Photos** returns to the photo
+controls. A failed retry keeps the draft, including edits and notes that
+have not been reviewed yet. After an explicit warning, a successful retry
+starts fresh review. The draft identifies older page labels if you changed
+the photo selection. You can edit the rows, check which ones to copy, and
 type or paste more (`bus | reason | optional mechanic or vendor` or the
 same fields separated by tabs). Recovery stays in memory until the scanner
 closes. Copied rows keep the bus number, reason, mechanic or vendor, category,
-and repair in five tab-separated columns with a header. Formula-like text
+and repair in five tab-separated data columns, with a header and a final row
+count to catch incomplete pastes. Formula-like text
 gets a visible `Text: ` prefix so a spreadsheet paste treats it as text.
-Paste the full block, including its header, back into recovery to restore
-the original values. If clipboard access fails, select the text from the
+Paste the full block back into recovery to restore the original values.
+A blank reason stays blank so the reviewer can add it from the paper.
+Local upload validation still shows its upload or retake error.
+If clipboard access fails, select the text from the
 copy field or retry. This reference draft has no save action or link into the
 regular entry editor. Its rows and notes are never written to the fleet,
 Down Sheet, import history, or Shop Cloud.

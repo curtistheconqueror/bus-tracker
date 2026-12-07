@@ -17,6 +17,8 @@ const keyDigest = key => createHash("sha256").update(key).digest("hex");
 const backup = "google/gemini-3.8-flash";
 const approvedProvider = "google-vertex/global";
 const clipboardHeader = "Bus\tReason\tMechanic / Vendor\tCategory\tRepair";
+const recoveryHeader = clipboardHeader + "\tFleetStep recovery draft";
+const recoveryEnd = "End of FleetStep recovery draft\t";
 const approvedPolicy = {
   only: [approvedProvider],
   order: [approvedProvider],
@@ -262,7 +264,7 @@ test("recovery copies edited checked rows and leaves unchecked and unmatched bus
   Object.freeze(reviewed);
   reviewed.forEach(Object.freeze);
   const copied = copyableRecoveryRows(reviewed);
-  assert.equal(copied, clipboardHeader + '\n90011\tText: "Edited\\nABS warning | reported on paper"\tExample Mobile Repair\tCooling System\tCoolant leak');
+  assert.equal(copied, recoveryHeader + '\n90011\tText: "Edited\\nABS warning | reported on paper"\tExample Mobile Repair\tCooling System\tCoolant leak\n' + recoveryEnd + "1");
   const { rows: pasted } = parseManualScanDraft(copied, "2nd");
   const fields = ({ busNumber, reason, assignedTo, category, repair }) => [busNumber, reason, assignedTo, category, repair];
   assert.deepEqual(reviewManualDraftRows(pasted, fleet).map(fields), [
@@ -280,10 +282,11 @@ test("recovery copy and paste retain blank cells without shifting the other fiel
   Object.assign(reviewed[2], { reason: "", category: "Cooling System", repair: "" });
   const cells = copyableRecoveryRows(reviewed).split("\n");
   assert.deepEqual(cells, [
-    clipboardHeader,
+    recoveryHeader,
     "90011\tABS warning\t\tBrakes\tBrake inspection",
     "90017\tOther reported issue\t\t\t",
     "90024\t\t\tCooling System\t",
+    recoveryEnd + "3",
   ]);
   const { rows } = parseManualScanDraft(cells.join("\r\n"), "1st");
   const pasted = reviewManualDraftRows(rows, fleet);
@@ -294,7 +297,37 @@ test("recovery copy and paste retain blank cells without shifting the other fiel
   ]);
   assert.match(parseManualScanDraft("90011\tSynthetic note\t\tCooling System\tABS warning", "1st").problem, /Line 1/);
   assert.equal(parseManualScanDraft("90024\t\t\tCooling System", "1st").rows[0].repair, "");
-  assert.equal(parseManualScanDraft(clipboardHeader + "\n90011", "1st").rows[0].category, "");
+});
+
+test("a clipboard row with only a bus number stays blank and can be copied again", () => {
+  const fleet = [{ id: "fixture-11", n: "90011" }];
+  for (const copied of [clipboardHeader + "\n90011", recoveryHeader + "\n90011\n" + recoveryEnd + "1"]) {
+    const { rows } = parseManualScanDraft(copied, "1st");
+    const reviewed = reviewManualDraftRows(rows, fleet);
+    assert.deepEqual([reviewed[0].reason, reviewed[0].category, reviewed[0].repair], ["", "", ""]);
+    assert.equal(copyableRecoveryRows(reviewed), recoveryHeader + "\n90011\t\t\t\t\n" + recoveryEnd + "1");
+  }
+});
+
+test("a long recovery copy pastes intact and rejects truncated or missing rows", () => {
+  const fleet = [{ id: "fixture-11", n: "90011" }, { id: "fixture-17", n: "90017" }];
+  const note = "A long synthetic explanation. ".repeat(1_200) + "Last sentence.";
+  const { rows } = parseManualScanDraft("90011 | " + note + "\n90017 | End of notes", "1st");
+  const copied = copyableRecoveryRows(reviewManualDraftRows(rows, fleet));
+  assert.ok(copied.length > 32_000);
+  const lines = copied.split("\n");
+  const { rows: pasted } = parseManualScanDraft(copied, "1st");
+  assert.deepEqual(pasted.map(row => row.reason), [note, "End of notes"]);
+  for (const incomplete of [
+    copied.slice(0, 32_000),
+    lines.slice(0, -1).join("\n"),
+    [lines[0], lines[1], lines[3]].join("\n"),
+    copied + "\n90017\tExtra row",
+  ]) {
+    const result = parseManualScanDraft(incomplete, "1st");
+    assert.match(result.problem, /copied draft is incomplete/i);
+    assert.equal(result.rows, undefined);
+  }
 });
 
 test("copied recovery text is literal in TSV and reversible without changing ordinary pastes", () => {
@@ -307,7 +340,7 @@ test("copied recovery text is literal in TSV and reversible without changing ord
   ]) {
     const copied = copyableRecoveryRows([{ ...reviewed, reason: note, assignedTo: note }]);
     const lines = copied.split(/\r\n|[\r\n\u2028\u2029]/u);
-    assert.equal(lines.length, 2);
+    assert.equal(lines.length, 3);
     const cells = lines[1].split("\t");
     assert.equal(cells.length, 5);
     assert.ok(cells.slice(1, 3).every(cell => cell.startsWith("Text: ")));

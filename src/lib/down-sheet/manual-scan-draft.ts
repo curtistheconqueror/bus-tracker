@@ -4,6 +4,9 @@ import { reviewScannedRows, sectionForScannedRow, type ReviewedScanRow, type Sca
 type DraftRow = ScannedDownSheetRow & { copiedReview?: true };
 
 const COPY_HEADER = "Bus\tReason\tMechanic / Vendor\tCategory\tRepair";
+const RECOVERY_HEADER = COPY_HEADER + "\tFleetStep recovery draft";
+const RECOVERY_END = "End of FleetStep recovery draft\t";
+const INCOMPLETE_COPY = "The copied draft is incomplete. Paste the full block, including its header and final row count.";
 const LITERAL_PREFIX = "Text: ";
 
 /** Use a visible text prefix that survives spreadsheet paste, rather than a quote an app may strip. */
@@ -23,9 +26,9 @@ function readClipboardCell(value: string) {
 export function copyableRecoveryRows(rows: readonly ReviewedScanRow[]) {
   const checked = rows.filter(row => row.selected && row.fleetMatch === "matched");
   if (!checked.length) return "";
-  return [COPY_HEADER, ...checked.map(row =>
+  return [RECOVERY_HEADER, ...checked.map(row =>
     [row.busNumber, row.reason, row.assignedTo, row.category, row.repair].map(clipboardCell).join("\t"),
-  )].join("\n");
+  ), RECOVERY_END + checked.length].join("\n");
 }
 
 export function parseManualScanDraft(
@@ -33,11 +36,18 @@ export function parseManualScanDraft(
   shift: ScannedDownSheetRow["shift"],
 ): { rows: DraftRow[]; problem?: never } | { rows?: never; problem: string } {
   const rows: DraftRow[] = [];
-  let clipboard = false;
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
+  const lines = text.split(/\r?\n/);
+  const firstLine = lines.findIndex(line => line.trim());
+  const header = lines[firstLine]?.trim();
+  const framed = header === RECOVERY_HEADER;
+  const clipboard = framed || header === COPY_HEADER;
+  let declaredCount: string | null = null;
+  for (const [index, line] of lines.entries()) {
     if (!line.trim()) continue;
-    if (!rows.length && line.trim() === COPY_HEADER) {
-      clipboard = true;
+    if (clipboard && index === firstLine) continue;
+    if (declaredCount !== null) return { problem: INCOMPLETE_COPY };
+    if (framed && line.startsWith(RECOVERY_END)) {
+      declaredCount = line.slice(RECOVERY_END.length).trim();
       continue;
     }
     const tabular = line.includes("\t");
@@ -49,7 +59,7 @@ export function parseManualScanDraft(
       return { problem: `Line ${index + 1}: copied text is incomplete. Copy the checked rows again.` };
     }
     const copiedReview = clipboard || (tabular && (fields.length === 4 || fields.length === 5));
-    const [busNumber, reason, assignedTo = "", category = "", repair = ""] = fields;
+    const [busNumber, reason = "", assignedTo = "", category = "", repair = ""] = fields;
     if (fields.length > (copiedReview ? 5 : 3) || !/^\d{5}$/.test(busNumber) || (!clipboard && !reason && !(copiedReview && category))) {
       return { problem: `Line ${index + 1}: enter a five-digit bus number and reason separated by a tab or |.` };
     }
@@ -76,6 +86,7 @@ export function parseManualScanDraft(
       reviewNote: "",
     });
   }
+  if (framed && declaredCount !== String(rows.length)) return { problem: INCOMPLETE_COPY };
   return rows.length ? { rows } : { problem: "Enter at least one bus and reason." };
 }
 

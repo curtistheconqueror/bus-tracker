@@ -47,10 +47,13 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const [rows,setRows]=useState<ReviewedScanRow[]>([]);
  const [busy,setBusy]=useState(false);
  const [manual,setManual]=useState(false);
+ const [retryPhotos,setRetryPhotos]=useState(false);
+ const [recoveryPhotoKeys,setRecoveryPhotoKeys]=useState<string[]>([]);
  const [draft,setDraft]=useState("");
  const [copyStatus,setCopyStatus]=useState<"copied"|"manual"|null>(null);
  const [copyPending,setCopyPending]=useState(false);
  const recoveryRevision=useRef(0);
+ const recoveryEdited=useRef(false);
  const draftRowNumber=useRef(0);
  const runningRead=useRef<AbortController|null>(null);
  useEffect(()=>()=>runningRead.current?.abort(),[]);
@@ -73,6 +76,13 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  useEffect(()=>{const kept=readScanNotes(localStorage.getItem(SCAN_NOTES_KEY),"down-sheet");if(kept){setNotes(kept);setKeepNotes(true)}setNotesLoaded(true)},[]);
  const imports=useMemo(()=>mergeReviewedRows(rows),[rows]);
  const retainedPages=manual&&rows.some(row=>row.pageNumber>0);
+ const recoveryPhotosChanged=retainedPages&&(photos.length!==recoveryPhotoKeys.length
+  ||photos.some((photo,index)=>photo.key!==recoveryPhotoKeys[index]));
+ const recoveryPhotoMessage=recoveryPhotosChanged
+  ?"Page labels in this draft refer to the previous photo selection. The previews are your current selection."
+  :retainedPages
+   ?"Earlier pages supplied the rows marked with a page number. Check those rows against the photos and type or paste any missing buses."
+   :"No photos were automatically read for this draft. Type or paste the rows you want from the photos below.";
  const copyRows=manual?copyableRecoveryRows(rows):"";
  const comingOff=useMemo(()=>manual?[]:scannedSheetRemovals(currentEntries,imports.map(record=>record.busId)),[currentEntries,imports,manual]);
  /* Two different doubts, and only one of them was ever shown.
@@ -133,6 +143,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const removePhoto=(key:string)=>{if(busy)return;setFromPaper(false);setPhotos(current=>{const removed=current.find(photo=>photo.key===key);if(removed)URL.revokeObjectURL(removed.url);return current.filter(photo=>photo.key!==key)})};
  const invalidateCopy=()=>{recoveryRevision.current++;setCopyStatus(null)};
  const updateRow=(key:string,patch:Partial<ReviewedScanRow>)=>{
+  if(manual)recoveryEdited.current=true;
   invalidateCopy();
   setRows(current=>current.map(row=>row.key===key?{...row,...patch}:row));
  };
@@ -140,6 +151,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const reviewPhotoRows=(scanned:ScannedDownSheetRow[])=>reviewScannedRows(scanned,fleet,knownMechanicNames(currentEntries)).map(row=>({...row,shift:row.shift||defaultShift}));
  const readSheet=async()=>{
   if(!photos.length||busy)return;
+  if(manual&&(recoveryEdited.current||draft.trim())&&!confirm("Read these photos again? If all pages are read, the new review will replace your recovery edits. A failed retry keeps them. Copy the checked rows and any unreviewed notes first if you want to keep them."))return;
   const request=new AbortController();
   runningRead.current=request;
   const signal=request.signal;
@@ -174,12 +186,17 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     }
     scanned.push(...pageRows);
    }
-   setManual(false);setRows(reviewPhotoRows(scanned));
+   recoveryEdited.current=false;
+   setManual(false);setRetryPhotos(false);setDraft("");setRows(reviewPhotoRows(scanned));
   }catch(reason){
    if(signal.aborted&&!timedOut)return;
    const recover=recoverable||timedOut;
-   setRows(recover?reviewPhotoRows(scanned):[]);
-   setManual(recover);
+   // A failed retry must not replace edited recovery rows with another partial read.
+   if(!manual||!rows.length){
+    if(recover)setRecoveryPhotoKeys(photos.map(photo=>photo.key));
+    setRows(recover?reviewPhotoRows(scanned):[]);
+   }
+   setManual(manual||recover);setRetryPhotos(false);
    setError(timedOut?"The photo read timed out.":reason instanceof Error?reason.message:"The photos could not be processed.");
   }finally{
    window.clearTimeout(timer);
@@ -199,6 +216,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
   const result=parseManualScanDraft(draft,defaultShift);
   if(result.problem!==undefined){setError(result.problem);return}
   const reviewed=reviewManualDraftRows(result.rows,fleet).map(row=>({...row,key:`draft-${++draftRowNumber.current}`,confidence:1}));
+  recoveryEdited.current=true;
   invalidateCopy();setRows(current=>[...current,...reviewed]);setDraft("");setError("");
  };
  const changeDraft=()=>{invalidateCopy();setRows([]);setError("")};
@@ -240,13 +258,14 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     {fromPaper&&start.note&&<p className="scan-handed" role="status">{start.note}</p>}
     {fromPaper&&start.warning&&<p className="scan-handed held-back" role="alert">{start.warning}</p>}
     {manual&&<>
-     <p className="scan-error" role="status"><b>{retainedPages?"PHOTO READING INCOMPLETE":"PHOTO READING UNAVAILABLE"}</b><br/>{retainedPages?"Earlier pages supplied the rows marked with a page number. Check those rows against the photos and type or paste any missing buses.":"No photos were automatically read for this draft. Copy the rows you want from the photos below."} Copy checked rows before closing. This draft is for reference only.</p>
-     {photos.map((photo,index)=><details key={photo.key} className="scan-draft-photo">
+     <p className="scan-error" role="status"><b>{retainedPages?"PHOTO READING INCOMPLETE":"PHOTO READING UNAVAILABLE"}</b><br/>{recoveryPhotoMessage} Copy checked rows before closing. This draft is for reference only.</p>
+     {rows.length>0&&<button className="scan-read" type="button" onClick={()=>setRetryPhotos(!retryPhotos)} disabled={busy}>{retryPhotos?"BACK TO RECOVERY":"RETRY OR CHANGE PHOTOS"}</button>}
+     {!retryPhotos&&photos.map((photo,index)=><details key={photo.key} className="scan-draft-photo">
       <summary>View page {index+1}</summary>
       <img src={photo.url} alt={`Selected page ${index+1}`}/>
      </details>)}
     </>}
-    {!rows.length&&<>
+    {(!rows.length||retryPhotos)&&<>
      <div className="scan-intro"><b>ADD UP TO 6 PAGES</b><span>Photos are sent for processing only after you press Read Sheet.</span></div>
      <div className="scan-pickers">
       <button type="button" disabled={busy} onClick={()=>cameraRef.current?.click()}>📷 TAKE PHOTO</button>
@@ -259,15 +278,15 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
      <label className="scan-notes-keep"><input type="checkbox" checked={keepNotes} disabled={busy} onChange={event=>setKeepNotes(event.target.checked)}/><span>Keep these notes on this device for the next scan</span></label>
      <button className="scan-read" type="button" onClick={readSheet} disabled={!photos.length||busy}>{busy?progress||"READING…":"READ SHEET"}</button>
     </>}
-    {manual&&<>
+    {manual&&!retryPhotos&&<>
       <label className="scan-notes">
        <span><b>RECOVERY NOTES</b><small>One bus per line</small></span>
-       <textarea value={draft} onChange={event=>setDraft(event.target.value)} disabled={busy} rows={6} maxLength={32_000} placeholder="90011 | Brake warning | JD"/>
-       <small>Paste spreadsheet columns or copied recovery rows. To type a row, use a bus number, reason and optional mechanic or vendor separated by |.</small>
+       <textarea value={draft} onChange={event=>setDraft(event.target.value)} disabled={busy} rows={6} placeholder="90011 | Brake warning | JD"/>
+       <small>Paste spreadsheet columns or a full copied draft, including its header and final row count. To type a row, separate the bus number, reason and optional mechanic or vendor with |.</small>
       </label>
       <button className="scan-read" type="button" onClick={reviewDraft} disabled={busy||!draft.trim()}>{rows.length?"ADD DRAFT ROWS":"REVIEW DRAFT"}</button>
     </>}
-    {rows.length>0&&<>
+    {rows.length>0&&!retryPhotos&&<>
      <div className="scan-review-head"><div><b>REVIEW ROWS</b><span>{imports.length} bus{imports.length===1?"":"es"} {manual?"checked":"ready"}{flagged?` · ${flagged} flagged`:""}</span></div>{manual?<button type="button" disabled={!copyRows||copyPending} onClick={copyRecovery}>COPY CHECKED ROWS</button>:<button type="button" onClick={changeDraft}>CHANGE PHOTOS</button>}</div>
      {manual&&copyStatus==="copied"&&<p className="scan-handed" role="status">Checked rows copied.</p>}
      {manual&&copyStatus==="manual"&&copyRows&&<label className="scan-notes"><b>SELECT AND COPY CHECKED ROWS</b><textarea rows={4} readOnly value={copyRows} onFocus={event=>event.target.select()}/></label>}
