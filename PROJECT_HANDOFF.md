@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-03
+Updated: 2026-12-07
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 215 (application release 229)
-Live feature checkpoint: commit e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7
+Live release: Sites Version 216 (application release 230)
+Live feature checkpoint: commit 33b71cbd65441d3707e8815367a33059a4e39c4f
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 216 / application 230 deployed 2026-12-07 04:19:40.109808 UTC from `33b71cbd65441d3707e8815367a33059a4e39c4f`. Battery, Starting and Charging now includes **No power / No crank, no start**, immediately before No crank. Jump / boost bus, Battery replacement, and the existing starting symptoms are unchanged. Scanner PR #75, tire PR #76, and PR39 are excluded; no migration or record edits.
+
+Production build, lint, and 520 tests passed (three browser skips). Live Facility Map, Defect Log, and Down Sheet returned HTTP 200. The served catalog matched the packaged asset byte for byte. Separate review was waived for this catalog-only release.
+
+Deployment `appgdep_6b1633d5e96881918341fc46b4dafc8c`; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_a373891879f88191a5f91daade8393cb`. Immediate rollback: Sites 215 / application 229 at `e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_163a1087a38481919df137c63c277e72`. Keep the existing map-aware Shop Cloud trigger.
+
+### Previous publication — Sites 215 / application 229
 
 Sites Version 215 / application 229 deployed 2026-12-03 22:12:56.639962 UTC from `e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7`. Added Coin Bypass under Tech Services → Farebox, before Coin mech INOP, Coin off line, and Coin bin missing. Existing Farebox entries are unchanged. PR39 remains excluded and the extra Share button in closed PR74 is not included.
 

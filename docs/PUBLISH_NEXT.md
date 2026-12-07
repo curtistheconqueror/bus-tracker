@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 229 is live as Sites Version 215,
-deployed 2026-12-03 22:12:56.639962 UTC from `e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7`.
+**STATUS: NONE PENDING.** Application release 230 is live as Sites Version 216,
+deployed 2026-12-07 04:19:40.109808 UTC from `33b71cbd65441d3707e8815367a33059a4e39c4f`.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 214 / application 228 at `72d81c935073a898a92377e70f19d08dab590ae3`.
+Previous-live rollback: Sites 215 / application 229 at `e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7`.
 Keep the map-aware trigger when rolling back the app. PR39 MCP remains held and excluded.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+Open Battery, Starting and Charging in Defect Log or Down Sheet. Confirm No power / No crank, no start is above No crank and the existing jump and battery replacement options are unchanged. Cancel without saving.
 
 On a physical device, open the Farebox picker in Defect Log or Down Sheet. Coin Bypass should appear before the other coin defects. Cancel without saving.
 

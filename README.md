@@ -67,7 +67,7 @@ The next major phase is an offline-first shared backend with real-time device sy
 
 The private GitHub origin is the code backup. The sites remote belongs to the existing OpenAI Sites deployment. A coding agent may implement, test, and commit locally, but publishing must use the existing Sites project and must never create a replacement site.
 
-- Current live release: Sites Version 215 (application release 229; adds Coin Bypass to Farebox)
+- Current live release: Sites Version 216 (application release 230; adds No power / No crank, no start)
 - Current live feature checkpoint: commit 0b922a79960d74ec0fd550280dc44c3474eab7ca
 - What is waiting to be published: docs/PUBLISH_NEXT.md
 - Release reference: docs/RELEASES.md
