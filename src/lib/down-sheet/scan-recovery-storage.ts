@@ -1,6 +1,6 @@
 import { CLOUD_CONFIG_STORAGE_KEY, CLOUD_SENT_STORAGE_KEY } from "../cloud/cloud-sync.ts";
-import { DOWN_SHEET_STORAGE_KEY, readDownSheetPayload, sameStoredUndoSnapshot, writeDownSheetStorageResult, type StorageWriteResult } from "../storage/storage.ts";
-import { readRecoveryUndo, RECOVERY_UNDO_FIELD, type RecoveryPatch } from "./scan-recovery-patches.ts";
+import { DOWN_SHEET_STORAGE_KEY, FLEET_STORAGE_KEY, readDownSheetPayload, readFleetPayload, sameStoredUndoSnapshot, writeDownSheetStorageResult, writeFleetStorageResult, type StorageWriteResult } from "../storage/storage.ts";
+import { preserveRecoveryMembership, readRecoveryUndo, RECOVERY_UNDO_FIELD, type RecoveryPatch } from "./scan-recovery-patches.ts";
 
 export { readRecoveryUndo } from "./scan-recovery-patches.ts";
 
@@ -14,6 +14,27 @@ export function recoveryIsLocal(storage: Pick<Storage, "getItem">) {
 export function recoveryUndoToken(envelope: Record<string, unknown>) {
   const patches = readRecoveryUndo(envelope);
   return patches.length ? JSON.stringify(patches) : "";
+}
+
+/** Keep a read-time membership projection out of the fleet payload while its
+ * exact source row can still be undone. Imports and restores write raw fleet data. */
+export function fleetWithoutRecoveryProjection<T extends {id:string;down?:boolean}>(storage: StoragePort, buses:T[]) {
+  const sheet = readDownSheetPayload<SheetEntry>(storage.getItem(DOWN_SHEET_STORAGE_KEY));
+  if (!recoveryIsLocal(storage) || !sheet.valid || !sheet.supported || !sheet.envelope[RECOVERY_UNDO_FIELD]) {
+    return buses;
+  }
+  const current = readFleetPayload<T>(storage.getItem(FLEET_STORAGE_KEY));
+  return preserveRecoveryMembership(buses,current.buses,sheet.entries,sheet.envelope,
+    (a,b) => sameStoredUndoSnapshot(JSON.stringify(a),JSON.stringify(b)));
+}
+
+export function writeProjectedFleet<T extends {id:string;down?:boolean}>(storage: StoragePort, buses:T[]) {
+  const durable = fleetWithoutRecoveryProjection(storage,buses);
+  const current = readFleetPayload<T>(storage.getItem(FLEET_STORAGE_KEY));
+  if (durable !== buses && current.supported && sameStoredUndoSnapshot(JSON.stringify(current.buses),JSON.stringify(durable))) {
+    return {ok:true} as const;
+  }
+  return writeFleetStorageResult(storage,durable);
 }
 
 export function commitRecovery<T extends SheetEntry>(storage: StoragePort, expected: string | null, current: T[], patches: RecoveryPatch<T>[]): ({ok:false; reason?:StorageWriteResult["reason"]} | {ok:true; entries:T[]; undoToken:string}) {

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appendRecoveryRepair, planDownSheetRecovery } from "../src/lib/down-sheet/scan-recovery-save.ts";
-import { commitRecovery, readRecoveryUndo, recoveryUndoToken, recoveryIsLocal, undoRecovery } from "../src/lib/down-sheet/scan-recovery-storage.ts";
+import { commitRecovery, readRecoveryUndo, recoveryUndoToken, recoveryIsLocal, undoRecovery, writeProjectedFleet } from "../src/lib/down-sheet/scan-recovery-storage.ts";
 import { DOWN_SHEET_STORAGE_KEY, FLEET_STORAGE_KEY, readDownSheetPayload, readFleetPayload, serializeDownSheetPayload, serializeFleetPayload, writeFleetStorageResult } from "../src/lib/storage/storage.ts";
 import { syncTrackerDownSheetSelection } from "../src/lib/down-sheet/tracker-membership-sync.ts";
+import { restoreFleetBackup } from "../src/lib/storage/fleet-restore.ts";
 import { CLOUD_CONFIG_STORAGE_KEY, CLOUD_SENT_STORAGE_KEY, readRemovedEntries, removedEntryRows, EMPTY_CLOUD_CONFIG, downSheetRow } from "../src/lib/cloud/cloud-sync.ts";
 
 const current = { id: "existing", busId: "a", busNumber: "90011", workflow: "In Progress", category: "Engine",
@@ -110,7 +111,7 @@ test("fleet writes preserve unrelated changes without persisting reversible memb
   assert.ok(commitRecovery(f.storage, f.raw(), [current, other], [{ before: null, saved: newEntry }]).ok);
   const displayed = recoveryUndoToken(readDownSheetPayload(f.raw()).envelope);
   const board = original.map(bus => ({ ...bus, down: bus.id !== "b", l: bus.id === "c" ? "west-1" : "" }));
-  assert.ok(writeFleetStorageResult(f.storage, board).ok);
+  assert.ok(writeProjectedFleet(f.storage, board).ok);
   const savedFleet = readFleetPayload(f.state.get(FLEET_STORAGE_KEY)).buses;
   assert.equal(savedFleet[2].down, false);
   assert.equal(savedFleet[2].l, "west-1");
@@ -120,6 +121,33 @@ test("fleet writes preserve unrelated changes without persisting reversible memb
   f.state.set(DOWN_SHEET_STORAGE_KEY, JSON.stringify(mapEdit));
   assert.equal(undoRecovery(f.storage, displayed, () => !savedFleet[2].down).ok, true);
   assert.equal(readFleetPayload(f.state.get(FLEET_STORAGE_KEY)).buses[2].l, "west-1");
+});
+
+test("a pending recovery cannot filter the membership in a Master Import", () => {
+  const f = fixture();
+  const initial = fleet.map(bus => ({ ...bus, l: "", down: false }));
+  f.state.set(FLEET_STORAGE_KEY, serializeFleetPayload(initial));
+  assert.ok(commitRecovery(f.storage,f.raw(),[current,other],[{before:null,saved:add}]).ok);
+  const imported = initial.map(bus => bus.id === "c" ? { ...bus, down:true, l:"west-1" } : bus);
+  const backup = { buses:imported, downSheet:{version:1,entries:[{ ...add,id:"imported" }]} };
+  assert.ok(restoreFleetBackup(f.storage,backup).ok);
+  assert.deepEqual(readFleetPayload(f.state.get(FLEET_STORAGE_KEY)).buses,imported);
+  assert.equal(readDownSheetPayload(f.raw()).entries[0].id,"imported");
+  assert.equal(recoveryUndoToken(readDownSheetPayload(f.raw()).envelope),"");
+});
+
+test("an explicit fleet write saves membership even while the pre-edit sheet is still current", () => {
+  const f = fixture();
+  const initial = fleet.map(bus => ({ ...bus, down:false }));
+  f.state.set(FLEET_STORAGE_KEY,serializeFleetPayload(initial));
+  const saved = commitRecovery(f.storage,f.raw(),[current,other],[{before:null,saved:add}]);
+  assert.equal(saved.ok,true);
+  const updated = initial.map(bus => bus.id === "c" ? { ...bus, down:true } : bus);
+  assert.ok(writeFleetStorageResult(f.storage,updated).ok);
+  assert.equal(readFleetPayload(f.state.get(FLEET_STORAGE_KEY)).buses[2].down,true);
+  assert.ok(writeProjectedFleet(f.storage,updated).ok);
+  const guard = entry => !readFleetPayload(f.state.get(FLEET_STORAGE_KEY)).buses.find(bus => bus.id === entry.busId).down;
+  assert.equal(undoRecovery(f.storage,saved.undoToken,guard).ok,false);
 });
 
 test("a deliberate membership removal changes the saved row and blocks fallback Undo", () => {

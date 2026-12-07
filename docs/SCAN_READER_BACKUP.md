@@ -83,9 +83,10 @@ number column and a few recognizable grouped rows. These candidates start
 unchecked. Compare each reason with the paper, enter the assignment, and
 check the photo for missing, crossed-out or handwritten rows.
 Open **View or adjust page** to crop or rotate a retained photo, then choose
-**Read crop on device**. That second read adds newly found unchecked rows
-for that page and keeps existing edits and checkboxes. The cropped image stays
-on the device.
+**Read crop on device**. A crop keeps existing edits and checkboxes and adds
+unchecked rows. If a crop reads the same bus differently, compare both rows
+with the photo and select only one row per bus. The cropped image stays on
+the device.
 
 On a device without current or previous Shop Cloud configuration, check each
 row to save and choose **Review and Save Checked Rows**. The confirmation
@@ -101,7 +102,9 @@ keeps later unrelated sheet edits. If a saved row changed or a newer save
 replaced the displayed Undo, Undo stops and keeps the sheet and snapshot.
 The map displays the membership flag from the sheet. While a fallback
 addition is unchanged and is the only active entry for its bus, ordinary
-fleet writes keep the prior durable flag and save other fleet fields as usual.
+automatic membership saves keep the prior durable flag and save other fleet
+fields as usual. Master Import restores the backup's fleet values. Editing a
+recovered row through the ordinary editor saves its membership normally.
 An explicit membership change updates the sheet and invalidates that row's
 Undo snapshot. Undo also stops if an older client has already persisted a
 conflicting flag, or if the fleet identity or active sheet rows changed.

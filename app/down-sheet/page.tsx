@@ -28,7 +28,7 @@ import {reconcileRoadCallsFromSheet} from "@/src/lib/fleet/road-calls";
 import {estimateFromHours,formatRepairTime,normalizeRepairTimeEstimate,repairTimeTotal,type RepairTimeEstimate} from "@/src/lib/down-sheet/repair-time-estimates";
 import {blankRepairItem,isQuarantineEntry,normalizeRepairItems,repairItemsProgress,repairItemsReason,repairItemsTotal,type DownSheetRepairItem} from "@/src/lib/down-sheet/down-sheet-repair-items";
 import {appendRecoveryRepair,planDownSheetRecovery,recoveryRepairCard,type RecoverySelection} from "@/src/lib/down-sheet/scan-recovery-save";
-import {commitRecovery,readRecoveryUndo,recoveryUndoToken,recoveryIsLocal,undoRecovery} from "@/src/lib/down-sheet/scan-recovery-storage";
+import {commitRecovery,fleetWithoutRecoveryProjection,recoveryUndoToken,recoveryIsLocal,undoRecovery,writeProjectedFleet} from "@/src/lib/down-sheet/scan-recovery-storage";
 import type {ScanImportRecord} from "@/src/lib/down-sheet/down-sheet-scan-import";
 import {prepareFleetForScannedReplacement,scannedSheetRemovals} from "@/src/lib/down-sheet/down-sheet-replace";
 import {recordSheetSwap} from "@/src/lib/down-sheet/sheet-ledger";
@@ -36,7 +36,7 @@ import {readShiftSettings} from "@/src/lib/settings/shift-clock";
 import {downSheetAvailability,downSheetMentionsIdot,downSheetIdotOnly,isSoftDownEntry,isEntryInService,entryInServiceStamp,setEntryInService} from "@/src/lib/down-sheet/down-sheet-availability";
 import {downSheetRoadCounts,downSheetRoadEntries,groupDownSheetEntries,normalizeDownSheetSectionOrder,orderDownSheetGroups,isDownSheetRoadLocation,matchesDownSheetSearch,type DownSheetGroupKey,type DownSheetRoadKind} from "@/src/lib/down-sheet/down-sheet-view";
 import {DEFAULT_DOWN_SHEET_DISPLAY,normalizeDownSheetDisplay,type DownSheetDisplaySettings} from "@/src/lib/down-sheet/down-sheet-display-settings";
-import {DOWN_SHEET_STORAGE_KEY as DOWN_KEY,FLEET_STORAGE_KEY as FLEET_KEY,readDownSheetPayload,readFleetPayload,sameStoredUndoSnapshot,writeDownSheetStorage,writeDownSheetStorageResult,writeFleetStorage,writeFleetStorageResult,writeSetting,type FleetWriteReason} from "@/src/lib/storage/storage";
+import {DOWN_SHEET_STORAGE_KEY as DOWN_KEY,FLEET_STORAGE_KEY as FLEET_KEY,readDownSheetPayload,readFleetPayload,writeDownSheetStorage,writeDownSheetStorageResult,writeFleetStorage,writeFleetStorageResult,writeSetting,type FleetWriteReason} from "@/src/lib/storage/storage";
 import SaveAlert from "@/src/components/shared/save-alert";
 import {DeferredNavBadge,DeferredReviewPrompt} from "@/src/components/shared/deferred-watch";
 import {exportFleetBoardBackup} from "@/src/lib/storage/fleet-backup";
@@ -330,7 +330,8 @@ export default function DownSheet(){
  const [undoScanAvailable,setUndoScanAvailable]=useState(false);
  const [recoveryUndo,setRecoveryUndo]=useState("");
  const recoveryUndoAvailable=Boolean(recoveryUndo);
- const savedRecoveryEntries=useRef<DownEntry[]|null>(null);
+ const readOnlyEntries=useRef(new WeakSet<DownEntry[]>());
+
  /* The bus number is held with the id so the notice can name the bus it would
     take back, rather than saying "the last one". */
  const [rowAction,setRowAction]=useState<RowAction|null>(null);
@@ -405,18 +406,37 @@ export default function DownSheet(){
     scan, a hand-typed row, a cloud merge — so a road call that arrived on paper
     reaches the bus record no matter which of those brought it. The alternative
     was hooking the scanner alone, which would have covered one of the three. */
- useEffect(()=>{if(!hydrated||savedRecoveryEntries.current===entries)return;
+ useEffect(()=>{if(!hydrated||readOnlyEntries.current.has(entries))return;
   setSaveProblem(writeDownSheetStorageResult(localStorage,entries).reason||"");
   const activeIds=entries.filter(isActive).map(entry=>entry.busId);
   setFleet(current=>{
    const membership=reconcileDownSheetMembership(current,activeIds);
    const roadCalled=reconcileRoadCallsFromSheet(membership,entries).fleet;
-   if(roadCalled!==current)writeFleetStorage(localStorage,roadCalled);
+   if(roadCalled!==current)writeProjectedFleet(localStorage,roadCalled);
    return roadCalled;
   });
  },[entries,hydrated]);
  useEffect(()=>{if(hydrated)writeSetting(localStorage,SETTINGS_KEY,JSON.stringify({...readStoredDownSettings(),showCompleted,defaultInitials,defaultShift,quickNotes:savedQuickNotes,sectionOrder,extraTiles,showQuickNotes,display:displaySettings}))},[showCompleted,defaultInitials,defaultShift,savedQuickNotes,sectionOrder,extraTiles,showQuickNotes,displaySettings,hydrated]);
- useEffect(()=>{const receive=(event:StorageEvent)=>{if(event.key===FLEET_KEY&&event.newValue){const payload=readFleetPayload<FleetBus>(event.newValue);if(payload.valid){const nextFleet=payload.buses,prior=readFleetPayload<FleetBus>(event.oldValue),sheet=readDownSheetPayload<DownEntry>(localStorage.getItem(DOWN_KEY));const recoveryIds=new Set(readRecoveryUndo(sheet.envelope).map(patch=>patch.saved.id));setFleet(nextFleet);setEntries(current=>{const merged=current.map(entry=>{const bus=nextFleet.find(item=>item.id===entry.busId);if(!bus)return entry;const activeDefect=bus.defects?.find(isUnresolved),incoming=bus.pendingRepair?.trim()||"",currentReason=reasonLabel(entry);if(recoveryIds.has(entry.id)){const old=prior.buses.find(item=>item.id===entry.busId);if(old&&old.s===bus.s&&old.pendingRepair===bus.pendingRepair&&sameStoredUndoSnapshot(JSON.stringify(old.defects?.find(isUnresolved)??null),JSON.stringify(activeDefect??null)))return entry;}if(activeDefect)return {...entry,operationalStatus:bus.s,category:activeDefect.category,repair:activeDefect.issue,customReason:activeDefect.details};return {...entry,operationalStatus:bus.s,...(incoming&&incoming!==currentReason?{category:"Miscellaneous",repair:"Driver-reported defect",customReason:incoming}:{})}}),minted=addMintedEntries(merged,entriesFromFleet(nextFleet),MINT_RULES);return minted.entries})}}if(event.key===DOWN_KEY&&event.newValue){const payload=readDownSheetPayload<DownEntry>(event.newValue);if(payload.valid){setEntries(payload.entries.map(normalizeEntry));setRecoveryUndo(recoveryIsLocal(localStorage)?recoveryUndoToken(payload.envelope):"")}}if(event.key===DOWN_SHEET_CLEAR_UNDO_KEY)setUndoClearAvailable(Boolean(readDownSheetClearSnapshot<DownEntry>(event.newValue)));if(event.key===SCAN_UNDO_KEY)setUndoScanAvailable(Boolean(event.newValue));if(event.key===ENTRY_UNDO_KEY)setRowAction(readRowAction(event.newValue));/* Settings are edited on the shared page now. This page writes its whole settings object back whenever a field changes, so it has to take the new values into its own state or its next write would put the stale copy over them. */if(event.key===SETTINGS_KEY){try{const saved=JSON.parse(event.newValue||"{}");setShowCompleted(saved.showCompleted===true);if(typeof saved.defaultInitials==="string")setDefaultInitials(saved.defaultInitials);if(saved.defaultShift==="1st"||saved.defaultShift==="2nd"||saved.defaultShift==="3rd")setDefaultShift(saved.defaultShift);setDisplaySettings(normalizeDownSheetDisplay(saved.display))}catch{}}};window.addEventListener("storage",receive);return()=>window.removeEventListener("storage",receive)},[]);
+ useEffect(()=>{
+  const receive=(event:StorageEvent)=>{
+   if(event.key===FLEET_KEY||event.key===DOWN_KEY){
+    // A queued notification can predate a newer write. Display the current
+    // durable state, and do not feed this read through the save effect.
+    const raw=localStorage.getItem(DOWN_KEY);
+    const sheet=readDownSheetPayload<DownEntry>(raw);
+    const board=readFleetPayload<FleetBus>(localStorage.getItem(FLEET_KEY));
+    if(sheet.valid&&sheet.supported){
+     const next=sheet.entries.map(normalizeEntry);
+     readOnlyEntries.current.add(next);
+     setEntries(next);
+     setRecoveryUndo(recoveryIsLocal(localStorage)?recoveryUndoToken(sheet.envelope):"");
+     if(board.valid&&board.supported)setFleet(reconcileDownSheetMembership(board.buses,next.filter(isActive).map(entry=>entry.busId)));
+    }else if(board.valid&&board.supported)setFleet(board.buses);
+   }
+   if(event.key===DOWN_SHEET_CLEAR_UNDO_KEY)setUndoClearAvailable(Boolean(readDownSheetClearSnapshot<DownEntry>(localStorage.getItem(DOWN_SHEET_CLEAR_UNDO_KEY))));
+   if(event.key===SCAN_UNDO_KEY)setUndoScanAvailable(Boolean(localStorage.getItem(SCAN_UNDO_KEY)));
+   if(event.key===ENTRY_UNDO_KEY)setRowAction(readRowAction(localStorage.getItem(ENTRY_UNDO_KEY)));
+   /* Settings are edited on the shared page now. This page writes its whole settings object back whenever a field changes, so it has to take the new values into its own state or its next write would put the stale copy over them. */if(event.key===SETTINGS_KEY){try{const saved=JSON.parse(event.newValue||"{}");setShowCompleted(saved.showCompleted===true);if(typeof saved.defaultInitials==="string")setDefaultInitials(saved.defaultInitials);if(saved.defaultShift==="1st"||saved.defaultShift==="2nd"||saved.defaultShift==="3rd")setDefaultShift(saved.defaultShift);setDisplaySettings(normalizeDownSheetDisplay(saved.display))}catch{}}};window.addEventListener("storage",receive);return()=>window.removeEventListener("storage",receive)},[]);
 
  const active=useMemo(()=>entries.filter(isActive),[entries]);
  /* Where each bus actually is, which is the first thing the section rules ask.
@@ -662,7 +682,7 @@ export default function DownSheet(){
   if(!wroteDown.ok){setSaveProblem(wroteDown.reason||"failed");alert("Bus "+label+" was updated, but the Down Sheet could not be saved on this device. Check the sheet before relying on it.");return}
   if(applied.saved<applied.attempted)alert("Bus "+label+" was updated, but "+(applied.attempted-applied.saved)+" of its repairs would not save. Check the bus on the Defect Log.");
  };
- const saveEntry=(next:DownEntry)=>{if(next.workflow!=="Completed"&&entries.some(entry=>entry.id!==next.id&&entry.workflow!=="Completed"&&entry.busId===next.busId)){alert("That bus already has an active down-sheet entry.");return}const nextFleet=applyDownEntryToFleet(fleet,next);setFleet(nextFleet);writeFleetStorage(localStorage,nextFleet);
+ const saveEntry=(next:DownEntry)=>{if(next.workflow!=="Completed"&&entries.some(entry=>entry.id!==next.id&&entry.workflow!=="Completed"&&entry.busId===next.busId)){alert("That bus already has an active down-sheet entry.");return}const previous=fleetWithoutRecoveryProjection(localStorage,fleet),nextFleet=applyDownEntryToFleet(previous,next);setFleet(nextFleet);writeFleetStorage(localStorage,nextFleet);
   /* MOVE BUS TO is an instruction, not a property of the repair, so it is
      cleared once it has been carried out. Left on the entry it would re-run on
      every later save: park the bus somewhere on the map, reopen the entry to
@@ -781,8 +801,8 @@ export default function DownSheet(){
   const raw=localStorage.getItem(DOWN_KEY),fleetRaw=localStorage.getItem(FLEET_KEY);
   return {raw,fleetRaw,sheet:readDownSheetPayload<DownEntry>(raw),board:readFleetPayload<FleetBus>(fleetRaw)};
  };
- const applyRecoveryOnScreen=(next:DownEntry[])=>{
-  savedRecoveryEntries.current=next;
+ const applySavedSheetOnScreen=(next:DownEntry[])=>{
+  readOnlyEntries.current.add(next);
   setEntries(next);
   setFleet(current=>reconcileDownSheetMembership(current,next.filter(isActive).map(entry=>entry.busId)));
  };
@@ -824,7 +844,7 @@ export default function DownSheet(){
   });
   const result=commitRecovery(localStorage,raw,sheet.entries,patches);
   if(!result.ok)return "The Down Sheet could not be saved. It may have changed in another tab or this device may be out of space. Your draft is still here.";
-  applyRecoveryOnScreen(result.entries);
+  applySavedSheetOnScreen(result.entries);
   setSaveProblem("");setRecoveryUndo(result.undoToken);setScannerOpen(false);
   return null;
  };
@@ -837,7 +857,7 @@ export default function DownSheet(){
     &&matches[0].s!=="decommissioned"&&!matches[0].down;
   });
   if(!result.ok){alert("This fallback save could not be undone here. Its rows or the fleet may have changed, a newer fallback save may exist, or Shop Cloud may be configured. The current sheet was kept.");return}
-  applyRecoveryOnScreen(result.entries);
+  applySavedSheetOnScreen(result.entries);
   setSaveProblem("");setRecoveryUndo("");
  };
  const undoScan=()=>{try{const snapshot=JSON.parse(localStorage.getItem(SCAN_UNDO_KEY)||"null");if(!snapshot||!Array.isArray(snapshot.entries)||!Array.isArray(snapshot.fleet))throw new Error();

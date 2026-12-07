@@ -12,7 +12,7 @@ export function readRecoveryUndo<T extends SheetEntry>(envelope: Record<string, 
 
 /** Pending recovery additions already drive the visible membership from the
  * sheet. Avoid making that projection a second, durable source of membership. */
-export function preserveRecoveryMembership<T>(
+export function preserveRecoveryMembership<T extends {id:string;down?:boolean}>(
   next: T[], current: T[], sheet: SheetEntry[], envelope: Record<string, unknown>,
   sameEntry: (a: SheetEntry, b: SheetEntry) => boolean,
 ) {
@@ -22,11 +22,10 @@ export function preserveRecoveryMembership<T>(
     return active.length === 1 && sameEntry(active[0], saved);
   }).map(({ saved }) => saved.busId));
   if (!pending.size) return next;
-  const tracked = (bus: T) => bus as { id?: string; down?: boolean };
-  const prior = new Map(current.map(bus => [tracked(bus).id, tracked(bus).down]));
+  const prior = new Map(current.map(bus => [bus.id, bus.down]));
   let changed = false;
   const durable = next.map(bus => {
-    const { id, down } = tracked(bus);
+    const { id, down } = bus;
     const previous = prior.get(id);
     if (!id || !pending.has(id) || !prior.has(id) || down !== true || previous === true) return bus;
     changed = true;

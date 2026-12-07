@@ -838,7 +838,7 @@ test("a board that did not save says so instead of failing silently",async()=>{
 
  // The Facility Map's save effect discarded the result entirely — the specific
  // bug that let a full device look exactly like a successful save.
- assert.match(mapPage,/setSaveProblem\(writeFleetStorageResult\(localStorage,buses\)\.reason\|\|""\)/);
+ assert.match(mapPage,/setSaveProblem\(writeProjectedFleet\(localStorage,buses\)\.reason\|\|""\)/);
  // All three boards show the banner.
  for(const [name,source] of [["map",mapPage],["down sheet",downPage],["defect log",logPage]])
   assert.ok(source.includes("<SaveAlert reason={saveProblem}"),name+" must render the banner");
@@ -975,7 +975,7 @@ test("a deferred bus can be released from the drawer that lists it, and the badg
   /* Announced from the two record writers, not from each caller: every writer
      in the app already goes through them, and a caller that forgot is exactly
      how this goes stale again. */
-  assert.match(storage,/storage\.setItem\(FLEET_STORAGE_KEY,serialized\);announceWrite\(FLEET_STORAGE_KEY\);return OK/);
+  assert.match(storage,/storage\.setItem\(FLEET_STORAGE_KEY,serializeFleetPayload\(buses,current\.envelope\)\);announceWrite\(FLEET_STORAGE_KEY\);return OK/);
   assert.match(storage,/storage\.setItem\(DOWN_SHEET_STORAGE_KEY,serializeDownSheetPayload\(entries,(?:options\?\{\.\.\.current\.envelope,\.\.\.options\.envelopeFields\}:)?current\.envelope\)\);announceWrite\(DOWN_SHEET_STORAGE_KEY\);return OK/);
   /* Only after a write that SUCCEEDED - a refused write changed nothing and
      must not make a listener re-read as though it had. Both announcements sit

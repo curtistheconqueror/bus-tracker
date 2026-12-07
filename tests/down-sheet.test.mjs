@@ -1003,7 +1003,7 @@ test("the Down Sheet is the only thing that decides whether a bus is down",async
     normalize: hydration, and the storage event that fires when the Settings
     page writes. */
  assert.match(sheet,/restored=nextEntries\.map\(normalizeEntry\)/);
- assert.match(sheet,/if\(payload\.valid\)\{?setEntries\(payload\.entries\.map\(normalizeEntry\)\)/);
+ assert.match(sheet,/readDownSheetPayload<DownEntry>\(localStorage\.getItem\(DOWN_KEY\)\)[\s\S]*const next=sheet\.entries\.map\(normalizeEntry\);\s*readOnlyEntries\.current\.add\(next\);\s*setEntries\(next\)/);
  /* And what the sheet used to do when its entries changed - mark the buses
     down - the import does itself, because the map draws its badges from that
     flag and nobody may have the sheet open. */
@@ -3820,9 +3820,9 @@ test("the Down Sheet mints through the one rule, and no longer caps on total ent
     refactor ARCHITECTURE.md asks for. A shape check cannot tell a rule from
     its spelling. */
  assert.match(page,/import \{addMintedEntries,mintSkippedMessage\} from "@\/src\/lib\/down-sheet\/sheet-mint"/);
- assert.equal((page.match(/addMintedEntries\(/g)||[]).length,2,"both mint paths go through it");
+ assert.equal((page.match(/addMintedEntries\(/g)||[]).length,1,"legacy minting runs at hydration, not on storage notifications");
  assert.ok(!/entriesFromFleet\(nextFleet\)\.filter\(/.test(page),
-  "neither path decides for itself which candidates to keep");
+  "hydration uses the shared rule to decide which candidates to keep");
 
  /* THE TOTAL-ENTRY SLICE IS GONE. `.slice(0,MAX_ENTRIES)` over the whole sheet
     is what destroyed stored repair records on a page load. */

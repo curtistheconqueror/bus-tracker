@@ -43,6 +43,10 @@ const LOW_CONFIDENCE=0.75;
 const BATCH_READ_MS=120_000;
 const LOCAL_READ_MS=45_000;
 
+function photoRowKey(row:ScannedDownSheetRow){
+ return JSON.stringify([row.pageNumber,row.busNumber,row.lineNumber,row.reason.trim().toLowerCase()]);
+}
+
 export default function DownSheetScanner({fleet,currentEntries,defaultShift,onClose,onImport,onRecoverySave,canSaveRecovery,handed}:Props){
  /* Asked once, when the scanner opens. A hand-off is for this opening only. */
  const [start]=useState(()=>handedStart(handed,"down-sheet"));
@@ -65,6 +69,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const recoveryRevision=useRef(0);
  const recoveryEdited=useRef(false);
  const draftRowNumber=useRef(0);
+ const seenPhotoRows=useRef(new Set<string>());
  const runningRead=useRef<AbortController|null>(null);
  useEffect(()=>()=>{const read=runningRead.current;runningRead.current=null;read?.abort()},[]);
  const [progress,setProgress]=useState("");
@@ -198,22 +203,17 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
   setBusy(true);
   const result=await readOnDevice(index,crop);
   if(!result)return;
-  const next=localReviewRows(result.candidates);
-  // Preserve review edits and selections. A crop can add previously missed buses from this page.
-  const keyFor=(row:ReviewedScanRow)=>JSON.stringify([
-   row.busNumber,row.lineNumber,row.reason.trim().toLowerCase(),row.assignedTo.trim().toLowerCase(),row.category,row.repair,
-  ]);
-  const seen=new Set(rows.filter(row=>row.pageNumber===index+1).map(keyFor));
-  const additional=next.filter(row=>{
-   const key=keyFor(row);
-   if(seen.has(key))return false;
-   seen.add(key);
+  // Compare what the readers saw, independently of edits made during review.
+  const additional=localReviewRows(result.candidates.filter(row=>{
+   const key=photoRowKey(row);
+   if(seenPhotoRows.current.has(key))return false;
+   seenPhotoRows.current.add(key);
    return true;
-  });
+  }));
   invalidateCopy();
   setRows(current=>[...current,...additional]);
   setLocalWarnings(current=>[...current.filter(warning=>warning.page!==index+1),...result.warnings,
-   {page:index+1,message:additional.length?`Crop added ${additional.length} unchecked rows. Existing review rows were kept.`
+   {page:index+1,message:additional.length?`Crop added ${additional.length} unchecked rows. Compare them with the rows you already reviewed. Select only one draft row per bus.`
     :"The crop found no new rows. Existing review rows were kept."}]);
   setLocalTried(true);setLocalRowCount(count=>count+additional.length);
   setRecoveryPhotoKeys(photos.map(photo=>photo.key));
@@ -274,6 +274,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     if(!local)return;
     setLocalWarnings(local.warnings);setLocalTried(true);setLocalRowCount(local.candidates.length);
     setRecoveryPhotoKeys(photos.map(photo=>photo.key));
+    seenPhotoRows.current=new Set([...scanned,...local.candidates].map(photoRowKey));
     setRows([...reviewPhotoRows(scanned).map(row=>({...row,selected:false})),...localReviewRows(local.candidates)]);
    }else if(!manual||!rows.length){
     setRows([]);
