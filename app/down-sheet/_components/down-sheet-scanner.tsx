@@ -24,8 +24,6 @@ type Props={
  defaultShift:"1st"|"2nd"|"3rd";
  onClose:()=>void;
  onImport:(records:ScanImportRecord[])=>void;
- onOpenEditor:(busId?:string)=>void;
- editorOpen:boolean;
  /* Set when SCAN SHEET was the way in: the photos it took, already identified
     as this scanner's sheet. Absent only when the page was opened at an
     address asking for this scanner with no photos. */
@@ -38,7 +36,7 @@ const MAX_FILES=6;
 const LOW_CONFIDENCE=0.75;
 const BATCH_READ_MS=120_000;
 
-export default function DownSheetScanner({fleet,currentEntries,defaultShift,onClose,onImport,onOpenEditor,editorOpen,handed}:Props){
+export default function DownSheetScanner({fleet,currentEntries,defaultShift,onClose,onImport,handed}:Props){
  /* Asked once, when the scanner opens. A hand-off is for this opening only. */
  const [start]=useState(()=>handedStart(handed,"down-sheet"));
  const [photos,setPhotos]=useState<SelectedPhoto[]>(()=>start.files.slice(0,MAX_FILES).map((file,index)=>({file,url:URL.createObjectURL(file),key:`handed-${index}-${file.name}-${file.lastModified}`})));
@@ -76,7 +74,6 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const imports=useMemo(()=>mergeReviewedRows(rows),[rows]);
  const retainedPages=manual&&rows.some(row=>row.pageNumber>0);
  const copyRows=manual?copyableRecoveryRows(rows):"";
- const activeBusIds=new Set(currentEntries.map(entry=>entry.busId));
  const comingOff=useMemo(()=>manual?[]:scannedSheetRemovals(currentEntries,imports.map(record=>record.busId)),[currentEntries,imports,manual]);
  /* Two different doubts, and only one of them was ever shown.
 
@@ -235,10 +232,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     page." Nothing was holding the page still, so a drag scrolled the Down Sheet
     underneath the modal while the modal itself stayed put. Every other dialog
     in this app locks the page; this one was missed. */
- useEffect(()=>editorOpen?undefined:lockPageScroll("scan-sheet-open"),[editorOpen]);
- // The normal entry editor temporarily takes over the screen. Keep the
- // recovery in memory so closing that editor returns to its photos and rows.
- if(editorOpen)return null;
+ useEffect(()=>lockPageScroll("scan-sheet-open"),[]);
  return <div className="down-shade scan-shade" role="dialog" aria-modal="true" aria-labelledby="scan-title">
   <section className="scan-modal">
    <header className="repair-editor-head"><div><span>PHOTO IMPORT</span><h2 id="scan-title">{PAPER_DOOR}</h2></div><button type="button" onClick={onClose} aria-label="Close">×</button></header>
@@ -246,7 +240,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     {fromPaper&&start.note&&<p className="scan-handed" role="status">{start.note}</p>}
     {fromPaper&&start.warning&&<p className="scan-handed held-back" role="alert">{start.warning}</p>}
     {manual&&<>
-     <p className="scan-error" role="status"><b>{retainedPages?"PHOTO READING INCOMPLETE":"PHOTO READING UNAVAILABLE"}</b><br/>{retainedPages?"Earlier pages supplied the rows marked with a page number. Check those rows against the photos and type or paste any missing buses.":"No photos were automatically read for this draft. Copy the rows you want from the photos below."} Copy checked rows for reference. Use Edit Existing Entry for a bus already on the sheet, or Add Down Bus for a new row.</p>
+     <p className="scan-error" role="status"><b>{retainedPages?"PHOTO READING INCOMPLETE":"PHOTO READING UNAVAILABLE"}</b><br/>{retainedPages?"Earlier pages supplied the rows marked with a page number. Check those rows against the photos and type or paste any missing buses.":"No photos were automatically read for this draft. Copy the rows you want from the photos below."} Copy checked rows before closing. This draft is for reference only.</p>
      {photos.map((photo,index)=><details key={photo.key} className="scan-draft-photo">
       <summary>View page {index+1}</summary>
       <img src={photo.url} alt={`Selected page ${index+1}`}/>
@@ -296,7 +290,6 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
        <label>CATEGORY<select value={row.category in REPAIR_OPTIONS?row.category:"Miscellaneous"} onChange={event=>updateRow(row.key,{category:event.target.value,repair:REPAIR_OPTIONS[event.target.value][0]})}>{Object.keys(REPAIR_OPTIONS).map(category=><option value={category} key={category}>{repairCategoryLabel(category)}</option>)}</select></label>
        <label>REPAIR<select value={repairs.includes(row.repair)?row.repair:repairs[0]} onChange={event=>updateRow(row.key,{repair:event.target.value})}>{repairs.map(repair=><option key={repair}>{repair}</option>)}</select></label>
        <label>MECHANIC / VENDOR<input value={row.assignedTo} onChange={event=>updateRow(row.key,{assignedTo:event.target.value})}/></label>
-       {manual&&activeBusIds.has(row.busId)&&<button className="scan-edit-existing" type="button" onClick={()=>onOpenEditor(row.busId)} aria-label={"Edit existing entry for bus "+row.busNumber}>EDIT EXISTING ENTRY</button>}
        {!manual&&<p className={"scan-band group-"+band}>GOES TO <b>{downSheetGroupLabel(band)}</b></p>}
       </article>})}</div>
      {!manual&&<section className="scan-replacement" aria-label="Buses coming off the Down Sheet">
@@ -306,8 +299,8 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     </>}
     {error&&<p className="scan-error" role="alert">{error}</p>}
    </div>
-   <footer className="repair-editor-actions"><button type="button" onClick={onClose}>CANCEL</button>{manual?<button className="save-repair" type="button" onClick={()=>onOpenEditor()} disabled={busy}>ADD DOWN BUS</button>:
-      rows.length>0&&<button className="save-repair" type="button" onClick={approve} disabled={!imports.length}>IMPORT APPROVED ({imports.length})</button>}</footer>
+   <footer className="repair-editor-actions"><button type="button" onClick={onClose}>{manual?"CLOSE":"CANCEL"}</button>
+      {!manual&&rows.length>0&&<button className="save-repair" type="button" onClick={approve} disabled={!imports.length}>IMPORT APPROVED ({imports.length})</button>}</footer>
   </section>
  </div>;
 }

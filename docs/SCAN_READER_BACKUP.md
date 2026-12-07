@@ -63,16 +63,28 @@ keeps the existing Undo Import behavior.
 When the reader fails, a page has no usable fleet rows, or preparing a
 later photo fails, the scanner keeps the photos and any earlier usable rows,
 with page and line labels. Local upload validation still shows its upload
-or retake error. You can edit those
-rows, check which ones to copy, and type or paste more
+or retake error. You can edit those rows, check which ones to copy, and
+type or paste more
 (`bus | reason | optional mechanic or vendor`, or three tab-separated
-columns). Recovery stays in memory until the scanner closes.
+columns). Recovery stays in memory until the scanner closes. Copy checked
+rows before closing. If clipboard access fails, select the text from the
+copy field or retry. This reference draft has no save action or link into the
+regular entry editor. Its rows and notes are never written to the fleet,
+Down Sheet, import history, or Shop Cloud.
 
-**Edit Existing Entry** opens the regular editor for a matched bus already
-on the sheet, even at 98 active entries. **Add Down Bus** opens it with no
-bus preselected and retains the new-entry capacity limit. Confirm each
-repair in that editor. Closing the editor returns to recovery. The recovery itself has no batch save, removal, Undo record, or
-Shop Cloud write.
+## Separate issue in ordinary editor storage
+
+A synthetic refusal of the fleet write showed that the ordinary Down Sheet
+editor closes while the Down Sheet can still save the changed row. The
+entry editor ignores the result of the fleet write, then advances the page
+state. A separate effect writes the sheet from that state. The existing
+storage services write and announce the two records independently. This
+predates scanner recovery and can leave a sheet card without its fleet
+repair.
+
+Fix that editor separately with a save that keeps the draft and reports a
+refusal until both records are durable. Completion, Undo, and shared
+record reconciliation need their own compatibility checks.
 
 ## Deferred shared batch Undo
 

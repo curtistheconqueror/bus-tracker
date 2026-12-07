@@ -1611,7 +1611,7 @@ test("a footer inside a dialog is not positioned against the viewport, and every
   if (/lockPageScroll\(/.test(source)) assert.match(source, /lockPageScroll\("[a-z-]+"\)/, file + " passes a name");
  }
  // The scanner had no lock at all, which is what let the sheet drag underneath.
- assert.match(scanner, /useEffect\(\(\)=>editorOpen\?undefined:lockPageScroll\("scan-sheet-open"\),\[editorOpen\]\)/);
+ assert.match(scanner, /useEffect\(\(\)=>lockPageScroll\("scan-sheet-open"\),\[\]\)/);
 
  /* 100vh on a phone is TALLER than the visible viewport — the browser chrome
     overlays it — so the modal ran past the bottom of the screen and its action

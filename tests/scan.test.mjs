@@ -567,7 +567,11 @@ test("SCAN SHEET on the screen: it identifies, hands on, and files nothing", asy
   assert.equal(count(code(downPage), /setScannerOpen\(true\)/g), 2, "the scanner opens from the door on this page and from a hand-off off the address, and nowhere else");
   assert.equal(count(code(downPage), /setScannerOpen\(/g), 4, "and is only ever set outright: those two, CLOSE, and the end of an import — a toggle would be a fifth");
   assert.equal(count(code(downPage), /setScannerOpen\(false\)/g), 2);
-  assert.match(downPage, /onImport=\{importScan\} onOpenEditor=\{openRecoveryEditor\} editorOpen=\{Boolean\(editing\)\}/);
+  assert.match(downPage, /onImport=\{importScan\}\/>/);
+  const scanner = await read("../app/down-sheet/_components/down-sheet-scanner.tsx");
+  assert.doesNotMatch(code(scanner), /onOpenEditor|editorOpen|saveEntry/);
+  assert.match(scanner, /COPY CHECKED ROWS/);
+  assert.match(scanner, /\{!manual&&rows\.length>0&&<button[^>]+onClick=\{approve\}/);
   assert.doesNotMatch(code(downPage), /addManualScan|manual-scan-storage/);
   /* The name is drawn from the one constant by everything that says it: the
      button, the box it opens, the Down Sheet scanner's own heading, and what

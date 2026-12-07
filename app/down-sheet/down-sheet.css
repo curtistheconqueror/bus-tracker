@@ -573,7 +573,6 @@ html.down-editor-open,body.down-editor-open{overflow:hidden;overscroll-behavior:
    seventh column squeezed in beside MECHANIC / VENDOR. */
 .scan-row .scan-band{grid-column:1/-1;margin:2px 0 0;padding:4px 8px;border-radius:5px;background:#eef2f8;color:#4a5c77;font-size:7px;font-weight:900;letter-spacing:.5px}
 .scan-row .scan-band b{font-size:9px;font-weight:900}
-.scan-row .scan-edit-existing{grid-column:1/-1;justify-self:start;min-height:44px;padding:6px 10px;border:1px solid #aebcd1;border-radius:5px;background:#f4f7fb;color:#314a6d;font-size:11px;font-weight:900;cursor:pointer}
 .scan-row .scan-band.group-off-property{background:#f7e7c8;color:#6f4400}
 .scan-row .scan-band.group-scheduled{background:#d9efdf;color:#17552b}
 .scan-row .scan-band.group-unscheduled{background:#f8dcda;color:#7f1d18}
