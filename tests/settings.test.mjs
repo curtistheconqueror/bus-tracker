@@ -225,7 +225,7 @@ test("Fixed Repairs is a fourth offline workflow with carried defect data and ed
      one never asks for it again. The new icon in Version 186 changed
      favicon.svg and the manifest without renaming either, which is why that
      release bumped this line too. */
-  assert.match(worker,/CACHE_NAME = "pace-bus-tracker-shell-v8"/);
+  assert.match(worker,/CACHE_NAME = "pace-bus-tracker-shell-v9"/);
   assert.match(catalog,/completedBy\?:string/);
   assert.match(catalog,/conditionNotDuplicated\?:boolean/);
   const response=await render("/fixed-repairs");

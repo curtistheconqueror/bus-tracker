@@ -106,7 +106,7 @@ test("installs and caches an offline app shell", async () => {
   assert.match(worker, /cacheAppShell/);
   assert.match(worker, /html\.matchAll/);
   assert.match(worker, /request\.mode === "navigate"/);
-  assert.match(worker, /caches\.match\("\/"\)/);
+  assert.match(worker, /cache\.match\(cacheKey\("\/"\)\)/);
   assert.match(worker, /\/fixed-repairs/);
 });
 
@@ -1086,14 +1086,18 @@ test("the offline shell install is all-or-nothing", async () => {
     network-first and caches each page as somebody visits it online, so the
     hole closes for pages they walk to and never for the ones they do not —
     and the ones they do not are the entire reason this file exists. */
- const install=async(failing,notOk=[])=>{
+ const install=async(failing,notOk=[],failWrite=false)=>{
   const previousName="pace-bus-tracker-shell-previous";
-  const previousPages=new Map([["/incidents",{}],["/shop-talk",{}]]);
+  const previousPages=new Map([["/",{label:"old home"}],["/incidents",{label:"old incidents"}]]);
   const listeners={},store=new Map([[previousName,previousPages]]);
   const cacheApi={
    open:async name=>{if(!store.has(name))store.set(name,new Map());const held=store.get(name);
-    return {put:async(key,value)=>held.set(typeof key==="string"?key:key.url,value),keys:async()=>[...held.keys()]}},
-   keys:async()=>[...store.keys()],delete:async name=>store.delete(name),match:async()=>undefined,
+    return {put:async(key,value)=>{
+     if(failWrite&&key.endsWith("/incidents"))throw new DOMException("Injected cache write failure","QuotaExceededError");
+     held.set(key,value);
+    },match:async key=>held.get(key)}},
+   keys:async()=>[...store.keys()],delete:async name=>store.delete(name),
+   match:async key=>[...store.values()].find(cache=>cache.has(key))?.get(key),
   };
   let activated=false;
   const worker={addEventListener:(type,fn)=>{listeners[type]=fn},skipWaiting:async()=>{activated=true},
@@ -1119,7 +1123,11 @@ test("the offline shell install is all-or-nothing", async () => {
   let error;
   try{await waited}catch(reason){error=reason}
   const held=store.get(cacheName);
-  return {failed:Boolean(error),error,activated,pages:held?[...held.keys()].filter(key=>!key.startsWith("/assets")&&!key.includes(".")):[],
+  const pages=held?[...held.keys()].map(key=>key.replace(/^\/\.fleetstep-cache\/[^/]+/,""))
+   .filter(key=>!key.startsWith("/assets")&&!key.includes(".")):[];
+  // The v7 worker's navigation fallback searched all caches by request path.
+  const legacyShopTalk=await cacheApi.match("/shop-talk")||await cacheApi.match("/");
+  return {failed:Boolean(error),error,activated,pages,legacyShopTalk,
    previousPages:[...(store.get(previousName)?.keys()??[])]};
  };
 
@@ -1146,8 +1154,14 @@ test("the offline shell install is all-or-nothing", async () => {
   assert.equal(notOk.error?.message,"Could not cache required page "+path+" (HTTP 503)");
   assert.equal(notOk.activated,false,"the incomplete shell cannot replace the previous one");
   assert.deepEqual(notOk.pages,[],"a rejected HTTP response must leave no new pages in Cache Storage");
-  assert.deepEqual(notOk.previousPages,["/incidents","/shop-talk"]);
+  assert.deepEqual(notOk.previousPages,["/","/incidents"]);
  }
+ const writeFailure=await install([],[],true);
+ assert.equal(writeFailure.error?.name,"QuotaExceededError");
+ assert.equal(writeFailure.activated,false);
+ assert.ok(writeFailure.pages.includes("/shop-talk"),"the staged page was actually written");
+ assert.equal(writeFailure.legacyShopTalk?.label,"old home","v7 cannot read the staged page");
+ assert.deepEqual(writeFailure.previousPages,["/","/incidents"]);
  const optional=await installNotOk(["/favicon.svg"]);
  assert.equal(optional.failed,false,"an optional asset can be fetched when the page needs it");
  assert.equal(optional.activated,true);

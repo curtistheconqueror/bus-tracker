@@ -151,7 +151,7 @@ test("production client contains the worker, compiled engine, and model at same-
 
 test("the scanner shell cache replaces the previous cache without touching unrelated caches", async () => {
   const script = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
-  const cacheNames = new Set(["pace-bus-tracker-shell-v7", "pace-bus-tracker-shell-v8", "unrelated"]);
+  const cacheNames = new Set(["pace-bus-tracker-shell-v7", "pace-bus-tracker-shell-v9", "unrelated"]);
   const handlers = new Map();
   let claimed = false;
   runInNewContext(script, {
@@ -167,6 +167,6 @@ test("the scanner shell cache replaces the previous cache without touching unrel
   let activation;
   handlers.get("activate")({ waitUntil: task => { activation = task; } });
   await activation;
-  assert.deepEqual([...cacheNames], ["pace-bus-tracker-shell-v8", "unrelated"]);
+  assert.deepEqual([...cacheNames], ["pace-bus-tracker-shell-v9", "unrelated"]);
   assert.equal(claimed, true);
 });
