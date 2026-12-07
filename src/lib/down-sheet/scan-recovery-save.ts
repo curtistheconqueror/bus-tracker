@@ -10,7 +10,7 @@ type Entry = {
   category: string; repair: string; customReason: string; assignedTo: string;
   timeEstimate?: RepairTimeEstimate; repairItems?: DownSheetRepairItem[];
 };
-type Bus = { id: string; n: string; s: string };
+type Bus = { id: string; n: string; s: string; roadcall?: boolean };
 export type RecoverySelection = Pick<ReviewedScanRow, "busId" | "busNumber" | "reason" | "category" | "repair" | "assignedTo">;
 export type RecoveryChange = {
   busNumber: string; busId: string; entryId: string | null; fields: RepairFields; assignedTo: string;
@@ -41,6 +41,10 @@ export function planDownSheetRecovery(entries: readonly Entry[], fleet: readonly
       continue;
     }
     const current = existing[0];
+    if (!current && bus[0].roadcall) {
+      reject("Add this pending road call through Add Down Bus so its status is updated with the sheet entry.");
+      continue;
+    }
     if (current && row.assignedTo.trim() && row.assignedTo.trim() !== (current.assignedTo || "")) {
       reject("Clear the draft assignee to keep the existing assignment, or change the assignment in the normal editor.");
     }
@@ -63,7 +67,9 @@ export function planDownSheetRecovery(entries: readonly Entry[], fleet: readonly
     changes.push({
       busNumber: row.busNumber, busId: row.busId, entryId: current?.id ?? null, fields,
       assignedTo: current ? current.assignedTo : row.assignedTo.trim(),
-      newAssignmentType: !current && DOWN_SHEET_VENDORS.some(([pattern]) => pattern.test(row.assignedTo)) ? "Vendor" : "Mechanic",
+      newAssignmentType: !current && DOWN_SHEET_VENDORS.some(([, name]) =>
+        name === row.assignedTo.trim().replace(/\s+/g, " ").toUpperCase() ||
+        (name === "BUS & TRUCK" && /^bus\s+and\s+truck$/i.test(row.assignedTo.trim()))) ? "Vendor" : "Mechanic",
       priorAssignee: current?.assignedTo ?? "",
       ...(current ? { existingRepair: previous.map(item => [item.repair, item.details].filter(Boolean).join(" — ")).join(" / ") } : {}),
     });

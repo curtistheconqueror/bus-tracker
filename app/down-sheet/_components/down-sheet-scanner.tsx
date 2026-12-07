@@ -200,17 +200,21 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
   if(!result)return;
   const next=localReviewRows(result.candidates);
   // Preserve review edits and selections. A crop can add previously missed buses from this page.
-  const seen=new Set(rows.filter(row=>row.pageNumber===index+1).map(row=>row.busNumber));
+  const keyFor=(row:ReviewedScanRow)=>JSON.stringify([
+   row.busNumber,row.lineNumber,row.reason.trim().toLowerCase(),row.assignedTo.trim().toLowerCase(),row.category,row.repair,
+  ]);
+  const seen=new Set(rows.filter(row=>row.pageNumber===index+1).map(keyFor));
   const additional=next.filter(row=>{
-   if(seen.has(row.busNumber))return false;
-   seen.add(row.busNumber);
+   const key=keyFor(row);
+   if(seen.has(key))return false;
+   seen.add(key);
    return true;
   });
   invalidateCopy();
   setRows(current=>[...current,...additional]);
   setLocalWarnings(current=>[...current.filter(warning=>warning.page!==index+1),...result.warnings,
    {page:index+1,message:additional.length?`Crop added ${additional.length} unchecked rows. Existing review rows were kept.`
-    :"The crop found no new buses. Existing review rows were kept."}]);
+    :"The crop found no new rows. Existing review rows were kept."}]);
   setLocalTried(true);setLocalRowCount(count=>count+additional.length);
   setRecoveryPhotoKeys(photos.map(photo=>photo.key));
   setBusy(false);setProgress("");
@@ -226,6 +230,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
   const stopped=new Promise<never>((_,reject)=>signal.addEventListener("abort",()=>reject(new DOMException("Scan stopped","AbortError")),{once:true}));
   stopped.catch(()=>{});
   let recoverable=false;
+  let useLocalReader=true;
   let pageIndex=0;
   const scanned:ScannedDownSheetRow[]=[];
   invalidateCopy();setBusy(true);setError("");
@@ -244,7 +249,8 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     let payload:{rows?:unknown;error?:string}={};
     try{payload=(await response.json() as typeof payload)||{}}catch{}
     if(!response.ok){
-     recoverable=response.status>=500||response.status===422;
+     useLocalReader=response.status>=500||response.status===422;
+     recoverable=useLocalReader||scanned.length>0;
      if(response.status===413)throw new Error(`Page ${index+1} is still too large. Retake it closer to the sheet.`);
      throw new Error(payload.error||`Page ${index+1} could not be processed.`);
     }
@@ -264,7 +270,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
    // A failed retry must not replace edited recovery rows with another partial read.
    if((!manual||!rows.length)&&recover){
     window.clearTimeout(timer);
-    const local=await readOnDevice(pageIndex);
+    const local=useLocalReader?await readOnDevice(pageIndex):{candidates:[],warnings:[]};
     if(!local)return;
     setLocalWarnings(local.warnings);setLocalTried(true);setLocalRowCount(local.candidates.length);
     setRecoveryPhotoKeys(photos.map(photo=>photo.key));

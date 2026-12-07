@@ -1,3 +1,5 @@
+import { preserveRecoveryMembership, RECOVERY_UNDO_FIELD } from "../down-sheet/scan-recovery-patches.ts";
+
 export const FLEET_STORAGE_KEY="pace-board-v1";
 export const FLEET_STORAGE_VERSION=4;
 export const DOWN_SHEET_STORAGE_KEY="pace-down-sheet-v1";
@@ -195,13 +197,19 @@ function announceWrite(key:string){
 export function writeFleetStorageResult<T>(storage:StorageWriter,buses:T[],options:FleetWriteOptions={}):StorageWriteResult{
  const raw=storage.getItem(FLEET_STORAGE_KEY),current=readFleetPayload<T>(raw);
  if(raw!==null&&(!current.valid||!current.supported))return {ok:false,reason:"unreadable"};
+ const sheet=readDownSheetPayload<{id:string;busId:string;workflow?:string}>(storage.getItem(DOWN_SHEET_STORAGE_KEY));
+ const durable=sheet.valid&&sheet.supported&&sheet.envelope[RECOVERY_UNDO_FIELD]
+  ?preserveRecoveryMembership(buses,current.buses,sheet.entries,sheet.envelope,(a,b)=>sameStoredUndoSnapshot(JSON.stringify(a),JSON.stringify(b)))
+  :buses;
+ const serialized=serializeFleetPayload(durable,current.envelope);
+ if(durable!==buses&&serialized===raw)return OK;
  const currentDefects=fleetDefectCount(current.buses),nextDefects=fleetDefectCount(buses),bulkLoss=currentDefects-nextDefects>=5||current.buses.length-buses.length>=5;
  if(raw!==null&&bulkLoss&&!options.allowBulkDefectLoss){saveFleetRecoverySnapshot(storage,raw,current.buses);warnBulkLoss(currentDefects,nextDefects,current.buses.length,buses.length);return {ok:false,reason:"bulk-loss"}}
  if(raw!==null&&!options.skipRecoverySnapshot){
   const snapshot=saveFleetRecoverySnapshot(storage,raw,current.buses);
   if(!snapshot.ok)return snapshot;
  }
- try{storage.setItem(FLEET_STORAGE_KEY,serializeFleetPayload(buses,current.envelope));announceWrite(FLEET_STORAGE_KEY);return OK}
+ try{storage.setItem(FLEET_STORAGE_KEY,serialized);announceWrite(FLEET_STORAGE_KEY);return OK}
  catch(error){return {ok:false,reason:isQuotaError(error)?"storage-full":"failed"}}
 }
 

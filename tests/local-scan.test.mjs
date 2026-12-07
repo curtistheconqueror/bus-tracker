@@ -80,6 +80,24 @@ test("sparse rows follow a sloping bus column and omit a crossed row and a total
   assert.equal(localBusColumn([w("90011", 90, 100), w("90012", 260, 139), w("90013", 305, 205)], 950), null);
 });
 
+test("sparse OCR keeps reasons on their rows and reads separate statuses in a grouped word", () => {
+  const w = (text, x, y) => ({ ...word(text, x), y, width: 55, height: 16 });
+  const words = [
+    w("01", 70, 95), w("90011", 132, 95), w("Brake", 320, 95),
+    w("02", 70, 115), w("90012", 132, 115), w("Door", 320, 115),
+    w("IDOT", 130, 165), w("90014(READY)/90015(FAILED)", 330, 165),
+    w("04", 70, 210), w("90013", 132, 210), w("Coolant", 320, 210),
+    w("Total", 205, 250), w("90077", 330, 250),
+  ];
+  const column = localBusColumn(words, 960);
+  assert.ok(column);
+  const { rows } = localLooseDraft(words, column, 960, 1, "2nd", () => false);
+  assert.deepEqual(rows.map(r => [r.busNumber, r.reason]), [
+    ["90011", "Brake"], ["90012", "Door"], ["90014", "IDOT - READY"],
+    ["90015", "IDOT - FAILED"], ["90013", "Coolant"],
+  ]);
+});
+
 test("production client contains the worker, compiled engine, and model at same-origin paths", async () => {
   await Promise.all(["worker.min.js", "tesseract-core-lstm.wasm.js", "eng.traineddata.gz", "LICENSE"]
     .map(file => access(new URL("../dist/client/offline-sheet-ocr-v1/" + file, import.meta.url))));

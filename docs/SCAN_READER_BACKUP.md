@@ -83,7 +83,7 @@ number column and a few recognizable grouped rows. These candidates start
 unchecked. Compare each reason with the paper, enter the assignment, and
 check the photo for missing, crossed-out or handwritten rows.
 Open **View or adjust page** to crop or rotate a retained photo, then choose
-**Read crop on device**. That second read adds newly found unchecked buses
+**Read crop on device**. That second read adds newly found unchecked rows
 for that page and keeps existing edits and checkboxes. The cropped image stays
 on the device.
 
@@ -94,11 +94,17 @@ Existing repair history and assignments are kept. An explicit reassignment
 belongs in the normal editor. Confirm writes the Down Sheet and its fallback
 Undo data together, without changing fleet defects or locations or recording
 a sheet replacement. Cancel returns to the draft without a record write.
+A pending road call needs **Add Down Bus** because it also changes fleet
+status. Fallback keeps the draft available so the operator can copy those rows.
 **Undo Fallback Save** reverses unchanged rows from the last such save and
 keeps later unrelated sheet edits. If a saved row changed or a newer save
 replaced the displayed Undo, Undo stops and keeps the sheet and snapshot.
-A fleet write can persist the membership flag for a newly added bus.
-Undo then stops because that flag could also reflect an operator's fleet edit.
+The map displays the membership flag from the sheet. While a fallback
+addition is unchanged and is the only active entry for its bus, ordinary
+fleet writes keep the prior durable flag and save other fleet fields as usual.
+An explicit membership change updates the sheet and invalidates that row's
+Undo snapshot. Undo also stops if an older client has already persisted a
+conflicting flag, or if the fleet identity or active sheet rows changed.
 
 A device configured now or previously for Shop Cloud can copy the reviewed
 rows. The fallback save and Undo require local storage because shared Undo
@@ -120,6 +126,22 @@ refusal until both records are durable. Completion, Undo, and shared
 record reconciliation need their own compatibility checks.
 
 ## Deferred shared batch Undo
+
+Shop Cloud push sends buses, defects and sheet rows in separate requests.
+It uses timestamp-based upserts, with tombstone updates keyed by row ID.
+There is no current operation that compares all reviewed row revisions, saves
+only their selected changes, and binds a reversible receipt in one transaction.
+A missing local addition also does not withdraw a shared row after a push.
+
+A shared version needs a server-side transaction scoped to one shop. The
+confirm step should carry expected row revisions and fleet identities, apply
+only additions or reviewed repair fields, and record an idempotent receipt.
+The inverse should verify those same rows still have the receipt's revisions,
+reverse only that operation, and refuse the entire Undo on conflict. Reversing
+a new row across devices needs an explicit conditional withdrawal that other
+clients honor. Ordinary cloud push and pull must recognize the result without
+replaying an older queued row. Test with two devices, an offline queued edit,
+retries after a lost response, and conflicts both before and after Confirm.
 
 The previous PR prototype reproduced a defect resurrection, a stale
 restoration, and deletion of a newer sheet edit in a synthetic Shop Cloud

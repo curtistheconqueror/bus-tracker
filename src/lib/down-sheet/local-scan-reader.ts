@@ -1,4 +1,5 @@
-import { createWorker, OEM, PSM, type Worker as OcrWorker } from "tesseract.js";
+import { PSM } from "tesseract.js";
+import { startLocalOcrWorker, type LocalOcrWorker } from "./local-ocr-worker.ts";
 import { localBusColumn, localLooseDraft, localStripDraft, type LocalScanWarning, type PositionedWord } from "./local-scan-layout.ts";
 import type { ScannedDownSheetRow } from "./down-sheet-scan-import.ts";
 
@@ -109,7 +110,7 @@ function crossedWord(gray: Uint8Array, width: number, height: number, word: Posi
  * occupied gaps along the detected number column, without reading new characters
  * into its neighboring reason cells. */
 async function fillNumberGaps(
-  worker: OcrWorker, image: HTMLCanvasElement, gray: Uint8Array, all: PositionedWord[],
+  worker: LocalOcrWorker, image: HTMLCanvasElement, gray: Uint8Array, all: PositionedWord[],
   column: NonNullable<ReturnType<typeof localBusColumn>>, signal: AbortSignal,
 ) {
   const { width, height } = image;
@@ -126,7 +127,7 @@ async function fillNumberGaps(
     heights[y] = Number(ink >= half * .4 && ink < half * 1.48);
   }
   const found: PositionedWord[] = [];
-  await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+  await worker.setMode(PSM.SINGLE_LINE);
   let last = -99, top = -1, tries = 0;
   for (let y = 0; y <= height + 4 && tries < 32; y++) {
     if (heights[y]) {
@@ -148,8 +149,8 @@ async function fillNumberGaps(
     const w = Math.min(width - gx, 2 * half), gh = Math.min(height - gy, h + 4);
     const strip = canvas(w * 2 + 20, gh * 2 + 20);
     strip.context.drawImage(image, gx, gy, w, gh, 10, 10, w * 2, gh * 2);
-    const { data } = await worker.recognize(strip.image, {}, { text: false, tsv: true });
-    const candidate = words(data.tsv ?? "").find(word => /^\d{5}$/.test(word.text) && word.confidence >= 70);
+    const tsv = await worker.recognize(strip.image);
+    const candidate = words(tsv).find(word => /^\d{5}$/.test(word.text) && word.confidence >= 70);
     if (!candidate) continue;
     const position = { ...candidate, x: gx + (candidate.x - 10) / 2, y: gy + (candidate.y - 10) / 2,
       width: candidate.width / 2, height: candidate.height / 2 };
@@ -159,14 +160,14 @@ async function fillNumberGaps(
 }
 
 async function readLoosePage(
-  worker: OcrWorker, source: ReturnType<typeof canvas>, page: number, shift: string, signal: AbortSignal,
+  worker: LocalOcrWorker, source: ReturnType<typeof canvas>, page: number, shift: string, signal: AbortSignal,
 ) {
   const { image, context } = source;
   const { width, height } = image;
-  await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
-  const { data } = await worker.recognize(image, {}, { text: false, tsv: true });
+  await worker.setMode(PSM.SPARSE_TEXT);
+  const tsv = await worker.recognize(image);
   signal.throwIfAborted();
-  const all = words(data.tsv ?? "");
+  const all = words(tsv);
   const column = localBusColumn(all, width);
   if (!column) return { rows: [], warnings: [{ page, message: "Could not find a readable bus column. Check the photo and try adjusting its crop or rotation." }] };
   column.anchors.sort((a, b) => a.y - b.y);
@@ -177,7 +178,7 @@ async function readLoosePage(
   return draft;
 }
 
-async function readPage(worker: OcrWorker, photo: File, page: number, shift: string, signal: AbortSignal, crop?: LocalPhotoCrop) {
+async function readPage(worker: LocalOcrWorker, photo: File, page: number, shift: string, signal: AbortSignal, crop?: LocalPhotoCrop) {
   const decoded = await createImageBitmap(photo);
   let original: ReturnType<typeof canvas>;
   try {
@@ -211,7 +212,7 @@ async function readPage(worker: OcrWorker, photo: File, page: number, shift: str
   if (vertical.length !== 5 || vertical.some((x, i) => i > 0 && x - vertical[i - 1] < 30)) return loose();
 
   const [left, number, reason, assignment, right] = vertical;
-  await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+  await worker.setMode(PSM.SINGLE_LINE);
   for (let i = 1; i < horizontal.length - 1; i++) {
     signal.throwIfAborted();
     const top = horizontal[i] + 4, bottom = horizontal[i + 1] - 4;
@@ -236,8 +237,8 @@ async function readPage(worker: OcrWorker, photo: File, page: number, shift: str
     strip.context.drawImage(image, left + 4, top, right - left - 8, bottom - top, 10, 10, right - left - 8, bottom - top);
     const relative = (x: number) => x - left + 6;
     for (const x of [number, reason, assignment]) strip.context.fillRect(relative(x) - 3, 10, 7, bottom - top);
-    const { data } = await worker.recognize(strip.image, {}, { text: false, tsv: true });
-    const result = localStripDraft(words(data.tsv ?? ""), [relative(number), relative(reason), relative(assignment)],
+    const tsv = await worker.recognize(strip.image);
+    const result = localStripDraft(words(tsv), [relative(number), relative(reason), relative(assignment)],
       longestStroke >= (assignment - number) * .19, page, shift);
     rows.push(...result.rows);
     warnings.push(...result.warnings);
@@ -254,22 +255,8 @@ export async function readLocalDownSheet(
   adjustment?: LocalPhotoCrop,
 ) {
   const root = new URL(ASSETS, window.location.origin).href;
-  let worker: OcrWorker | undefined;
-  let failStartup: (reason: unknown) => void = () => {};
-  const startupFailed = new Promise<never>((_, reject) => { failStartup = reject; });
-  const abort = () => { void worker?.terminate(); };
-  signal.addEventListener("abort", abort, { once: true });
+  const worker = await startLocalOcrWorker(root, signal);
   try {
-    signal.throwIfAborted();
-    const ready = createWorker("eng", OEM.LSTM_ONLY, {
-      workerPath: root + "worker.min.js", corePath: root + "tesseract-core-lstm.wasm.js",
-      langPath: root, workerBlobURL: false, cacheMethod: "none", errorHandler: failStartup,
-    }).then(async started => {
-      if (signal.aborted) await started.terminate();
-      signal.throwIfAborted();
-      return started;
-    });
-    worker = await Promise.race([ready, startupFailed]);
     for (let index = start; index < (adjustment ? start + 1 : photos.length); index++) {
       signal.throwIfAborted();
       const page = index + 1;
@@ -282,7 +269,6 @@ export async function readLocalDownSheet(
       }
     }
   } finally {
-    signal.removeEventListener("abort", abort);
-    await worker?.terminate();
+    worker.terminate();
   }
 }

@@ -15,6 +15,10 @@ function removeCandidateIds(text: string, candidates: string[]) {
     (match, id: string) => ids.has(id) ? " " : match).replace(/\s+/g, " ").trim();
 }
 
+function markerFor(text: string, busNumber: string) {
+  return new RegExp("\\b" + busNumber + "\\b\\s*[([]\\s*([^)\\]]+)").exec(text)?.[1].trim();
+}
+
 function inspectionPick(reason: string) {
   const code = /\bA\s*[-–]?\s*(15|21)\b/i.exec(reason)?.[1];
   return code ? { category: "Inspection", repair: "A-" + code } :
@@ -48,7 +52,7 @@ export function localStripDraft(words: LocalWord[], columns: [number, number, nu
 
   const shared = removeCandidateIds(listed.length ? reasonText : [busText, reasonText].join(" "), candidates);
   for (const busNumber of candidates) {
-    const suffix = new RegExp("\\b" + busNumber + "\\b\\s*[([]\\s*([^)\\]]+)").exec(busText + " " + reasonText)?.[1].trim();
+    const suffix = markerFor(busText + " " + reasonText, busNumber);
     const reason = suffix ? [shared, suffix].filter(Boolean).join(" - ") : shared;
     const inspection = inspectionPick(reason);
     const pick = inspection ?? catalogPickFromWords(reason);
@@ -105,24 +109,40 @@ export function localLooseDraft(
   const grouped = new Map<PositionedWord, PositionedWord[]>();
   const ids = words.filter(word => busIds(word.text).length > 0 && word.confidence >= 65);
   const main = ids.filter(word => Math.abs(word.x - column.at(word.y)) < column.wordWidth * .48);
-  const lastMain = Math.max(...main.map(word => word.y));
   for (const word of ids) {
     if (main.includes(word)) {
       grouped.set(word, [word]);
       continue;
     }
-    if (word.y < lastMain + column.wordHeight * 1.15 || word.x < column.at(word.y)) continue;
+    if (word.x < column.at(word.y)) continue;
+    if (main.some(bus => Math.abs(word.y - bus.y) < column.wordHeight * 1.1)) continue;
     const group = [...grouped.keys()].find(key => !main.includes(key) && Math.abs(key.y - word.y) < column.wordHeight * .8);
     if (group) grouped.get(group)?.push(word);
     else grouped.set(word, [word]);
   }
 
+  // Project ink toward its bus column to compare row baselines. Infer a local
+  // slope from nearby left-side printed line numbers where available.
+  const baselines = main.map(bus => {
+    const line = words.find(w => /^\d{1,2}[.:]?$/.test(w.text) && bus.x - w.x > bus.width * .65 &&
+      bus.x - w.x < bus.width * 2 && Math.abs(bus.y - w.y) < column.wordHeight * .6);
+    return { y: bus.y, slope: line ? (bus.y - line.y) / (bus.x - line.x) : null };
+  }).filter((item): item is {y:number;slope:number} => item.slope !== null && Math.abs(item.slope) <= .11);
+  const candidateWords = new Set([...grouped.values()].flat());
+  const slopes = new Map([...grouped.keys()].map(bus => {
+    const nearby = baselines.filter(line => Math.abs(line.y - bus.y) < column.wordHeight * 12);
+    return [bus, nearby.length ? median(nearby.map(line => line.slope)) : -.025];
+  }));
+  const delta = (word: PositionedWord, bus: PositionedWord) => word.y - bus.y - (word.x - bus.x) * (slopes.get(bus) ?? 0);
+  const groupAnchors = [...slopes.keys()];
   for (const [anchor, busWords] of grouped) {
     const inMain = main.includes(anchor);
-    const nearby = words.filter(word => word !== anchor && !busWords.includes(word) &&
-      word.y > anchor.y - column.wordHeight * .8 - Math.max(0, word.x - anchor.x) * .07 &&
-      word.y < anchor.y + column.wordHeight * (inMain ? .75 : 1.2) &&
-      !main.some(other => other !== anchor && Math.abs(word.y - other.y) < Math.abs(word.y - anchor.y) && word.x < other.x + other.width));
+    const nearby = words.filter(word => {
+      if (candidateWords.has(word)) return false;
+      const distance = delta(word, anchor);
+      if (distance <= -column.wordHeight * .9 || distance >= column.wordHeight * (inMain ? .9 : 1.2)) return false;
+      return !groupAnchors.some(other => other !== anchor && Math.abs(delta(word, other)) < Math.abs(distance));
+    });
     const printed = nearby.find(word => /^\d{1,2}[.:]?$/.test(word.text) &&
       word.x < column.at(word.y) - column.wordWidth * .65 && Math.abs(word.y - anchor.y) < column.wordHeight * .75);
     const lineNumber = printed?.text.replace(/\D/g, "") ?? "";
@@ -132,7 +152,7 @@ export function localLooseDraft(
     const reasonWords = text.filter(word => word.x < width * .78);
     // A left-side group heading can wrap below its bus list, as with "No Heat".
     const nextGroup = [...grouped.keys()].filter(word => word.y > anchor.y).reduce((next, word) => Math.min(next, word.y), Infinity);
-    const continuation = !inMain ? words.filter(word => word.x >= column.at(word.y) - column.wordWidth * .75 &&
+    const continuation = !inMain ? words.filter(word => !reasonWords.includes(word) && word.x >= column.at(word.y) - column.wordWidth * .75 &&
       word.x < anchor.x - anchor.width / 2 && word.y >= anchor.y + column.wordHeight * 1.2 &&
       word.y < Math.min(nextGroup - column.wordHeight, anchor.y + column.wordHeight * 2.2) &&
       word.confidence >= 60 && /^[A-Za-z]+$/.test(word.text)) : [];
@@ -148,8 +168,8 @@ export function localLooseDraft(
       continue;
     }
     for (const busWord of busWords) {
-      const suffix = /[([]\s*(READY|FAILED)\b/i.exec(busWord.text)?.[1];
       for (const busNumber of busIds(busWord.text)) {
+        const suffix = markerFor(busWord.text, busNumber);
         rows.push({
           pageNumber: page, lineNumber, busNumber,
           reason: [reason, suffix].filter(Boolean).join(" - "), assignedTo: "",
