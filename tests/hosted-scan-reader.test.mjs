@@ -299,13 +299,18 @@ test("recovery copy and paste retain blank cells without shifting the other fiel
   assert.equal(parseManualScanDraft("90024\t\t\tCooling System", "1st").rows[0].repair, "");
 });
 
-test("a clipboard row with only a bus number stays blank and can be copied again", () => {
+test("blank reviewed fields round-trip, while a framed row missing cells is rejected", () => {
   const fleet = [{ id: "fixture-11", n: "90011" }];
-  for (const copied of [clipboardHeader + "\n90011", recoveryHeader + "\n90011\n" + recoveryEnd + "1"]) {
+  const complete = recoveryHeader + "\n90011\t\t\t\t\n" + recoveryEnd + "1";
+  for (const copied of [clipboardHeader + "\n90011", complete]) {
     const { rows } = parseManualScanDraft(copied, "1st");
     const reviewed = reviewManualDraftRows(rows, fleet);
     assert.deepEqual([reviewed[0].reason, reviewed[0].category, reviewed[0].repair], ["", "", ""]);
-    assert.equal(copyableRecoveryRows(reviewed), recoveryHeader + "\n90011\t\t\t\t\n" + recoveryEnd + "1");
+    assert.equal(copyableRecoveryRows(reviewed), complete);
+  }
+  for (const row of ["90011", "90011\tBrake note", "90011\tBrake note\tMechanic\tBrakes"]) {
+    assert.match(parseManualScanDraft([recoveryHeader, row, recoveryEnd + "1"].join("\n"), "1st").problem,
+      /copied draft is incomplete/i);
   }
 });
 

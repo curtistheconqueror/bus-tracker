@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { access } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import { localBusColumn, localLooseDraft, localStripDraft } from "../src/lib/down-sheet/local-scan-layout.ts";
 
 const columns = [100, 300, 800];
@@ -98,7 +99,47 @@ test("sparse OCR keeps reasons on their rows and reads separate statuses in a gr
   ]);
 });
 
+test("sparse OCR associates separated READY and FAILED annotations with their own buses", () => {
+  const w = (text, x, y) => ({ ...word(text, x), y, width: 45, height: 16 });
+  const words = [
+    w("90011", 132, 95), w("Brake", 320, 95),
+    w("90012", 132, 115), w("Door", 320, 115),
+    w("IDOT", 130, 165), w("90014", 310, 165), w("(READY)", 363, 165),
+    w("90015", 426, 165), w("[FAILED]", 479, 165),
+    w("90013", 132, 210), w("Coolant", 320, 210),
+  ];
+  const column = localBusColumn(words, 960);
+  assert.ok(column);
+  const { rows } = localLooseDraft(words, column, 960, 1, "2nd", () => false);
+  assert.deepEqual(rows.filter(row => ["90014", "90015"].includes(row.busNumber))
+    .map(row => [row.busNumber, row.reason, row.repair]), [
+    ["90014", "IDOT - READY", "IDOT Prep"], ["90015", "IDOT - FAILED", "IDOT Prep"],
+  ]);
+});
+
 test("production client contains the worker, compiled engine, and model at same-origin paths", async () => {
   await Promise.all(["worker.min.js", "tesseract-core-lstm.wasm.js", "eng.traineddata.gz", "LICENSE"]
     .map(file => access(new URL("../dist/client/offline-sheet-ocr-v1/" + file, import.meta.url))));
+});
+
+test("the scanner shell cache replaces the previous cache without touching unrelated caches", async () => {
+  const script = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
+  const cacheNames = new Set(["pace-bus-tracker-shell-v7", "pace-bus-tracker-shell-v8", "unrelated"]);
+  const handlers = new Map();
+  let claimed = false;
+  runInNewContext(script, {
+    self: {
+      addEventListener: (type, handler) => handlers.set(type, handler),
+      clients: { claim: async () => { claimed = true; } },
+    },
+    caches: {
+      keys: async () => [...cacheNames],
+      delete: async name => cacheNames.delete(name),
+    },
+  });
+  let activation;
+  handlers.get("activate")({ waitUntil: task => { activation = task; } });
+  await activation;
+  assert.deepEqual([...cacheNames], ["pace-bus-tracker-shell-v8", "unrelated"]);
+  assert.equal(claimed, true);
 });

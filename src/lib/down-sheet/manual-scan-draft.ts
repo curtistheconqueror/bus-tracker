@@ -54,6 +54,7 @@ export function parseManualScanDraft(
     const cells = line.split(clipboard || tabular ? "\t" : "|");
     // A spreadsheet may pad data rows to the width of the framed draft header.
     if (framed && cells.length === 6 && cells[5] === "") cells.pop();
+    if (framed && cells.length !== 5) return { problem: INCOMPLETE_COPY };
     const rawFields = cells.map(field => field.trim());
     let fields: string[];
     try {

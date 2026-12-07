@@ -87,6 +87,12 @@ Open **View or adjust page** to crop or rotate a retained photo, then choose
 unchecked rows. Compare any repeated reads with the photo and keep distinct
 repairs for the same bus. The cropped image stays on the device.
 
+The bundled OCR worker, engine and model use one versioned path in the
+app shell cache. When changing any of those
+bundled files, advance both the OCR path and the shell cache name so older
+clients cannot mix old and new files. Rolling back to the prior shell cache
+name purges this release's cached files when its worker activates.
+
 **Copy-only staging option.** Copy the checked rows before closing the scanner.
 Use **Add Down Bus** for a new entry or open the bus's existing Down Sheet
 entry and add the selected repairs there. A failed or on-device read stays

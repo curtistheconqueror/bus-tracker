@@ -9,7 +9,7 @@
    cache-first and keep their NAMES across releases, unlike the hashed chunks.
    A new icon or a changed manifest under an unbumped name is a file the phone
    already holds and will never ask for again. */
-const CACHE_NAME = "pace-bus-tracker-shell-v7";
+const CACHE_NAME = "pace-bus-tracker-shell-v8";
 /* The icons are here so a phone that first opens the app in a bay with no
    signal still has them, and because the fetch handler below serves anything
    in this list cache-first. */

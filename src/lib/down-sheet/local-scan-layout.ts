@@ -19,6 +19,24 @@ function markerFor(text: string, busNumber: string) {
   return new RegExp("\\b" + busNumber + "\\b\\s*[([]\\s*([^)\\]]+)").exec(text)?.[1].trim();
 }
 
+function parseLooseGroup(text: string, candidates: string[]) {
+  const ids = new Set(candidates);
+  const markers = new Map<string, string>();
+  const shared: string[] = [];
+  let end = 0;
+  for (const match of text.matchAll(/\b(\d{5})\b(?:\s*(?:\(([^)]*)\)|\[([^\]]*)\]))?/g)) {
+    const [matched, busNumber, parenthesized, bracketed] = match;
+    if (!ids.has(busNumber)) continue;
+    const between = text.slice(end, match.index);
+    if (end === 0 || !/^[\s/,;]*$/.test(between)) shared.push(between);
+    const marker = (parenthesized ?? bracketed)?.trim();
+    if (marker) markers.set(busNumber, marker);
+    end = match.index + matched.length;
+  }
+  shared.push(text.slice(end));
+  return { reason: shared.join(" ").replace(/\s+/g, " ").trim(), markers };
+}
+
 function inspectionPick(reason: string) {
   const code = /\bA\s*[-–]?\s*(15|21)\b/i.exec(reason)?.[1];
   return code ? { category: "Inspection", repair: "A-" + code } :
@@ -156,7 +174,8 @@ export function localLooseDraft(
       word.x < anchor.x - anchor.width / 2 && word.y >= anchor.y + column.wordHeight * 1.2 &&
       word.y < Math.min(nextGroup - column.wordHeight, anchor.y + column.wordHeight * 2.2) &&
       word.confidence >= 60 && /^[A-Za-z]+$/.test(word.text)) : [];
-    const reason = removeCandidateIds([...reasonWords, ...continuation].map(word => word.text).join(" "),
+    const groupWords = [...reasonWords, ...busWords].sort((a, b) => a.x - b.x);
+    const { reason, markers } = parseLooseGroup([...groupWords, ...continuation].map(word => word.text).join(" "),
       busWords.flatMap(word => busIds(word.text)));
     // Without verified column edges, avoid guessing which words name the assignee.
     if (!inMain && !/\b(?:IDOT|prep|PM|A\s*-\s*\d+|no heat|no power|camera|cameras)\b/i.test(reason)) continue;
@@ -169,7 +188,7 @@ export function localLooseDraft(
     }
     for (const busWord of busWords) {
       for (const busNumber of busIds(busWord.text)) {
-        const suffix = markerFor(busWord.text, busNumber);
+        const suffix = markers.get(busNumber);
         rows.push({
           pageNumber: page, lineNumber, busNumber,
           reason: [reason, suffix].filter(Boolean).join(" - "), assignedTo: "",
