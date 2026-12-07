@@ -67,9 +67,10 @@ or retake error. You can edit those rows, check which ones to copy, and
 type or paste more (`bus | reason | optional mechanic or vendor` or the
 same fields separated by tabs). Recovery stays in memory until the scanner
 closes. Copied rows keep the bus number, reason, mechanic or vendor, category,
-and repair in five tab-separated columns. Copy checked rows before closing,
-or paste them back into recovery to review them again. If clipboard access
-fails, select the text from the
+and repair in five tab-separated columns with a header. Formula-like text
+gets a visible `Text: ` prefix so a spreadsheet paste treats it as text.
+Paste the full block, including its header, back into recovery to restore
+the original values. If clipboard access fails, select the text from the
 copy field or retry. This reference draft has no save action or link into the
 regular entry editor. Its rows and notes are never written to the fleet,
 Down Sheet, import history, or Shop Cloud.

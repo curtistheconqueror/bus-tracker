@@ -3,12 +3,29 @@ import { reviewScannedRows, sectionForScannedRow, type ReviewedScanRow, type Sca
 
 type DraftRow = ScannedDownSheetRow & { copiedReview?: true };
 
-/** Keep blank cells in place so the checked rows can be pasted back. */
+const COPY_HEADER = "Bus\tReason\tMechanic / Vendor\tCategory\tRepair";
+const LITERAL_PREFIX = "Text: ";
+
+/** Use a visible text prefix that survives spreadsheet paste, rather than a quote an app may strip. */
+function clipboardCell(value: string) {
+  if (!value.startsWith(LITERAL_PREFIX) && value === value.trim()
+    && !/[\t\r\n\u2028\u2029]/u.test(value) && !/^[\s\p{Cc}\p{Cf}]*[=+@＝＋－＠'"-]/u.test(value)) return value;
+  return LITERAL_PREFIX + JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+}
+
+function readClipboardCell(value: string) {
+  if (!value.startsWith(LITERAL_PREFIX)) return value;
+  const literal: unknown = JSON.parse(value.slice(LITERAL_PREFIX.length));
+  if (typeof literal !== "string") throw new Error("Expected clipboard text");
+  return literal;
+}
+
 export function copyableRecoveryRows(rows: readonly ReviewedScanRow[]) {
-  const cell = (value: string) => value.replace(/\s+/g, " ").trim();
-  return rows.filter(row => row.selected && row.fleetMatch === "matched")
-    .map(row => [row.busNumber, row.reason, row.assignedTo, row.category, row.repair].map(cell).join("\t"))
-    .join("\n");
+  const checked = rows.filter(row => row.selected && row.fleetMatch === "matched");
+  if (!checked.length) return "";
+  return [COPY_HEADER, ...checked.map(row =>
+    [row.busNumber, row.reason, row.assignedTo, row.category, row.repair].map(clipboardCell).join("\t"),
+  )].join("\n");
 }
 
 export function parseManualScanDraft(
@@ -16,13 +33,24 @@ export function parseManualScanDraft(
   shift: ScannedDownSheetRow["shift"],
 ): { rows: DraftRow[]; problem?: never } | { rows?: never; problem: string } {
   const rows: DraftRow[] = [];
+  let clipboard = false;
   for (const [index, line] of text.split(/\r?\n/).entries()) {
     if (!line.trim()) continue;
+    if (!rows.length && line.trim() === COPY_HEADER) {
+      clipboard = true;
+      continue;
+    }
     const tabular = line.includes("\t");
-    const fields = line.split(tabular ? "\t" : "|").map(field => field.trim());
-    const copiedReview = tabular && (fields.length === 4 || fields.length === 5);
+    const rawFields = line.split(clipboard || tabular ? "\t" : "|").map(field => field.trim());
+    let fields: string[];
+    try {
+      fields = clipboard ? rawFields.map(readClipboardCell) : rawFields;
+    } catch {
+      return { problem: `Line ${index + 1}: copied text is incomplete. Copy the checked rows again.` };
+    }
+    const copiedReview = clipboard || (tabular && (fields.length === 4 || fields.length === 5));
     const [busNumber, reason, assignedTo = "", category = "", repair = ""] = fields;
-    if ((!copiedReview && fields.length > 3) || !/^\d{5}$/.test(busNumber) || (!reason && !(copiedReview && category))) {
+    if (fields.length > (copiedReview ? 5 : 3) || !/^\d{5}$/.test(busNumber) || (!clipboard && !reason && !(copiedReview && category))) {
       return { problem: `Line ${index + 1}: enter a five-digit bus number and reason separated by a tab or |.` };
     }
     if (copiedReview) {

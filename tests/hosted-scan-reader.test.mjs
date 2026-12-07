@@ -16,6 +16,7 @@ const backupKey = "synthetic-backup";
 const keyDigest = key => createHash("sha256").update(key).digest("hex");
 const backup = "google/gemini-3.8-flash";
 const approvedProvider = "google-vertex/global";
+const clipboardHeader = "Bus\tReason\tMechanic / Vendor\tCategory\tRepair";
 const approvedPolicy = {
   only: [approvedProvider],
   order: [approvedProvider],
@@ -261,11 +262,11 @@ test("recovery copies edited checked rows and leaves unchecked and unmatched bus
   Object.freeze(reviewed);
   reviewed.forEach(Object.freeze);
   const copied = copyableRecoveryRows(reviewed);
-  assert.equal(copied, "90011\tEdited ABS warning | reported on paper\tExample Mobile Repair\tCooling System\tCoolant leak");
+  assert.equal(copied, clipboardHeader + '\n90011\tText: "Edited\\nABS warning | reported on paper"\tExample Mobile Repair\tCooling System\tCoolant leak');
   const { rows: pasted } = parseManualScanDraft(copied, "2nd");
   const fields = ({ busNumber, reason, assignedTo, category, repair }) => [busNumber, reason, assignedTo, category, repair];
   assert.deepEqual(reviewManualDraftRows(pasted, fleet).map(fields), [
-    ["90011", "Edited ABS warning | reported on paper", "Example Mobile Repair", "Cooling System", "Coolant leak"],
+    ["90011", "Edited\nABS warning | reported on paper", "Example Mobile Repair", "Cooling System", "Coolant leak"],
   ]);
   assert.equal(copyableRecoveryRows(reviewed.map(row => ({ ...row, selected: false }))), "");
 });
@@ -279,6 +280,7 @@ test("recovery copy and paste retain blank cells without shifting the other fiel
   Object.assign(reviewed[2], { reason: "", category: "Cooling System", repair: "" });
   const cells = copyableRecoveryRows(reviewed).split("\n");
   assert.deepEqual(cells, [
+    clipboardHeader,
     "90011\tABS warning\t\tBrakes\tBrake inspection",
     "90017\tOther reported issue\t\t\t",
     "90024\t\t\tCooling System\t",
@@ -292,4 +294,29 @@ test("recovery copy and paste retain blank cells without shifting the other fiel
   ]);
   assert.match(parseManualScanDraft("90011\tSynthetic note\t\tCooling System\tABS warning", "1st").problem, /Line 1/);
   assert.equal(parseManualScanDraft("90024\t\t\tCooling System", "1st").rows[0].repair, "");
+  assert.equal(parseManualScanDraft(clipboardHeader + "\n90011", "1st").rows[0].category, "");
+});
+
+test("copied recovery text is literal in TSV and reversible without changing ordinary pastes", () => {
+  const fleet = [{ id: "fixture-11", n: "90011" }];
+  const { rows } = parseManualScanDraft("90011 | Synthetic note", "1st");
+  const [reviewed] = reviewScannedRows(rows, fleet);
+  for (const note of [
+    "=1+2", "+1", "-1", "@Example", "＝1", "＋1", "－1", "＠Example", "'=1", '"=1',
+    "\u200b=1", " \t=1\r\n+2 ", "Text: =1", "Text: ", "Operator\t=1", "Update\u2028=1\u2029next",
+  ]) {
+    const copied = copyableRecoveryRows([{ ...reviewed, reason: note, assignedTo: note }]);
+    const lines = copied.split(/\r\n|[\r\n\u2028\u2029]/u);
+    assert.equal(lines.length, 2);
+    const cells = lines[1].split("\t");
+    assert.equal(cells.length, 5);
+    assert.ok(cells.slice(1, 3).every(cell => cell.startsWith("Text: ")));
+    const pasted = parseManualScanDraft(copied, "1st");
+    const [restored] = reviewManualDraftRows(pasted.rows, fleet);
+    assert.deepEqual([restored.reason, restored.assignedTo], [note, note]);
+  }
+  const typed = parseManualScanDraft('90011\tText: "already written"\t@Example', "1st");
+  assert.equal(typed.rows[0].reason, 'Text: "already written"');
+  assert.equal(typed.rows[0].assignedTo, "@Example");
+  assert.match(parseManualScanDraft(clipboardHeader + '\n90011\tText: "incomplete', "1st").problem, /Line 2: copied text is incomplete/);
 });

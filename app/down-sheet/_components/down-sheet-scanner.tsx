@@ -274,7 +274,9 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
      {!manual&&lineGaps.length>0&&<p className="scan-line-gaps" role="status"><b>LINES NOT READ: {describeLineGaps(lineGaps)}</b><small>Blank lines on the sheet are normal. Check the paper for any of these that had a bus written on them &mdash; a row missed here does not reach the Down Sheet at all.</small></p>}
      {!manual&&unread.length>0&&<p className="scan-line-gaps scan-unread-buses" role="status"><b>WRITTEN ON A ROW BUT NOT READ AS ONE: {unread.map(item=>item.busNumber).join(", ")}</b><small>A line naming several buses should produce one row per bus. {unread.length===1?"This number is":"These numbers are"} written in another row&apos;s wording and {unread.length===1?"has":"have"} no row here, so {unread.length===1?"it":"they"} would not reach the Down Sheet at all. Check the paper and add {unread.length===1?"it":"them"} by hand.</small></p>}
      <div className="scan-rows">{rows.map(row=>{
-      const repairs=REPAIR_OPTIONS[row.category]||REPAIR_OPTIONS.Miscellaneous;
+      const category=Object.hasOwn(REPAIR_OPTIONS,row.category)?row.category:manual?"":"Miscellaneous";
+      const repairs=category?REPAIR_OPTIONS[category]:[];
+      const repair=repairs.includes(row.repair)?row.repair:manual?"":repairs[0];
       /* Which band of the sheet this row is about to land in, shown before the
          import rather than discovered after it. It is read from the same two
          functions the sheet itself uses, so it cannot drift from where the bus
@@ -287,8 +289,8 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
        <label className="scan-select"><input type="checkbox" aria-label={`Select bus ${row.busNumber || "row"}`} checked={row.selected} disabled={row.fleetMatch!=="matched"} onChange={event=>updateRow(row.key,{selected:event.target.checked})}/><span/></label>
        <div className="scan-bus">{row.pageNumber===0?<small>MANUAL DRAFT</small>:<small>P{row.pageNumber} · {isMarginRow(row)?"MARGIN":"L"+row.lineNumber}</small>}<b>{row.busNumber||"NO BUS"}</b><em>{row.fleetMatch==="matched"?row.repeatedCount>1?`${row.repeatedCount} ROWS · MERGED`:"FLEET MATCH":row.fleetMatch==="duplicate"?"DUPLICATE FLEET NUMBER":"NOT IN FLEET"}</em>{unsure&&<u>CHECK THIS ROW &middot; {Math.round(row.confidence*100)}% SURE</u>}</div>
        <label className="scan-reason">REASON<input value={row.reason} onChange={event=>updateRow(row.key,{reason:event.target.value})}/>{row.reviewNote&&<small>{row.reviewNote}</small>}</label>
-       <label>CATEGORY<select value={row.category in REPAIR_OPTIONS?row.category:"Miscellaneous"} onChange={event=>updateRow(row.key,{category:event.target.value,repair:REPAIR_OPTIONS[event.target.value][0]})}>{Object.keys(REPAIR_OPTIONS).map(category=><option value={category} key={category}>{repairCategoryLabel(category)}</option>)}</select></label>
-       <label>REPAIR<select value={repairs.includes(row.repair)?row.repair:repairs[0]} onChange={event=>updateRow(row.key,{repair:event.target.value})}>{repairs.map(repair=><option key={repair}>{repair}</option>)}</select></label>
+       <label>CATEGORY<select value={category} onChange={event=>{const next=event.target.value;updateRow(row.key,{category:next,repair:manual?"":REPAIR_OPTIONS[next][0]})}}>{manual&&<option value="">No category</option>}{Object.keys(REPAIR_OPTIONS).map(option=><option value={option} key={option}>{repairCategoryLabel(option)}</option>)}</select></label>
+       <label>REPAIR<select value={repair} disabled={!category} onChange={event=>updateRow(row.key,{repair:event.target.value})}>{manual&&<option value="">No repair</option>}{repairs.map(option=><option key={option}>{option}</option>)}</select></label>
        <label>MECHANIC / VENDOR<input value={row.assignedTo} onChange={event=>updateRow(row.key,{assignedTo:event.target.value})}/></label>
        {!manual&&<p className={"scan-band group-"+band}>GOES TO <b>{downSheetGroupLabel(band)}</b></p>}
       </article>})}</div>
