@@ -4,7 +4,8 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 216 / application release 230 | Live | 33b71cbd65441d3707e8815367a33059a4e39c4f | Battery, Starting and Charging: adds No power / No crank, no start. |
+| 217 / application release 231 | Live | f648b95a0cccb8b4818607f99b8b8488de771e06 | Fixed Repairs shows 0 when Diagnostic Hours is unset; saved hours and validation are unchanged. |
+| 216 / application release 230 | Previous live; rollback | 33b71cbd65441d3707e8815367a33059a4e39c4f | Battery, Starting and Charging: adds No power / No crank, no start. |
 | 215 / application release 229 | Previous live; rollback | e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7 | Farebox: Coin Bypass first among the coin defects. |
 | 214 / application release 228 | Previous live; rollback | 72d81c935073a898a92377e70f19d08dab590ae3 | Save & Add Another for the same bus; Amerex CNG adds No modules detected. |
 | 213 / application release 227 | Previous live; rollback | 225cd8dfdf188d57fcc63402b2be54f013a5b173 | Multiple exterior Xs on one defect; preserves saved marks during Shop Cloud sync. |

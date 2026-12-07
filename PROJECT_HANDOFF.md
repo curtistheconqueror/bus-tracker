@@ -4,8 +4,8 @@ Updated: 2026-12-07
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 216 (application release 230)
-Live feature checkpoint: commit 33b71cbd65441d3707e8815367a33059a4e39c4f
+Live release: Sites Version 217 (application release 231)
+Live feature checkpoint: commit f648b95a0cccb8b4818607f99b8b8488de771e06
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 217 / application 231 deployed 2026-12-07 05:44:43.339587 UTC from `f648b95a0cccb8b4818607f99b8b8488de771e06`. Fixed Repairs displays **0** instead of 1 when Diagnostic Hours is unset. Saved values, zero-as-unrecorded behavior, and positive-hour validation are unchanged. No migrations, live record edits, scanner PR #75, or tire PR #76.
+
+[CI run 609](https://github.com/curtistheconqueror/bus-tracker/actions/runs/47757344156) passed. Local build and lint passed with 520 tests and three existing skips. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/77#issuecomment-7472901226) reviewed the exact source with no actionable findings. Fixed Repairs, Facility Map, Defect Log, and Down Sheet returned 200. The live Fixed Repairs JavaScript matched the packaged file and contained the new placeholder.
+
+Deployment `appgdep_6b1647c55c888191a5de43721a40c3ff`; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_cf2b1dc7823c8191a371b5b77166cd5d`. Immediate rollback: Sites 216 / application 230 at `33b71cbd65441d3707e8815367a33059a4e39c4f`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_a373891879f88191a5f91daade8393cb`. Keep the existing map-aware Shop Cloud trigger.
+
+### Previous publication — Sites 216 / application 230
 
 Sites Version 216 / application 230 deployed 2026-12-07 04:19:40.109808 UTC from `33b71cbd65441d3707e8815367a33059a4e39c4f`. Battery, Starting and Charging now includes **No power / No crank, no start**, immediately before No crank. Jump / boost bus, Battery replacement, and the existing starting symptoms are unchanged. Scanner PR #75, tire PR #76, and PR39 are excluded; no migration or record edits.
 

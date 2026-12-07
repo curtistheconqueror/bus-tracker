@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 230 is live as Sites Version 216,
-deployed 2026-12-07 04:19:40.109808 UTC from `33b71cbd65441d3707e8815367a33059a4e39c4f`.
+**STATUS: NONE PENDING.** Application release 231 is live as Sites Version 217,
+deployed 2026-12-07 05:44:43.339587 UTC from `f648b95a0cccb8b4818607f99b8b8488de771e06`.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 215 / application 229 at `e634fd1f17e09d9f7ccbbc7f41a28b73273b4ae7`.
+Previous-live rollback: Sites 216 / application 230 at `33b71cbd65441d3707e8815367a33059a4e39c4f`.
 Keep the map-aware trigger when rolling back the app. PR39 MCP remains held and excluded.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+Open the Fixed Repairs new repair form and verify Diagnostic Hours shows 0 when unset. Cancel without creating a repair.
 
 Open Battery, Starting and Charging in Defect Log or Down Sheet. Confirm No power / No crank, no start is above No crank and the existing jump and battery replacement options are unchanged. Cancel without saving.
 
