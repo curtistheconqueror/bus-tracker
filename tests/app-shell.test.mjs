@@ -1102,7 +1102,7 @@ test("the offline shell install is all-or-nothing", async () => {
   const fetchStub=async target=>{
    const url=typeof target==="string"?target:target.url;
    if(failing.includes(url))throw new TypeError("Failed to fetch");
-   if(notOk.includes(url))return {ok:false,status:503};
+   if(notOk.includes(url))return {ok:false,status:503,clone(){return this},async text(){return ""}};
    /* A real Response body reads ONCE, so the stub has to refuse a second read
       or it protects nothing: an earlier version returned a fresh object from
       clone() and a mutant that dropped the .clone() call entirely still
@@ -1116,10 +1116,10 @@ test("the offline shell install is all-or-nothing", async () => {
   new Function("self","caches","fetch","Request",src)(worker,cacheApi,fetchStub,FakeRequest);
   let waited=null;
   listeners.install({waitUntil:promise=>{waited=promise}});
-  let failed=false;
-  try{await waited}catch{failed=true}
+  let error;
+  try{await waited}catch(reason){error=reason}
   const held=store.get(cacheName);
-  return {failed,activated,pages:held?[...held.keys()].filter(key=>!key.startsWith("/assets")&&!key.includes(".")):[],
+  return {failed:Boolean(error),error,activated,pages:held?[...held.keys()].filter(key=>!key.startsWith("/assets")&&!key.includes(".")):[],
    previousPages:[...(store.get(previousName)?.keys()??[])]};
  };
 
@@ -1137,12 +1137,15 @@ test("the offline shell install is all-or-nothing", async () => {
   const partial=await install(failing);
   assert.equal(partial.failed,true,failing.length+" unreachable page(s) fails the install, so the browser retries");
   assert.equal(partial.activated,false,"and no worker activates holding a partial shell");
+  assert.deepEqual(partial.pages,[],"the existing worker cannot see staged pages from a failed install");
  }
 
  for(const path of ["/shop-talk","/incidents"]){
   const notOk=await installNotOk([path]);
   assert.equal(notOk.failed,true,"a non-OK required page fails the installation");
+  assert.equal(notOk.error?.message,"Could not cache required page "+path+" (HTTP 503)");
   assert.equal(notOk.activated,false,"the incomplete shell cannot replace the previous one");
+  assert.deepEqual(notOk.pages,[],"a rejected HTTP response must leave no new pages in Cache Storage");
   assert.deepEqual(notOk.previousPages,["/incidents","/shop-talk"]);
  }
  const optional=await installNotOk(["/favicon.svg"]);

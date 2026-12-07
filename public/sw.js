@@ -50,15 +50,18 @@ const CORE_PAGES = ["/", "/down-sheet", "/defect-log", "/fixed-repairs", "/lists
    pages was a bug. It is the price of atomicity, and atomicity is what makes
    an offline shell trustworthy. Reverted. */
 async function cacheAppShell() {
-  const cache = await caches.open(CACHE_NAME);
   const assets = new Set(CORE_FILES);
-  await Promise.all(CORE_PAGES.map(async path => {
+  // Older workers can read across cache names. Keep the responses in memory
+  // until every required page has been fetched and inspected successfully.
+  const pages = await Promise.all(CORE_PAGES.map(async path => {
     const page = await fetch(new Request(path, { cache: "reload" }));
     if (!page.ok) throw new Error("Could not cache required page " + path + " (HTTP " + page.status + ")");
-    await cache.put(path, page.clone());
-    const html = await page.text();
+    const html = await page.clone().text();
     for (const match of html.matchAll(/(?:href|src)="(\/assets\/[^"?#]+(?:\?[^"#]*)?)"/g)) assets.add(match[1]);
+    return [path, page];
   }));
+  const cache = await caches.open(CACHE_NAME);
+  await Promise.all(pages.map(([path, page]) => cache.put(path, page)));
   await Promise.allSettled([...assets].map(async url => {
     const response = await fetch(url, { cache: "reload" });
     if (response.ok) await cache.put(url, response);
