@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { readHostedSheet, scanFailureDiagnostic } from "../src/lib/scan/hosted-reader.ts";
-import { copyableRecoveryRows, parseManualScanDraft } from "../src/lib/down-sheet/manual-scan-draft.ts";
+import { copyableRecoveryRows, parseManualScanDraft, reviewManualDraftRows } from "../src/lib/down-sheet/manual-scan-draft.ts";
 import { mergeReviewedRows, reviewScannedRows, usableScannedPage } from "../src/lib/down-sheet/down-sheet-scan-import.ts";
 
 const request = {
@@ -253,13 +253,43 @@ test("recovery copies edited checked rows and leaves unchecked and unmatched bus
     "90011 | Brake warning | Example Mobile Repair\n90017 | A-21\n90041 | Margin report", "2nd",
   );
   const reviewed = reviewScannedRows(rows, fleet);
-  reviewed[0].reason = "Edited\nbrake warning";
+  reviewed[0] = {
+    ...reviewed[0], reason: "Edited\nABS warning | reported on paper",
+    category: "Cooling System", repair: "Coolant leak",
+  };
   reviewed[1].selected = false;
-  assert.equal(copyableRecoveryRows(reviewed), "90011\tEdited brake warning\tExample Mobile Repair");
-  const { rows: pasted } = parseManualScanDraft(copyableRecoveryRows(reviewed), "2nd");
-  assert.deepEqual(pasted.map(({ busNumber, reason, assignedTo }) => [busNumber, reason, assignedTo]), [
-    ["90011", "Edited brake warning", "Example Mobile Repair"],
+  Object.freeze(reviewed);
+  reviewed.forEach(Object.freeze);
+  const copied = copyableRecoveryRows(reviewed);
+  assert.equal(copied, "90011\tEdited ABS warning | reported on paper\tExample Mobile Repair\tCooling System\tCoolant leak");
+  const { rows: pasted } = parseManualScanDraft(copied, "2nd");
+  const fields = ({ busNumber, reason, assignedTo, category, repair }) => [busNumber, reason, assignedTo, category, repair];
+  assert.deepEqual(reviewManualDraftRows(pasted, fleet).map(fields), [
+    ["90011", "Edited ABS warning | reported on paper", "Example Mobile Repair", "Cooling System", "Coolant leak"],
   ]);
-  reviewed[0].selected = false;
-  assert.equal(copyableRecoveryRows(reviewed), "");
+  assert.equal(copyableRecoveryRows(reviewed.map(row => ({ ...row, selected: false }))), "");
+});
+
+test("recovery copy and paste retain blank cells without shifting the other fields", () => {
+  const fleet = [{ id: "fixture-11", n: "90011" }, { id: "fixture-17", n: "90017" }, { id: "fixture-24", n: "90024" }];
+  const seed = parseManualScanDraft("90011 | ABS warning\n90017 | Other reported issue\n90024 | Retest", "1st");
+  const reviewed = reviewScannedRows(seed.rows, fleet);
+  Object.assign(reviewed[0], { category: "Brakes", repair: "Brake inspection" });
+  Object.assign(reviewed[1], { category: "", repair: "" });
+  Object.assign(reviewed[2], { reason: "", category: "Cooling System", repair: "" });
+  const cells = copyableRecoveryRows(reviewed).split("\n");
+  assert.deepEqual(cells, [
+    "90011\tABS warning\t\tBrakes\tBrake inspection",
+    "90017\tOther reported issue\t\t\t",
+    "90024\t\t\tCooling System\t",
+  ]);
+  const { rows } = parseManualScanDraft(cells.join("\r\n"), "1st");
+  const pasted = reviewManualDraftRows(rows, fleet);
+  assert.deepEqual(pasted.map(({ reason, assignedTo, category, repair }) => [reason, assignedTo, category, repair]), [
+    ["ABS warning", "", "Brakes", "Brake inspection"],
+    ["Other reported issue", "", "", ""],
+    ["", "", "Cooling System", ""],
+  ]);
+  assert.match(parseManualScanDraft("90011\tSynthetic note\t\tCooling System\tABS warning", "1st").problem, /Line 1/);
+  assert.equal(parseManualScanDraft("90024\t\t\tCooling System", "1st").rows[0].repair, "");
 });

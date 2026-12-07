@@ -6,7 +6,7 @@ import {copyText} from "@/src/lib/shared/share-file";
 import {REPAIR_OPTIONS,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
 import {unreadBusNumbers} from "@/src/lib/down-sheet/scan-multi-bus";
 import {describeLineGaps,isMarginRow,mergeReviewedRows,normalizedSection,reviewScannedRows,scannedLineGaps,type ReviewedScanRow,type ScanFleetBus,type ScanImportRecord,type ScannedDownSheetRow,usableScannedPage} from "@/src/lib/down-sheet/down-sheet-scan-import";
-import {copyableRecoveryRows,parseManualScanDraft} from "@/src/lib/down-sheet/manual-scan-draft";
+import {copyableRecoveryRows,parseManualScanDraft,reviewManualDraftRows} from "@/src/lib/down-sheet/manual-scan-draft";
 import {knownMechanicNames} from "@/src/lib/down-sheet/scan-spelling";
 import {downSheetGroup,downSheetGroupLabel} from "@/src/lib/down-sheet/down-sheet-view";
 import {scannedSheetRemovals,type ReplaceDownEntry} from "@/src/lib/down-sheet/down-sheet-replace";
@@ -198,7 +198,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const reviewDraft=()=>{
   const result=parseManualScanDraft(draft,defaultShift);
   if(result.problem!==undefined){setError(result.problem);return}
-  const reviewed=reviewScannedRows(result.rows,fleet).map(row=>({...row,key:`draft-${++draftRowNumber.current}`,confidence:1}));
+  const reviewed=reviewManualDraftRows(result.rows,fleet).map(row=>({...row,key:`draft-${++draftRowNumber.current}`,confidence:1}));
   invalidateCopy();setRows(current=>[...current,...reviewed]);setDraft("");setError("");
  };
  const changeDraft=()=>{invalidateCopy();setRows([]);setError("")};
@@ -263,7 +263,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
       <label className="scan-notes">
        <span><b>RECOVERY NOTES</b><small>One bus per line</small></span>
        <textarea value={draft} onChange={event=>setDraft(event.target.value)} disabled={busy} rows={6} maxLength={32_000} placeholder="90011 | Brake warning | JD"/>
-       <small>Paste columns from a spreadsheet, or type a bus number, reason and optional mechanic or vendor separated by |.</small>
+       <small>Paste spreadsheet columns or copied recovery rows. To type a row, use a bus number, reason and optional mechanic or vendor separated by |.</small>
       </label>
       <button className="scan-read" type="button" onClick={reviewDraft} disabled={busy||!draft.trim()}>{rows.length?"ADD DRAFT ROWS":"REVIEW DRAFT"}</button>
     </>}

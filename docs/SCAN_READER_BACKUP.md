@@ -64,10 +64,12 @@ When the reader fails, a page has no usable fleet rows, or preparing a
 later photo fails, the scanner keeps the photos and any earlier usable rows,
 with page and line labels. Local upload validation still shows its upload
 or retake error. You can edit those rows, check which ones to copy, and
-type or paste more
-(`bus | reason | optional mechanic or vendor`, or three tab-separated
-columns). Recovery stays in memory until the scanner closes. Copy checked
-rows before closing. If clipboard access fails, select the text from the
+type or paste more (`bus | reason | optional mechanic or vendor` or the
+same fields separated by tabs). Recovery stays in memory until the scanner
+closes. Copied rows keep the bus number, reason, mechanic or vendor, category,
+and repair in five tab-separated columns. Copy checked rows before closing,
+or paste them back into recovery to review them again. If clipboard access
+fails, select the text from the
 copy field or retry. This reference draft has no save action or link into the
 regular entry editor. Its rows and notes are never written to the fleet,
 Down Sheet, import history, or Shop Cloud.
