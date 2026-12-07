@@ -90,37 +90,40 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    event.respondWith((async () => {
+    respondAndCache(event, async cacheOnline => {
       try {
         const response = await fetch(request);
-        if (response.ok) await cacheResponse(url.pathname, response);
+        cacheOnline(url.pathname, response);
         return response;
       } catch {
         const cache = await caches.open(CACHE_NAME);
         return (await cache.match(cacheKey(url.pathname))) || (await cache.match(cacheKey("/"))) || Response.error();
       }
-    })());
+    });
     return;
   }
 
   if (["script", "style", "image", "font"].includes(request.destination) || CORE_FILES.includes(url.pathname)
       || url.pathname.startsWith("/offline-sheet-ocr-v1/")) {
-    event.respondWith((async () => {
+    respondAndCache(event, async cacheOnline => {
       const cache = await caches.open(CACHE_NAME);
       const cached = await cache.match(cacheKey(request.url));
       if (cached) return cached;
       const response = await fetch(request);
-      if (response.ok) await cacheResponse(request.url, response);
+      cacheOnline(request.url, response);
       return response;
-    })());
+    });
   }
 });
 
-async function cacheResponse(url, response) {
-  try {
-    const cache = await caches.open(CACHE_NAME);
-    await cache.put(cacheKey(url), response.clone());
-  } catch {
-    // Online reads still work when the device cannot cache a response.
-  }
+function respondAndCache(event, read) {
+  let write;
+  const response = read((url, online) => {
+    if (!online.ok) return;
+    const copy = online.clone();
+    write = caches.open(CACHE_NAME).then(cache => cache.put(cacheKey(url), copy)).catch(() => {});
+  });
+  event.respondWith(response);
+  // Let online delivery proceed while keeping the worker alive for the cache write.
+  event.waitUntil(response.then(() => write, () => {}));
 }

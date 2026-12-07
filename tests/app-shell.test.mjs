@@ -1168,6 +1168,43 @@ test("the offline shell install is all-or-nothing", async () => {
  assert.equal(optional.pages.length,8);
 });
 
+test("online responses do not wait for runtime cache writes", async () => {
+ const source=await readFile(new URL("../public/sw.js",import.meta.url),"utf8");
+ for(const [path,mode,destination] of [
+  ["/down-sheet","navigate","document"],
+  ["/offline-sheet-ocr-v1/worker.min.js","same-origin","script"],
+ ]){
+  let fetchEvent,finishWrite,markStarted,cacheKey;
+  const cacheWrite=new Promise(resolve=>{finishWrite=resolve});
+  const started=new Promise(resolve=>{markStarted=resolve});
+  const cache={match:async()=>undefined,put:async key=>{
+   cacheKey=key;
+   markStarted();
+   await cacheWrite;
+  }};
+  const self={location:{origin:"https://example.test"},addEventListener:(name,fn)=>{if(name==="fetch")fetchEvent=fn}};
+  new Function("self","caches","fetch",source)(self,{open:async()=>cache},async()=>new Response("online"));
+  let response,background,delivered=false,written=false;
+  fetchEvent({
+   request:{url:self.location.origin+path,method:"GET",mode,destination},
+   respondWith:task=>{response=task;task.then(()=>{delivered=true})},
+   waitUntil:task=>{background=task;task.then(()=>{written=true})},
+  });
+  try {
+   await started;
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(delivered,true,"a pending Cache Storage write cannot delay the online response");
+   assert.equal(written,false,"the worker remains alive until the cache write finishes");
+   assert.equal(await (await response).text(),"online");
+   assert.equal(cacheKey,"/.fleetstep-cache/pace-bus-tracker-shell-v9"+path);
+  } finally {
+   finishWrite();
+   await background;
+  }
+  assert.equal(written,true);
+ }
+});
+
 test("Escape closes the map layer that locked the page behind it", async () => {
  const mapPage=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
  const escape=mapPage.match(/const escape=\(event:KeyboardEvent\)=>\{[\s\S]*?\n\};/);
