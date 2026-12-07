@@ -2,10 +2,11 @@
 
 import {useEffect,useMemo,useRef,useState} from "react";
 import {lockPageScroll} from "@/src/lib/shared/scroll-lock";
+import {copyText} from "@/src/lib/shared/share-file";
 import {REPAIR_OPTIONS,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
 import {unreadBusNumbers} from "@/src/lib/down-sheet/scan-multi-bus";
 import {describeLineGaps,isMarginRow,mergeReviewedRows,normalizedSection,reviewScannedRows,scannedLineGaps,type ReviewedScanRow,type ScanFleetBus,type ScanImportRecord,type ScannedDownSheetRow,usableScannedPage} from "@/src/lib/down-sheet/down-sheet-scan-import";
-import {manualScanAssignment,parseManualScanDraft} from "@/src/lib/down-sheet/manual-scan-draft";
+import {copyableRecoveryRows,parseManualScanDraft} from "@/src/lib/down-sheet/manual-scan-draft";
 import {knownMechanicNames} from "@/src/lib/down-sheet/scan-spelling";
 import {downSheetGroup,downSheetGroupLabel} from "@/src/lib/down-sheet/down-sheet-view";
 import {scannedSheetRemovals,type ReplaceDownEntry} from "@/src/lib/down-sheet/down-sheet-replace";
@@ -19,10 +20,12 @@ type SelectedPhoto={file:File;url:string;key:string};
 
 type Props={
  fleet:ScanFleetBus[];
- currentEntries:(ReplaceDownEntry & Pick<ScanImportRecord,"section"> & {assignedTo:string;assignmentType:"Mechanic"|"Vendor"})[];
+ currentEntries:(ReplaceDownEntry & {assignedTo?:string})[];
  defaultShift:"1st"|"2nd"|"3rd";
  onClose:()=>void;
- onImport:(records:ScanImportRecord[],mode:"replace"|"add")=>void;
+ onImport:(records:ScanImportRecord[])=>void;
+ onOpenEditor:()=>void;
+ editorOpen:boolean;
  /* Set when SCAN SHEET was the way in: the photos it took, already identified
     as this scanner's sheet. Absent only when the page was opened at an
     address asking for this scanner with no photos. */
@@ -35,7 +38,7 @@ const MAX_FILES=6;
 const LOW_CONFIDENCE=0.75;
 const BATCH_READ_MS=120_000;
 
-export default function DownSheetScanner({fleet,currentEntries,defaultShift,onClose,onImport,handed}:Props){
+export default function DownSheetScanner({fleet,currentEntries,defaultShift,onClose,onImport,onOpenEditor,editorOpen,handed}:Props){
  /* Asked once, when the scanner opens. A hand-off is for this opening only. */
  const [start]=useState(()=>handedStart(handed,"down-sheet"));
  const [photos,setPhotos]=useState<SelectedPhoto[]>(()=>start.files.slice(0,MAX_FILES).map((file,index)=>({file,url:URL.createObjectURL(file),key:`handed-${index}-${file.name}-${file.lastModified}`})));
@@ -47,6 +50,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const [busy,setBusy]=useState(false);
  const [manual,setManual]=useState(false);
  const [draft,setDraft]=useState("");
+ const [copyStatus,setCopyStatus]=useState<"copied"|"manual"|null>(null);
  const draftRowNumber=useRef(0);
  const runningRead=useRef<AbortController|null>(null);
  useEffect(()=>()=>runningRead.current?.abort(),[]);
@@ -67,10 +71,10 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     notes, and then write "no notes kept" over the ones the device was holding. */
  const [notesLoaded,setNotesLoaded]=useState(false);
  useEffect(()=>{const kept=readScanNotes(localStorage.getItem(SCAN_NOTES_KEY),"down-sheet");if(kept){setNotes(kept);setKeepNotes(true)}setNotesLoaded(true)},[]);
- const imports=useMemo(()=>mergeReviewedRows(rows,manual),[rows,manual]);
+ const imports=useMemo(()=>mergeReviewedRows(rows),[rows]);
  const retainedPages=manual&&rows.some(row=>row.pageNumber>0);
- const needsAssignment=manual&&imports.some(record=>!manualScanAssignment(record,currentEntries.find(entry=>entry.busId===record.busId)));
- const comingOff=useMemo(()=>scannedSheetRemovals(currentEntries,imports.map(record=>record.busId)),[currentEntries,imports]);
+ const copyRows=manual?copyableRecoveryRows(rows):"";
+ const comingOff=useMemo(()=>manual?[]:scannedSheetRemovals(currentEntries,imports.map(record=>record.busId)),[currentEntries,imports,manual]);
  /* Two different doubts, and only one of them was ever shown.
 
     A row was flagged when its bus number matched no bus in the fleet. But a
@@ -127,7 +131,10 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
   if(uploadRef.current)uploadRef.current.value="";
  };
  const removePhoto=(key:string)=>{if(busy)return;setFromPaper(false);setPhotos(current=>{const removed=current.find(photo=>photo.key===key);if(removed)URL.revokeObjectURL(removed.url);return current.filter(photo=>photo.key!==key)})};
- const updateRow=(key:string,patch:Partial<ReviewedScanRow>)=>setRows(current=>current.map(row=>row.key===key?{...row,...patch}:row));
+ const updateRow=(key:string,patch:Partial<ReviewedScanRow>)=>{
+  if(copyStatus==="copied")setCopyStatus(null);
+  setRows(current=>current.map(row=>row.key===key?{...row,...patch}:row));
+ };
  /* Use the same shop vocabulary for candidates retained after a failed page. */
  const reviewPhotoRows=(scanned:ScannedDownSheetRow[])=>reviewScannedRows(scanned,fleet,knownMechanicNames(currentEntries)).map(row=>({...row,shift:row.shift||defaultShift}));
  const readSheet=async()=>{
@@ -190,16 +197,17 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
   const result=parseManualScanDraft(draft,defaultShift);
   if(result.problem!==undefined){setError(result.problem);return}
   const reviewed=reviewScannedRows(result.rows,fleet).map(row=>({...row,key:`draft-${++draftRowNumber.current}`,confidence:1}));
-  setRows(current=>[...current,...reviewed]);setDraft("");setError("");
+  setRows(current=>[...current,...reviewed]);setDraft("");setCopyStatus(null);setError("");
  };
  const changeDraft=()=>{setRows([]);setError("")};
+ const copyRecovery=async()=>{
+  if(!copyRows)return;
+  try{await copyText(copyRows);setCopyStatus("copied")}
+  catch{setCopyStatus("manual")}
+ };
  const approve=()=>{
+  if(manual)return;
   if(!imports.length){setError("Select at least one fleet-matched row.");return}
-  if(manual){
-   if(needsAssignment){setError("Choose Mechanic or Vendor for each assigned row before adding it.");return}
-   if(confirm(`Add or update ${imports.length} reviewed bus${imports.length===1?"":"es"} on the current Down Sheet? Other entries will stay on the sheet.`))onImport(imports,"add");
-   return;
-  }
   if(!confirm(`Replace the current Down Sheet with ${imports.length} reviewed bus${imports.length===1?"":"es"}?\n\n${comingOff.length} bus${comingOff.length===1?" is":"es are"} coming off the current sheet. Physical locations and saved defects will remain unchanged. Omitted inspections return to service according to their unresolved defects.`))return;
   /* THE SECOND WAY INTO FULL SWEEP is asked by the PAGE, not here, and that is
      forced rather than tidy: importing closes this modal, so a dialog owned by
@@ -208,14 +216,17 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
 
      The question itself still belongs after the import — the scan is what the
      person came to do — and the page asks it there. See sweepAsk in page.tsx. */
-  onImport(imports,"replace");
+  onImport(imports);
  };
 
  /* Curtis: "I can't seem to move this page. It only moves what's behind the
     page." Nothing was holding the page still, so a drag scrolled the Down Sheet
     underneath the modal while the modal itself stayed put. Every other dialog
     in this app locks the page; this one was missed. */
- useEffect(()=>lockPageScroll("scan-sheet-open"),[]);
+ useEffect(()=>editorOpen?undefined:lockPageScroll("scan-sheet-open"),[editorOpen]);
+ // The normal entry editor temporarily takes over the screen. Keep the
+ // recovery in memory so closing that editor returns to its photos and rows.
+ if(editorOpen)return null;
  return <div className="down-shade scan-shade" role="dialog" aria-modal="true" aria-labelledby="scan-title">
   <section className="scan-modal">
    <header className="repair-editor-head"><div><span>PHOTO IMPORT</span><h2 id="scan-title">{PAPER_DOOR}</h2></div><button type="button" onClick={onClose} aria-label="Close">×</button></header>
@@ -223,7 +234,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     {fromPaper&&start.note&&<p className="scan-handed" role="status">{start.note}</p>}
     {fromPaper&&start.warning&&<p className="scan-handed held-back" role="alert">{start.warning}</p>}
     {manual&&<>
-     <p className="scan-error" role="status"><b>{retainedPages?"PHOTO READING INCOMPLETE":"PHOTO READING UNAVAILABLE"}</b><br/>{retainedPages?"Earlier pages supplied the rows marked with a page number. Check those rows against the photos and type or paste any missing buses.":"No photos were automatically read for this draft. Copy the rows you want from the photos below."} This draft only adds or updates reviewed buses.</p>
+     <p className="scan-error" role="status"><b>{retainedPages?"PHOTO READING INCOMPLETE":"PHOTO READING UNAVAILABLE"}</b><br/>{retainedPages?"Earlier pages supplied the rows marked with a page number. Check those rows against the photos and type or paste any missing buses.":"No photos were automatically read for this draft. Copy the rows you want from the photos below."} This recovery keeps your work here. Copy rows for reference and use Add Down Bus to save each repair in the regular editor.</p>
      {photos.map((photo,index)=><details key={photo.key} className="scan-draft-photo">
       <summary>View page {index+1}</summary>
       <img src={photo.url} alt={`Selected page ${index+1}`}/>
@@ -244,14 +255,16 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     </>}
     {manual&&<>
       <label className="scan-notes">
-       <span><b>MANUAL DRAFT</b><small>One bus per line</small></span>
+       <span><b>RECOVERY NOTES</b><small>One bus per line</small></span>
        <textarea value={draft} onChange={event=>setDraft(event.target.value)} disabled={busy} rows={6} maxLength={32_000} placeholder="90011 | Brake warning | JD"/>
        <small>Paste columns from a spreadsheet, or type a bus number, reason and optional mechanic or vendor separated by |.</small>
       </label>
       <button className="scan-read" type="button" onClick={reviewDraft} disabled={busy||!draft.trim()}>{rows.length?"ADD DRAFT ROWS":"REVIEW DRAFT"}</button>
     </>}
     {rows.length>0&&<>
-     <div className="scan-review-head"><div><b>REVIEW ROWS</b><span>{imports.length} bus{imports.length===1?"":"es"} ready{flagged?` · ${flagged} flagged`:""}</span></div>{!manual&&<button type="button" onClick={changeDraft}>CHANGE PHOTOS</button>}</div>
+     <div className="scan-review-head"><div><b>REVIEW ROWS</b><span>{imports.length} bus{imports.length===1?"":"es"} {manual?"checked":"ready"}{flagged?` · ${flagged} flagged`:""}</span></div>{manual?<button type="button" disabled={!copyRows} onClick={copyRecovery}>COPY CHECKED ROWS</button>:<button type="button" onClick={changeDraft}>CHANGE PHOTOS</button>}</div>
+     {manual&&copyStatus==="copied"&&<p className="scan-handed" role="status">Checked rows copied.</p>}
+     {manual&&copyStatus==="manual"&&copyRows&&<label className="scan-notes"><b>SELECT AND COPY CHECKED ROWS</b><textarea rows={4} readOnly value={copyRows} onFocus={event=>event.target.select()}/></label>}
      {!manual&&lineGaps.length>0&&<p className="scan-line-gaps" role="status"><b>LINES NOT READ: {describeLineGaps(lineGaps)}</b><small>Blank lines on the sheet are normal. Check the paper for any of these that had a bus written on them &mdash; a row missed here does not reach the Down Sheet at all.</small></p>}
      {!manual&&unread.length>0&&<p className="scan-line-gaps scan-unread-buses" role="status"><b>WRITTEN ON A ROW BUT NOT READ AS ONE: {unread.map(item=>item.busNumber).join(", ")}</b><small>A line naming several buses should produce one row per bus. {unread.length===1?"This number is":"These numbers are"} written in another row&apos;s wording and {unread.length===1?"has":"have"} no row here, so {unread.length===1?"it":"they"} would not reach the Down Sheet at all. Check the paper and add {unread.length===1?"it":"them"} by hand.</small></p>}
      <div className="scan-rows">{rows.map(row=>{
@@ -262,26 +275,16 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
          actually ends up, and it follows MECHANIC / VENDOR as that field is
          typed — which is the field that decides scheduled from unscheduled. */
       const section=normalizedSection(row.section||row.reason);
-      const approved=manual&&row.selected?imports.find(record=>record.busId===row.busId):undefined;
-      const prior=manual?currentEntries.find(entry=>entry.busId===row.busId):undefined;
-      const assignment=manual?manualScanAssignment(approved||row,prior):
-       {assignmentType:section==="Vendor Repair"?"Vendor":"Mechanic",assignedTo:row.assignedTo,section};
-      const suggested=manual?manualScanAssignment({...row,assignmentType:undefined},prior):null;
-      const band=assignment?downSheetGroup({busNumber:row.busNumber,category:row.category,repair:row.repair,customReason:row.reason,...assignment}):null;
+      const band=downSheetGroup({busNumber:row.busNumber,category:row.category,repair:row.repair,customReason:row.reason,assignmentType:section==="Vendor Repair"?"Vendor":"Mechanic",assignedTo:row.assignedTo,section});
       const unsure=row.confidence<LOW_CONFIDENCE;
       return <article className={`scan-row ${row.fleetMatch}${unsure?" unsure":""}`} key={row.key}>
-       <label className="scan-select"><input type="checkbox" checked={row.selected} disabled={row.fleetMatch!=="matched"} onChange={event=>updateRow(row.key,{selected:event.target.checked})}/><span/></label>
+       <label className="scan-select"><input type="checkbox" aria-label={`Select bus ${row.busNumber || "row"}`} checked={row.selected} disabled={row.fleetMatch!=="matched"} onChange={event=>updateRow(row.key,{selected:event.target.checked})}/><span/></label>
        <div className="scan-bus">{row.pageNumber===0?<small>MANUAL DRAFT</small>:<small>P{row.pageNumber} · {isMarginRow(row)?"MARGIN":"L"+row.lineNumber}</small>}<b>{row.busNumber||"NO BUS"}</b><em>{row.fleetMatch==="matched"?row.repeatedCount>1?`${row.repeatedCount} ROWS · MERGED`:"FLEET MATCH":row.fleetMatch==="duplicate"?"DUPLICATE FLEET NUMBER":"NOT IN FLEET"}</em>{unsure&&<u>CHECK THIS ROW &middot; {Math.round(row.confidence*100)}% SURE</u>}</div>
        <label className="scan-reason">REASON<input value={row.reason} onChange={event=>updateRow(row.key,{reason:event.target.value})}/>{row.reviewNote&&<small>{row.reviewNote}</small>}</label>
        <label>CATEGORY<select value={row.category in REPAIR_OPTIONS?row.category:"Miscellaneous"} onChange={event=>updateRow(row.key,{category:event.target.value,repair:REPAIR_OPTIONS[event.target.value][0]})}>{Object.keys(REPAIR_OPTIONS).map(category=><option value={category} key={category}>{repairCategoryLabel(category)}</option>)}</select></label>
        <label>REPAIR<select value={repairs.includes(row.repair)?row.repair:repairs[0]} onChange={event=>updateRow(row.key,{repair:event.target.value})}>{repairs.map(repair=><option key={repair}>{repair}</option>)}</select></label>
        <label>MECHANIC / VENDOR<input value={row.assignedTo} onChange={event=>updateRow(row.key,{assignedTo:event.target.value})}/></label>
-       {manual&&row.assignedTo.trim()&&<label>ASSIGNMENT TYPE<select value={row.assignmentType||""} onChange={event=>{
-        const chosen=event.target.value;
-        updateRow(row.key,{assignmentType:chosen==="Mechanic"||chosen==="Vendor"?chosen:undefined});
-       }}><option value="">{suggested?`Use ${suggested.assignmentType}`:"Choose type"}</option><option>Mechanic</option><option>Vendor</option></select></label>}
-       {band?<p className={"scan-band group-"+band}>GOES TO <b>{downSheetGroupLabel(band)}</b></p>:
-        <p className="scan-band">Choose Mechanic or Vendor to review this assignment.</p>}
+       {!manual&&<p className={"scan-band group-"+band}>GOES TO <b>{downSheetGroupLabel(band)}</b></p>}
       </article>})}</div>
      {!manual&&<section className="scan-replacement" aria-label="Buses coming off the Down Sheet">
       <header><span><b>AUTHORITATIVE REPLACEMENT</b><small>The reviewed photo becomes the current Down Sheet.</small></span><strong>{comingOff.length} COMING OFF</strong></header>
@@ -290,7 +293,8 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     </>}
     {error&&<p className="scan-error" role="alert">{error}</p>}
    </div>
-   <footer className="repair-editor-actions"><button type="button" onClick={onClose}>CANCEL</button>{rows.length>0&&<button className="save-repair" type="button" onClick={approve} disabled={!imports.length}>{manual?"ADD / UPDATE REVIEWED":"IMPORT APPROVED"} ({imports.length})</button>}</footer>
+   <footer className="repair-editor-actions"><button type="button" onClick={onClose}>CANCEL</button>{manual?<button className="save-repair" type="button" onClick={onOpenEditor} disabled={busy}>ADD DOWN BUS</button>:
+      rows.length>0&&<button className="save-repair" type="button" onClick={approve} disabled={!imports.length}>IMPORT APPROVED ({imports.length})</button>}</footer>
   </section>
  </div>;
 }

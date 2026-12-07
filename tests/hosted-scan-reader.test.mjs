@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { readHostedSheet, scanFailureDiagnostic } from "../src/lib/scan/hosted-reader.ts";
-import { appendManualScanRepair, manualScanAssignment, parseManualScanDraft } from "../src/lib/down-sheet/manual-scan-draft.ts";
+import { copyableRecoveryRows, parseManualScanDraft } from "../src/lib/down-sheet/manual-scan-draft.ts";
 import { mergeReviewedRows, reviewScannedRows, usableScannedPage } from "../src/lib/down-sheet/down-sheet-scan-import.ts";
-import { applyDownEntryToFleet } from "../src/lib/down-sheet/down-sheet-sync.ts";
-import { saveDefectLogRecord } from "../src/lib/defects/defect-log-sync.ts";
-import { downSheetGroup } from "../src/lib/down-sheet/down-sheet-view.ts";
 
 const request = {
   messages: [{ role: "user", content: [{ type: "text", text: "Synthetic sheet" }] }],
@@ -218,23 +215,6 @@ test("manual drafts cannot quietly accept malformed lines or an empty batch", ()
 });
 
 
-test("manual drafts recognize known vendors and leave other names unclassified", () => {
-  const { rows } = parseManualScanDraft("90011 | Repair | Cummins\n90017 | Repair | Thermo King\n90021 | Repair | JD", "1st");
-  assert.deepEqual(rows.map(row => [row.assignedTo, row.section]), [
-    ["Cummins", "Vendor Repair"], ["Thermo King", "Vendor Repair"], ["JD", "Pending"],
-  ]);
-});
-
-test("manual reassignment replaces all assignment fields and blank preserves all three", () => {
-  const mechanic = { assignedTo: "JD", assignmentType: "Mechanic", section: "Scheduled Repair" };
-  const vendor = { assignedTo: "Allison", assignmentType: "Vendor", section: "Vendor Repair" };
-  const draft = { assignedTo: "", section: "Pending", reason: "Brake warning" };
-  assert.deepEqual(manualScanAssignment({ ...draft, assignedTo: " Allison " }, mechanic), vendor);
-  assert.deepEqual(manualScanAssignment({ ...draft, assignedTo: "JD", section: "Vendor Repair", assignmentType: "Mechanic" }, vendor), mechanic);
-  assert.deepEqual(manualScanAssignment({ ...draft, assignedTo: " " }, vendor), vendor);
-  assert.deepEqual(manualScanAssignment(draft, mechanic), mechanic);
-});
-
 test("only a fully usable hosted page may contribute rows with verified page provenance", () => {
   const fleet = [{ id: "fixture-11", n: "90011" }];
   const { rows: [fixture] } = parseManualScanDraft("90011 | Synthetic repair", "1st");
@@ -249,53 +229,19 @@ test("only a fully usable hosted page may contribute rows with verified page pro
   ]);
 });
 
-test("a later selected draft assignment corrects a retained photo candidate for the same bus", () => {
-  const fleet = [{ id: "fixture-11", n: "90011" }];
-  const { rows } = parseManualScanDraft("90011 | Repair | Cummins\n90011 | Repair | JD", "1st");
+test("recovery copies edited checked rows and leaves unchecked and unmatched buses out", () => {
+  const fleet = [{ id: "fixture-11", n: "90011" }, { id: "fixture-17", n: "90017" }];
+  const { rows } = parseManualScanDraft(
+    "90011 | Brake warning | Example Mobile Repair\n90017 | A-21\n90041 | Margin report", "2nd",
+  );
   const reviewed = reviewScannedRows(rows, fleet);
-  reviewed[1].assignmentType = "Mechanic";
-  const [record] = mergeReviewedRows(reviewed, true);
-  assert.deepEqual(manualScanAssignment(record), {
-    assignedTo: "JD", assignmentType: "Mechanic", section: "Scheduled Repair",
-  });
+  reviewed[0].reason = "Edited\nbrake warning";
   reviewed[1].selected = false;
-  assert.equal(mergeReviewedRows(reviewed, true)[0].assignedTo, "Cummins");
-});
-
-
-test("explicit and recognized off-property assignments survive the draft review", () => {
-  const draft = { reason: "Brake warning", assignedTo: "Example Mobile Repair", section: "Pending" };
-  const vendor = { assignedTo: draft.assignedTo, assignmentType: "Vendor", section: "Vendor Repair" };
-  assert.equal(manualScanAssignment(draft), null);
-  assert.deepEqual(manualScanAssignment({ ...draft, assignmentType: "Vendor" }), vendor);
-  assert.deepEqual(manualScanAssignment({ ...draft, section: "Vendor Repair" }), vendor);
-  assert.deepEqual(manualScanAssignment(draft, vendor), vendor);
-  assert.equal(downSheetGroup({ ...draft, ...vendor, customReason: draft.reason }), "off-property");
-  assert.equal(manualScanAssignment({ ...draft, assignedTo: "New name" }, vendor), null);
-  assert.deepEqual(manualScanAssignment({ ...draft, assignedTo: "JD", assignmentType: "Mechanic" }, vendor), {
-    assignedTo: "JD", assignmentType: "Mechanic", section: "Scheduled Repair",
-  });
-});
-
-test("append to a deferred legacy row keeps the original defect identity and repair", () => {
-  const bus = { id: "fixture-11", n: "90011", s: "out", l: "garage-1", defects: [] };
-  const defect = {
-    id: "original-defect", category: "Engine", issue: "Check engine light", details: "Existing reason",
-    state: "deferred", operability: "down", source: "defect-log", reportedBy: "QA",
-  };
-  const saved = saveDefectLogRecord([bus], [], bus.id, defect, true, "2026-12-07T01:00:00.000Z");
-  const [legacy] = saved.downEntries;
-  assert.equal(legacy.workflow, "Deferred");
-  assert.equal(legacy.defectId, defect.id);
-  assert.equal(legacy.repairItems, undefined);
-  const repair = { category: "Brakes", repair: "ABS warning", reason: "New synthetic draft reason" };
-  const cards = appendManualScanRepair(legacy, repair);
-  assert.deepEqual(cards.map(card => card.details), ["Existing reason", repair.reason]);
-  const [changed] = applyDownEntryToFleet(saved.fleet, { ...legacy, repairItems: cards }, "2026-12-07T01:05:00.000Z");
-  assert.equal(changed.defects.length, 2);
-  assert.deepEqual(changed.defects.map(item => [item.id, item.issue, item.details]), [
-    [defect.id, defect.issue, defect.details],
-    ["downsheet-" + legacy.id + "-" + cards[1].id, repair.repair, repair.reason],
+  assert.equal(copyableRecoveryRows(reviewed), "90011\tEdited brake warning\tExample Mobile Repair");
+  const { rows: pasted } = parseManualScanDraft(copyableRecoveryRows(reviewed), "2nd");
+  assert.deepEqual(pasted.map(({ busNumber, reason, assignedTo }) => [busNumber, reason, assignedTo]), [
+    ["90011", "Edited brake warning", "Example Mobile Repair"],
   ]);
-  assert.equal(appendManualScanRepair(legacy, { category: defect.category, repair: defect.issue, reason: defect.details }).length, 1);
+  reviewed[0].selected = false;
+  assert.equal(copyableRecoveryRows(reviewed), "");
 });

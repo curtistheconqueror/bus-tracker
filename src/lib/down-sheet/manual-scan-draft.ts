@@ -1,55 +1,11 @@
-import { normalizedSection, sectionForScannedRow, type ScanImportRecord, type ScannedDownSheetRow } from "./down-sheet-scan-import.ts";
-import { DOWN_SHEET_VENDORS } from "./down-sheet-view.ts";
-import { blankRepairItem, normalizeRepairItems, type DownSheetRepairItem } from "./down-sheet-repair-items.ts";
+import { sectionForScannedRow, type ReviewedScanRow, type ScannedDownSheetRow } from "./down-sheet-scan-import.ts";
 
-export function appendManualScanRepair(
-  prior: {
-    repairItems?: DownSheetRepairItem[];
-    category: string;
-    repair: string;
-    customReason: string;
-    timeEstimate?: unknown;
-    workflow: string;
-  },
-  record: Pick<ScanImportRecord, "category" | "repair" | "reason">,
-): DownSheetRepairItem[] {
-  // The first card keeps the legacy entry's linked defect in fleet sync.
-  const items = normalizeRepairItems(prior.repairItems, {
-    category: prior.category, repair: prior.repair, details: prior.customReason,
-    timeEstimate: prior.timeEstimate, entryCompleted: prior.workflow === "Completed",
-  });
-  const duplicate = items.some(item => !item.done && item.category === record.category
-    && item.repair === record.repair && item.details.trim() === record.reason.trim());
-  if (duplicate) return items;
-  return [...items, {
-    ...blankRepairItem(items.length), category: record.category, repair: record.repair, details: record.reason,
-  }];
-}
-
-type DraftFields = Pick<ScanImportRecord, "assignedTo" | "assignmentType" | "reason"> & { section: string };
-type DraftAssignment = {
-  assignedTo: string;
-  assignmentType: "Mechanic" | "Vendor";
-  section: ScanImportRecord["section"];
-};
-
-export function manualScanAssignment(row: DraftFields, prior?: DraftAssignment): DraftAssignment | null {
-  const assignedTo = row.assignedTo.trim();
-  if (!assignedTo && prior) {
-    return { assignedTo: prior.assignedTo, assignmentType: prior.assignmentType, section: prior.section };
-  }
-  const givenSection = normalizedSection(row.section);
-  const recognizedVendor = DOWN_SHEET_VENDORS.some(([pattern]) => pattern.test(assignedTo));
-  const sameAssignee = prior && assignedTo.toLowerCase() === prior.assignedTo.trim().toLowerCase();
-  const assignmentType = row.assignmentType
-    ?? (givenSection === "Vendor Repair" || recognizedVendor ? "Vendor" : sameAssignee ? prior.assignmentType : undefined);
-  if (assignedTo && !assignmentType) return null;
-  if (assignmentType === "Vendor") return { assignedTo, assignmentType, section: "Vendor Repair" };
-  const section = sectionForScannedRow(
-    assignedTo && ["Pending", "Other", "Vendor Repair"].includes(givenSection) ? "Scheduled Repair" : givenSection,
-    row.reason,
-  );
-  return { assignedTo, assignmentType: "Mechanic", section };
+/** Copy checked fleet matches as the same three columns the draft accepts. */
+export function copyableRecoveryRows(rows: ReviewedScanRow[]) {
+  const cell = (value: string) => value.replace(/\s+/g, " ").trim();
+  return rows.filter(row => row.selected && row.fleetMatch === "matched")
+    .map(row => [row.busNumber, row.reason, row.assignedTo].map(cell).join("\t"))
+    .join("\n");
 }
 
 export function parseManualScanDraft(
@@ -64,7 +20,7 @@ export function parseManualScanDraft(
     if (fields.length > 3 || !/^\d{5}$/.test(busNumber) || !reason) {
       return { problem: `Line ${index + 1}: enter a five-digit bus number and reason separated by a tab or |.` };
     }
-    const section = manualScanAssignment({ assignedTo, section: "Pending", reason })?.section ?? "Pending";
+    const section = sectionForScannedRow("Pending", reason);
     rows.push({
       pageNumber: 0,
       lineNumber: "margin",

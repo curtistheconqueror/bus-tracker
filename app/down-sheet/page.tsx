@@ -28,8 +28,6 @@ import {reconcileRoadCallsFromSheet} from "@/src/lib/fleet/road-calls";
 import {estimateFromHours,formatRepairTime,normalizeRepairTimeEstimate,repairTimeTotal,type RepairTimeEstimate} from "@/src/lib/down-sheet/repair-time-estimates";
 import {blankRepairItem,isQuarantineEntry,normalizeRepairItems,repairItemsProgress,repairItemsReason,repairItemsTotal,type DownSheetRepairItem} from "@/src/lib/down-sheet/down-sheet-repair-items";
 import type {ScanImportRecord} from "@/src/lib/down-sheet/down-sheet-scan-import";
-import {appendManualScanRepair,manualScanAssignment} from "@/src/lib/down-sheet/manual-scan-draft";
-import {isManualScanUndo,isPendingManualScan,readScanPair,recoverManualScan,saveManualScan,SCAN_UNDO_KEY,undoLegacyScan,undoManualScan,withScanStorageLock} from "@/src/lib/down-sheet/manual-scan-storage";
 import {prepareFleetForScannedReplacement,scannedSheetRemovals} from "@/src/lib/down-sheet/down-sheet-replace";
 import {recordSheetSwap} from "@/src/lib/down-sheet/sheet-ledger";
 import {readShiftSettings} from "@/src/lib/settings/shift-clock";
@@ -117,6 +115,7 @@ const MAX_ENTRIES=98;
    different copy of it. */
 const MINT_RULES={activeLimit:MAX_ENTRIES,isActive:(entry:DownEntry)=>isActive(entry),busIdOf:(entry:DownEntry)=>String(entry?.busId??"")};
 const SETTINGS_KEY="pace-down-sheet-settings-v1";
+const SCAN_UNDO_KEY="pace-down-sheet-scan-undo-v1";
 /* The last thing done to a single row, kept so it can be taken back. Separate
    from the scan and clear undos on purpose: deleting or closing out one bus is
    daily work and must not consume the copy a whole cleared sheet is waiting on.
@@ -327,15 +326,6 @@ export default function DownSheet(){
  const [shareStatus,setShareStatus]=useState<""|"copied"|"shared"|"saved"|"copy-error"|"share-error">("");
  const [undoClearAvailable,setUndoClearAvailable]=useState(false);
  const [undoScanAvailable,setUndoScanAvailable]=useState(false);
- const storedScanEntries=useRef<DownEntry[]|null>(null);
- const remoteScanPending=useRef(false);
- const showStoredScanRecords=(savedEntries:DownEntry[],savedFleet:FleetBus[])=>{
-  const loaded=savedEntries.map(normalizeEntry);
-  // These records are already durable. Replaying the save effect could write
-  // over a newer edit arriving from another tab.
-  storedScanEntries.current=loaded;
-  setEntries(loaded);setFleet(savedFleet);
- };
  /* The bus number is held with the id so the notice can name the bus it would
     take back, rather than saying "the last one". */
  const [rowAction,setRowAction]=useState<RowAction|null>(null);
@@ -385,10 +375,7 @@ export default function DownSheet(){
     one of them cited wrongly, on a project whose stated rule is that a rule in
     two places is the hazard. The rule is in `src/lib/down-sheet/sheet-mint.ts`
     now and both paths here call it. */
- useEffect(()=>{void withScanStorageLock(()=>{try{
-  const undo=localStorage.getItem(SCAN_UNDO_KEY);
-  if(isPendingManualScan(undo)&&!recoverManualScan(localStorage).ok)setSaveProblem("failed");
-  const fleetPayload=readFleetPayload<FleetBus>(localStorage.getItem(FLEET_KEY)),nextFleet=fleetPayload.valid?fleetPayload.buses:[];setFleet(nextFleet);const downPayload=readDownSheetPayload<DownEntry>(localStorage.getItem(DOWN_KEY)),nextEntries=downPayload.valid?downPayload.entries:[],restored=nextEntries.map(normalizeEntry),minted=addMintedEntries(restored,entriesFromFleet(nextFleet),MINT_RULES);setEntries(minted.entries);setMintSkipped(mintSkippedMessage(minted.skipped,MAX_ENTRIES));setUndoClearAvailable(Boolean(readDownSheetClearSnapshot<DownEntry>(localStorage.getItem(DOWN_SHEET_CLEAR_UNDO_KEY))));setUndoScanAvailable(Boolean(localStorage.getItem(SCAN_UNDO_KEY)));setRowAction(readRowAction(localStorage.getItem(ENTRY_UNDO_KEY)));try{setMysteryDisplay(normalizeDefectLogDisplay(JSON.parse(localStorage.getItem("pace-defect-log-settings-v1")||"{}").display))}catch{}const settings=JSON.parse(localStorage.getItem(SETTINGS_KEY)||"{}"),note=typeof settings.quickNotes==="string"?settings.quickNotes:"";setShowCompleted(Boolean(settings.showCompleted));setDefaultInitials(typeof settings.defaultInitials==="string"?settings.defaultInitials:"");setDefaultShift((["1st","2nd","3rd"] as string[]).includes(settings.defaultShift)?settings.defaultShift:"1st");setQuickNotes(note);setSavedQuickNotes(note);setSectionOrder(normalizeDownSheetSectionOrder(settings.sectionOrder));setExtraTiles((Array.isArray(settings.extraTiles)?settings.extraTiles:[]).filter((key:unknown)=>OPTIONAL_DOWN_TILES.some(tile=>tile.key===key)));setShowQuickNotes(settings.showQuickNotes===true);setDisplaySettings(normalizeDownSheetDisplay(settings.display))}catch{setFleet([]);setEntries([])}setHydrated(true)})},[]);
+ useEffect(()=>{try{const fleetPayload=readFleetPayload<FleetBus>(localStorage.getItem(FLEET_KEY)),nextFleet=fleetPayload.valid?fleetPayload.buses:[];setFleet(nextFleet);const downPayload=readDownSheetPayload<DownEntry>(localStorage.getItem(DOWN_KEY)),nextEntries=downPayload.valid?downPayload.entries:[],restored=nextEntries.map(normalizeEntry),minted=addMintedEntries(restored,entriesFromFleet(nextFleet),MINT_RULES);setEntries(minted.entries);setMintSkipped(mintSkippedMessage(minted.skipped,MAX_ENTRIES));setUndoClearAvailable(Boolean(readDownSheetClearSnapshot<DownEntry>(localStorage.getItem(DOWN_SHEET_CLEAR_UNDO_KEY))));setUndoScanAvailable(Boolean(localStorage.getItem(SCAN_UNDO_KEY)));setRowAction(readRowAction(localStorage.getItem(ENTRY_UNDO_KEY)));try{setMysteryDisplay(normalizeDefectLogDisplay(JSON.parse(localStorage.getItem("pace-defect-log-settings-v1")||"{}").display))}catch{}const settings=JSON.parse(localStorage.getItem(SETTINGS_KEY)||"{}"),note=typeof settings.quickNotes==="string"?settings.quickNotes:"";setShowCompleted(Boolean(settings.showCompleted));setDefaultInitials(typeof settings.defaultInitials==="string"?settings.defaultInitials:"");setDefaultShift((["1st","2nd","3rd"] as string[]).includes(settings.defaultShift)?settings.defaultShift:"1st");setQuickNotes(note);setSavedQuickNotes(note);setSectionOrder(normalizeDownSheetSectionOrder(settings.sectionOrder));setExtraTiles((Array.isArray(settings.extraTiles)?settings.extraTiles:[]).filter((key:unknown)=>OPTIONAL_DOWN_TILES.some(tile=>tile.key===key)));setShowQuickNotes(settings.showQuickNotes===true);setDisplaySettings(normalizeDownSheetDisplay(settings.display))}catch{setFleet([]);setEntries([])}setHydrated(true)},[]);
  /* A door on ANOTHER page sends a Vehicle Down Sheet here to be read. No
     page has one today — the Defect Log's was taken off — and this is kept so
     that putting SCAN SHEET on any other page is one button and no plumbing.
@@ -413,24 +400,9 @@ export default function DownSheet(){
     scan, a hand-typed row, a cloud merge — so a road call that arrived on paper
     reaches the bus record no matter which of those brought it. The alternative
     was hooking the scanner alone, which would have covered one of the three. */
- useEffect(()=>{if(!hydrated||isPendingManualScan(localStorage.getItem(SCAN_UNDO_KEY)))return;
-  if(storedScanEntries.current===entries){storedScanEntries.current=null;return}
-  setSaveProblem(writeDownSheetStorageResult(localStorage,entries).reason||"");const activeIds=entries.filter(isActive).map(entry=>entry.busId);setFleet(current=>{const membership=reconcileDownSheetMembership(current,activeIds);const roadCalled=reconcileRoadCallsFromSheet(membership,entries).fleet;if(roadCalled!==current)writeFleetStorage(localStorage,roadCalled);return roadCalled})},[entries,hydrated]);
+ useEffect(()=>{if(!hydrated)return;setSaveProblem(writeDownSheetStorageResult(localStorage,entries).reason||"");const activeIds=entries.filter(isActive).map(entry=>entry.busId);setFleet(current=>{const membership=reconcileDownSheetMembership(current,activeIds);const roadCalled=reconcileRoadCallsFromSheet(membership,entries).fleet;if(roadCalled!==current)writeFleetStorage(localStorage,roadCalled);return roadCalled})},[entries,hydrated]);
  useEffect(()=>{if(hydrated)writeSetting(localStorage,SETTINGS_KEY,JSON.stringify({...readStoredDownSettings(),showCompleted,defaultInitials,defaultShift,quickNotes:savedQuickNotes,sectionOrder,extraTiles,showQuickNotes,display:displaySettings}))},[showCompleted,defaultInitials,defaultShift,savedQuickNotes,sectionOrder,extraTiles,showQuickNotes,displaySettings,hydrated]);
- useEffect(()=>{const receive=(event:StorageEvent)=>{
-  if(event.key===SCAN_UNDO_KEY){
-   if(isPendingManualScan(event.newValue)){remoteScanPending.current=true;return}
-   setUndoScanAvailable(Boolean(localStorage.getItem(SCAN_UNDO_KEY)));
-   if(remoteScanPending.current||isPendingManualScan(event.oldValue)){
-    remoteScanPending.current=false;
-    const saved=readScanPair<DownEntry,FleetBus>(localStorage);
-    if(saved&&!isPendingManualScan(saved.undo))showStoredScanRecords(saved.sheet.entries,saved.board.buses);
-   }
-   return;
-  }
-  if((event.key===FLEET_KEY||event.key===DOWN_KEY)&&
-    (remoteScanPending.current||isPendingManualScan(localStorage.getItem(SCAN_UNDO_KEY))||event.newValue!==localStorage.getItem(event.key)))return;
-  if(event.key===FLEET_KEY&&event.newValue){const payload=readFleetPayload<FleetBus>(event.newValue);if(payload.valid){const nextFleet=payload.buses;setFleet(nextFleet);setEntries(current=>{const merged=current.map(entry=>{const bus=nextFleet.find(item=>item.id===entry.busId);if(!bus)return entry;const activeDefect=bus.defects?.find(isUnresolved),incoming=bus.pendingRepair?.trim()||"",currentReason=reasonLabel(entry);if(activeDefect)return {...entry,operationalStatus:bus.s,category:activeDefect.category,repair:activeDefect.issue,customReason:activeDefect.details};return {...entry,operationalStatus:bus.s,...(incoming&&incoming!==currentReason?{category:"Miscellaneous",repair:"Driver-reported defect",customReason:incoming}:{})}}),minted=addMintedEntries(merged,entriesFromFleet(nextFleet),MINT_RULES);return minted.entries})}}if(event.key===DOWN_KEY&&event.newValue){const payload=readDownSheetPayload<DownEntry>(event.newValue);if(payload.valid)setEntries(payload.entries.map(normalizeEntry))}if(event.key===DOWN_SHEET_CLEAR_UNDO_KEY)setUndoClearAvailable(Boolean(readDownSheetClearSnapshot<DownEntry>(event.newValue)));if(event.key===ENTRY_UNDO_KEY)setRowAction(readRowAction(event.newValue));/* Settings are edited on the shared page now. This page writes its whole settings object back whenever a field changes, so it has to take the new values into its own state or its next write would put the stale copy over them. */if(event.key===SETTINGS_KEY){try{const saved=JSON.parse(event.newValue||"{}");setShowCompleted(saved.showCompleted===true);if(typeof saved.defaultInitials==="string")setDefaultInitials(saved.defaultInitials);if(saved.defaultShift==="1st"||saved.defaultShift==="2nd"||saved.defaultShift==="3rd")setDefaultShift(saved.defaultShift);setDisplaySettings(normalizeDownSheetDisplay(saved.display))}catch{}}};window.addEventListener("storage",receive);return()=>window.removeEventListener("storage",receive)},[]);
+ useEffect(()=>{const receive=(event:StorageEvent)=>{if(event.key===FLEET_KEY&&event.newValue){const payload=readFleetPayload<FleetBus>(event.newValue);if(payload.valid){const nextFleet=payload.buses;setFleet(nextFleet);setEntries(current=>{const merged=current.map(entry=>{const bus=nextFleet.find(item=>item.id===entry.busId);if(!bus)return entry;const activeDefect=bus.defects?.find(isUnresolved),incoming=bus.pendingRepair?.trim()||"",currentReason=reasonLabel(entry);if(activeDefect)return {...entry,operationalStatus:bus.s,category:activeDefect.category,repair:activeDefect.issue,customReason:activeDefect.details};return {...entry,operationalStatus:bus.s,...(incoming&&incoming!==currentReason?{category:"Miscellaneous",repair:"Driver-reported defect",customReason:incoming}:{})}}),minted=addMintedEntries(merged,entriesFromFleet(nextFleet),MINT_RULES);return minted.entries})}}if(event.key===DOWN_KEY&&event.newValue){const payload=readDownSheetPayload<DownEntry>(event.newValue);if(payload.valid)setEntries(payload.entries.map(normalizeEntry))}if(event.key===DOWN_SHEET_CLEAR_UNDO_KEY)setUndoClearAvailable(Boolean(readDownSheetClearSnapshot<DownEntry>(event.newValue)));if(event.key===SCAN_UNDO_KEY)setUndoScanAvailable(Boolean(event.newValue));if(event.key===ENTRY_UNDO_KEY)setRowAction(readRowAction(event.newValue));/* Settings are edited on the shared page now. This page writes its whole settings object back whenever a field changes, so it has to take the new values into its own state or its next write would put the stale copy over them. */if(event.key===SETTINGS_KEY){try{const saved=JSON.parse(event.newValue||"{}");setShowCompleted(saved.showCompleted===true);if(typeof saved.defaultInitials==="string")setDefaultInitials(saved.defaultInitials);if(saved.defaultShift==="1st"||saved.defaultShift==="2nd"||saved.defaultShift==="3rd")setDefaultShift(saved.defaultShift);setDisplaySettings(normalizeDownSheetDisplay(saved.display))}catch{}}};window.addEventListener("storage",receive);return()=>window.removeEventListener("storage",receive)},[]);
 
  const active=useMemo(()=>entries.filter(isActive),[entries]);
  /* Where each bus actually is, which is the first thing the section rules ask.
@@ -721,78 +693,7 @@ export default function DownSheet(){
      silently. Restoring the sheet IS touching it, so the stamp is honest. */
   forgetRemovedEntries(localStorage,snapshot.entries.map(entry=>entry.id));
   const result={...plain,entries:plain.entries.map(entry=>held.has(entry.id)?entry:{...entry,updatedAt:restoredAt})};writeDownSheetStorage(localStorage,result.entries);writeFleetStorage(localStorage,result.fleet);localStorage.removeItem(DOWN_SHEET_CLEAR_UNDO_KEY);setEntries(result.entries);setFleet(result.fleet);setUndoClearAvailable(false)};
- const reportScanWrite=(result:{reason:string;pending?:boolean},isUndo:boolean)=>{
-  setSaveProblem("failed");
-  if(result.pending){
-   setUndoScanAvailable(true);
-   alert("The import was interrupted. Use Undo Import to finish recovery. Your recovery copy is still on this device.");
-  }else if(result.reason==="conflict"){
-   alert(isUndo?"A bus or entry changed after the import. Undo stopped and kept its copy.":"The saved records changed while this draft was being applied. Review the current sheet and try again.");
-  }else{
-   alert(isUndo?"The import could not be undone. Your undo copy was kept.":"The draft could not be saved. Your prior sheet and fleet were kept.");
-  }
- };
- const addManualScan=(records:ScanImportRecord[])=>withScanStorageLock(()=>{
-  const pair=readScanPair<DownEntry,FleetBus>(localStorage);
-  if(!pair||isPendingManualScan(pair.undo)){reportScanWrite({reason:"failed",pending:!!pair},false);return}
-  const savedEntries=pair.sheet.entries;
-  const savedFleet=pair.board.buses;
-  if(records.some(record=>savedFleet.filter(bus=>bus.n===record.busNumber).length!==1||!savedFleet.some(bus=>bus.id===record.busId&&bus.n===record.busNumber))){
-   alert("A bus in this draft no longer matches the saved fleet. Review the photos again before applying the draft.");
-   return;
-  }
-  const now=new Date().toISOString();
-  const updatedBy=defaultInitials||"DRAFT";
-  const reviewed=records.map(record=>{
-   const priorIndex=savedEntries.findIndex(entry=>isActive(entry)&&entry.busId===record.busId);
-   const prior=priorIndex>=0?normalizeEntry(savedEntries[priorIndex],priorIndex):undefined;
-   return {record,prior,assignment:manualScanAssignment(record,prior)};
-  });
-  const changes:DownEntry[]=[];
-  for(const [index,{record,prior,assignment}] of reviewed.entries()){
-   if(!assignment){
-    alert("Choose Mechanic or Vendor for each assigned row before adding it.");
-    return;
-   }
-   const audit={at:now,initials:updatedBy,action:"Reviewed manual photo draft"};
-   if(prior){
-    const repairItems=appendManualScanRepair(prior,record);
-    changes.push({...prior,repairItems,...assignment,updatedAt:now,updatedBy,history:[...prior.history,audit]});
-    continue;
-   }
-   changes.push(markAddedInApp(normalizeEntry({
-    id:`repair-draft-${Date.now()}-${index}`,busId:record.busId,busNumber:record.busNumber,
-    category:record.category,repair:record.repair,customReason:record.reason,
-    defectId:matchingUnresolvedDefectId(savedFleet.find(bus=>bus.id===record.busId),record),
-    ...assignment,shift:record.shift,operationalStatus:record.operationalStatus,
-    updatedAt:now,updatedBy,history:[audit],
-   },index)));
-  }
-  // Persist the same defaults the page uses when a saved draft is reopened.
-  const canonicalChanges=changes.map(normalizeEntry);
-  const byId=new Map(canonicalChanges.map(entry=>[entry.id,entry]));
-  const existingIds=new Set(savedEntries.map(entry=>entry.id));
-  const nextEntries=[...savedEntries.map(entry=>byId.get(entry.id)||entry),...canonicalChanges.filter(entry=>!existingIds.has(entry.id))];
-  if(nextEntries.filter(isActive).length>MAX_ENTRIES){
-   alert("This draft would exceed the 98-bus Down Sheet capacity. Deselect some rows and try again.");
-   return;
-  }
-  const changedBusIds=new Set(canonicalChanges.map(entry=>entry.busId));
-  const changedBuses=savedFleet.filter(bus=>changedBusIds.has(bus.id));
-  const applied=canonicalChanges.reduce((current,entry)=>applyDownEntryToFleet(current,{...entry,location:undefined},now),changedBuses);
-  const membership=reconcileDownSheetMembership(applied,canonicalChanges.filter(isActive).map(entry=>entry.busId));
-  const reconciled=reconcileRoadCallsFromSheet(membership,canonicalChanges,now).fleet;
-  const byBusId=new Map(reconciled.map(bus=>[bus.id,bus]));
-  const nextFleet=savedFleet.map(bus=>byBusId.get(bus.id)||bus);
-  const saved=saveManualScan(localStorage,pair,nextEntries,nextFleet);
-  if(!saved.ok){reportScanWrite(saved,false);return}
-  setSaveProblem("");showStoredScanRecords(nextEntries,nextFleet);setUndoScanAvailable(true);setScannerOpen(false);
-  alert(`${changes.length} reviewed bus${changes.length===1?"":"es"} added or updated. Other entries stayed on the Down Sheet.`);
- });
  const importScan=(records:ScanImportRecord[])=>{
-  if(isPendingManualScan(localStorage.getItem(SCAN_UNDO_KEY))){
-   reportScanWrite({reason:"failed",pending:true},false);return;
-  }
   const now=new Date().toISOString(),incomingIds=new Set(records.map(record=>record.busId)),removed=scannedSheetRemovals(entries,incomingIds),baseFleet=prepareFleetForScannedReplacement(fleet,removed,now);
   const imported=records.map((record,index)=>{
    /* THE PAPER NAMING THE BUS IS WHAT PROMOTES THE ROW. A scan writes ONTO
@@ -862,43 +763,14 @@ export default function DownSheet(){
      startSweep does not reset a walk already under way. */
   if(!readSweep(localStorage))setSweepAsk("ask");
  };
- const undoScan=()=>withScanStorageLock(()=>{
-  const pair=readScanPair<DownEntry,FleetBus>(localStorage);
-  if(!pair){reportScanWrite({reason:"failed"},true);return}
-  if(isPendingManualScan(pair.undo)){
-   const recovered=recoverManualScan(localStorage);
-   if(!recovered.ok){reportScanWrite(recovered,true);return}
-   const saved=readScanPair<DownEntry,FleetBus>(localStorage);
-   if(!saved){reportScanWrite({reason:"failed"},true);return}
-   showStoredScanRecords(saved.sheet.entries,saved.board.buses);
-   setSaveProblem("");setUndoScanAvailable(Boolean(saved.undo));
-   alert("The interrupted import was recovered.");
-   return;
-  }
-  const at=new Date().toISOString();
-  if(isManualScanUndo(pair.undo)){
-   const result=undoManualScan(localStorage,pair);
-   if(!result.ok){reportScanWrite(result,true);return}
-   const kept=new Set(result.entries.map(entry=>entry.id));
-   rememberRemovedEntries(localStorage,pair.sheet.entries.filter(entry=>!kept.has(entry.id)).map(entry=>entry.id),at);
-   showStoredScanRecords(result.entries,result.fleet);
-   setSaveProblem("");setUndoScanAvailable(false);
-   return;
-  }
-  let snapshot:{entries:DownEntry[];fleet:FleetBus[]};
-  try{
-   snapshot=JSON.parse(pair.undo||"null");
-   if(!snapshot||!Array.isArray(snapshot.entries)||!Array.isArray(snapshot.fleet))throw new Error();
-  }catch{alert("There is no readable photo import to restore.");return}
-  const kept=new Set(snapshot.entries.map(entry=>entry.id)),held=new Set(pair.sheet.entries.map(entry=>entry.id));
-  const restored=snapshot.entries.map(entry=>held.has(entry.id)?entry:{...entry,updatedAt:at});
-  const result=undoLegacyScan(localStorage,pair,restored,snapshot.fleet);
-  if(!result.ok){reportScanWrite(result,true);return}
-  rememberRemovedEntries(localStorage,pair.sheet.entries.filter(entry=>!kept.has(entry.id)).map(entry=>entry.id),at);
+ const undoScan=()=>{try{const snapshot=JSON.parse(localStorage.getItem(SCAN_UNDO_KEY)||"null");if(!snapshot||!Array.isArray(snapshot.entries)||!Array.isArray(snapshot.fleet))throw new Error();
+  /* The undo is itself a removal in one direction and a restore in the other:
+     rows the scan created go, rows it replaced come back. Both have to reach
+     the other devices or the import undoes itself only here. */
+  const restoredAt=new Date().toISOString(),kept=new Set((snapshot.entries as DownEntry[]).map(entry=>entry.id)),held=new Set(entries.map(entry=>entry.id));
+  rememberRemovedEntries(localStorage,entries.filter(entry=>!kept.has(entry.id)).map(entry=>entry.id),restoredAt);
   forgetRemovedEntries(localStorage,[...kept]);
-  showStoredScanRecords(restored,snapshot.fleet);
-  setSaveProblem("");setUndoScanAvailable(false);
- });
+  const restored=(snapshot.entries as Partial<DownEntry>[]).map(entry=>held.has(String(entry.id))?entry:{...entry,updatedAt:restoredAt});writeDownSheetStorage(localStorage,restored);writeFleetStorage(localStorage,snapshot.fleet);localStorage.removeItem(SCAN_UNDO_KEY);setEntries(restored.map(normalizeEntry));setFleet(snapshot.fleet);setUndoScanAvailable(false)}catch{localStorage.removeItem(SCAN_UNDO_KEY);setUndoScanAvailable(false);alert("There is no photo import to restore.")}};
 
  /* One row off the sheet, pressed from the row itself.
 
@@ -1333,7 +1205,7 @@ export default function DownSheet(){
       key is a new editor, opened on the entry it was handed. */}
   {editing&&<DownSheetEditor key={editing.id} carriedInitials={carriedInitials} reopened={reopened} onOpenExisting={(entryId,typedInitials,typedRepairs)=>{const found=entries.find(item=>item.id===entryId);if(found)setCarriedInitials(typedInitials);if(found)setReopened(true);if(found)setEditing({...found,repairItems:[...normalizeRepairItems(found.repairItems,{category:found.category,repair:found.repair,details:found.customReason,timeEstimate:found.timeEstimate}),...(typedRepairs.length?typedRepairs:[blankRepairItem()])]})}} entry={editing} fleet={fleet} entries={entries} defaultInitials={defaultInitials} onClose={()=>setEditing(null)} onSave={saveEntry}/>}
   
-  {hydrated&&scannerOpen&&<DownSheetScanner fleet={fleet} currentEntries={active} defaultShift={defaultShift} handed={handed} onClose={()=>setScannerOpen(false)} onImport={(records,mode)=>mode==="add"?addManualScan(records):importScan(records)}/>}
+  {scannerOpen&&<DownSheetScanner fleet={fleet} currentEntries={active} defaultShift={defaultShift} handed={handed} onClose={()=>setScannerOpen(false)} onImport={importScan} onOpenEditor={openNewEntry} editorOpen={Boolean(editing)}/>}
   {paperOpen&&<ScanPaper here={PAPER_HERE} onClose={()=>setPaperOpen(false)} onHere={openPaperHere}/>}
   {sweepAsk&&<div className="down-shade" role="dialog" aria-modal="true" aria-labelledby="sweep-ask-title">
    <section className="sweep-ask-modal">

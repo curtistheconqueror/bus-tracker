@@ -21,8 +21,7 @@ type JsonRecord=Record<string,unknown>;
 type StorageReader=Pick<Storage,"getItem">;
 type StorageWriter=Pick<Storage,"getItem"|"setItem">;
 
-type RecordWriteOptions={deferNotification?:boolean};
-export type FleetWriteOptions=RecordWriteOptions&{allowBulkDefectLoss?:boolean;skipRecoverySnapshot?:boolean};
+export type FleetWriteOptions={allowBulkDefectLoss?:boolean;skipRecoverySnapshot?:boolean};
 export type FleetRecoverySnapshot={version:1;savedAt:string;busCount:number;defectCount:number;raw:string};
 type FleetBackupReminder={version:1;lastExportedAt:string;lastExportedDefectLogCount:number};
 
@@ -188,7 +187,7 @@ function isQuotaError(error:unknown){
    refused write changed nothing and must not make a listener re-read as though
    it had. */
 export const RECORDS_WRITTEN_EVENT="pace-records-written";
-export function announceRecordWrite(key:string){
+function announceWrite(key:string){
  if(typeof window==="undefined"||typeof window.dispatchEvent!=="function")return;
  try{window.dispatchEvent(new CustomEvent(RECORDS_WRITTEN_EVENT,{detail:{key}}))}catch{/* A browser without CustomEvent still gets the write; it just does not get told. */}
 }
@@ -202,7 +201,7 @@ export function writeFleetStorageResult<T>(storage:StorageWriter,buses:T[],optio
   const snapshot=saveFleetRecoverySnapshot(storage,raw,current.buses);
   if(!snapshot.ok)return snapshot;
  }
- try{storage.setItem(FLEET_STORAGE_KEY,serializeFleetPayload(buses,current.envelope));if(!options.deferNotification)announceRecordWrite(FLEET_STORAGE_KEY);return OK}
+ try{storage.setItem(FLEET_STORAGE_KEY,serializeFleetPayload(buses,current.envelope));announceWrite(FLEET_STORAGE_KEY);return OK}
  catch(error){return {ok:false,reason:isQuotaError(error)?"storage-full":"failed"}}
 }
 
@@ -227,13 +226,13 @@ export function writeSetting(storage:StorageWriter,key:string,value:string):Stor
  catch(error){return {ok:false,reason:isQuotaError(error)?"storage-full":"failed"}}
 }
 
-export function writeDownSheetStorageResult<T>(storage:StorageWriter,entries:T[],options:RecordWriteOptions={}):StorageWriteResult{
+export function writeDownSheetStorageResult<T>(storage:StorageWriter,entries:T[]):StorageWriteResult{
  const raw=storage.getItem(DOWN_SHEET_STORAGE_KEY),current=readDownSheetPayload<T>(raw);
  if(raw!==null&&(!current.valid||!current.supported))return {ok:false,reason:"unreadable"};
  /* This setItem was not wrapped at all, which is worse than a silent failure: a
     full device threw out of the Down Sheet's save effect and took the render
     with it. */
- try{storage.setItem(DOWN_SHEET_STORAGE_KEY,serializeDownSheetPayload(entries,current.envelope));if(!options.deferNotification)announceRecordWrite(DOWN_SHEET_STORAGE_KEY);return OK}
+ try{storage.setItem(DOWN_SHEET_STORAGE_KEY,serializeDownSheetPayload(entries,current.envelope));announceWrite(DOWN_SHEET_STORAGE_KEY);return OK}
  catch(error){return {ok:false,reason:isQuotaError(error)?"storage-full":"failed"}}
 }
 

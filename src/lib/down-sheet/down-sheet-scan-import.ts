@@ -28,17 +28,13 @@ export type ReviewedScanRow=ScannedDownSheetRow&{
  fleetMatch:"matched"|"unknown"|"duplicate";
  busId:string;
  repeatedCount:number;
- assignmentType?:ScanAssignmentType;
 };
-
-export type ScanAssignmentType="Mechanic"|"Vendor";
 
 export type ScanImportRecord={
  busId:string;
  busNumber:string;
  reason:string;
  assignedTo:string;
- assignmentType?:ScanAssignmentType;
  category:string;
  repair:string;
  section:"Pending"|"Accident"|"Scheduled Repair"|"Inspection"|"Vendor Repair"|"Roadcall"|"Other";
@@ -311,7 +307,7 @@ function normalizedStatus(value:string):ScanStatus{
 
 function combineUnique(values:string[]){return [...new Set(values.map(clean).filter(Boolean))].join(" / ")}
 
-export function mergeReviewedRows(rows:ReviewedScanRow[],manual=false):ScanImportRecord[]{
+export function mergeReviewedRows(rows:ReviewedScanRow[]):ScanImportRecord[]{
  const selected=rows.filter(row=>row.selected&&row.fleetMatch==="matched"&&row.busId);
  const grouped=new Map<string,ReviewedScanRow[]>();
  for(const row of selected)grouped.set(row.busId,[...(grouped.get(row.busId)||[]),row]);
@@ -322,17 +318,14 @@ export function mergeReviewedRows(rows:ReviewedScanRow[],manual=false):ScanImpor
      once for a fault — must be filed by the fault, and reading only the first
      row would file it by whichever the model happened to return first. */
   const reason=combineUnique(group.map(row=>row.reason));
-  // Keep the latest selected assignment and its explicit type together.
-  const assignment=manual?group.findLast(row=>clean(row.assignedTo)):undefined;
   return {
    busId:first.busId,
    busNumber:first.busNumber,
    reason,
-   assignedTo:manual?clean(assignment?.assignedTo):combineUnique(group.map(row=>row.assignedTo)),
-   ...(assignment?.assignmentType?{assignmentType:assignment.assignmentType}:{}),
+   assignedTo:combineUnique(group.map(row=>row.assignedTo)),
    category:clean(first.category)||"Miscellaneous",
    repair:clean(first.repair)||"Driver-reported defect",
-   section:sectionForScannedRow(assignment?.section??first.section,reason),
+   section:sectionForScannedRow(first.section,reason),
    shift:normalizedShift(first.shift),
    operationalStatus:normalizedStatus(first.operationalStatus),
   };

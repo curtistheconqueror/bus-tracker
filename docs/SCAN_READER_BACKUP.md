@@ -38,49 +38,42 @@ Sheet client also bounds a multi-page read to two minutes and cancels when the
 scanner closes. Diagnostics include only status, a fixed category and attempt
 count.
 
-Successful Down Sheet reads retain the unread-line notice, the actual buses
-coming off, confirmation for full replacement, and Undo Import. Cancel in
-that confirmation cancels the entire import. A hosted page failure keeps the
-photos and earlier usable rows, with their page and line labels, for an
-additive draft. The operator can type `bus | reason | optional mechanic or vendor`
-or paste tab-separated columns. Review
-checks fleet identities and allows corrections and deselection. A row with
-an ambiguous assignee asks you to choose Mechanic or Vendor during review.
-An off-property row keeps its vendor assignment unless you explicitly
-change the assignment type. This path
-only adds or updates selected entries, keeps other buses and prior repair
-cards, and never records a sheet replacement or removal. **Undo Import**
-reverses only the draft's touched rows and buses. It preserves edits on other
-records. If a touched record has since changed, Undo stops and retains its
-copy.
+## Down Sheet review and recovery
 
-An interrupted draft records its touched rows in the device's existing undo
-key before writing the sheet and fleet. The Down Sheet attempts to restore
-those rows on reopen. The same screen's **Undo Import** can retry recovery
-after a write failure. If recovery encounters a newer change to a touched
-record, it keeps the recovery copy and stops. Shop Cloud push waits for a
-settled copy of the sheet and fleet. Browser storage still has separate keys,
-so other screens and older tabs can observe a transient partial update. This
-recovery is local to the device.
+When each page produces a usable read, the scanner shows missing printed
+lines and the exact buses coming off. The operator can continue with the
+existing full-sheet confirmation or cancel the entire import. That flow
+keeps the existing Undo Import behavior.
 
-## Shop Cloud release blocker
+When a page fails or has no usable fleet rows, the scanner keeps the photos
+and any earlier usable rows, with page and line labels. You can edit those
+rows, check which ones to copy, and type or paste more
+(`bus | reason | optional mechanic or vendor`, or three tab-separated
+columns). Recovery stays in memory until the scanner closes.
 
-A synthetic push, local Undo, and pull through the real Shop Cloud client
-reproduced three issues after a draft had already synced. The existing Undo
-does not send tombstones for its new defects, so the next pull restores them.
-Undo also sends the original timestamp on an existing defect it restored, so
-the server keeps the newer draft version. For a sheet row created by the
-draft, Undo timestamps its tombstone at Undo time, which can remove a later
-edit made on another device before this device has seen that edit.
+**Add Down Bus** opens the regular editor with no bus preselected. Use the
+existing **Add to That Entry** action when the bus already has an active row.
+Confirm each repair in that editor. Closing the editor returns to the
+recovery. The recovery itself has no batch save, removal, Undo record, or
+Shop Cloud write.
 
-Keep release blocked until cloud reconciliation can reverse a known draft
-revision, preserve subsequent server edits, and prevent stale clients from
-bringing the draft back. Verify this with an isolated sync test covering both
-devices and a retry after partial success. This PR's local recovery journal
-does not change the shared-records conflict policy.
+## Deferred shared batch Undo
+
+The previous PR prototype reproduced a defect resurrection, a stale
+restoration, and deletion of a newer sheet edit in a synthetic Shop Cloud
+round trip. The current release path removes that batch operation. The
+existing local snapshot comparison can warn about edits already visible on
+one device. Shop Cloud uses separate table writes and per-record timestamps,
+so neither can compare and reverse a draft revision across both
+collections.
+
+Design shared batch Undo separately. Verify revision checks on every
+affected repair and entry, preservation of newer edits, and safe retries
+through partial failure, reload, and stale clients before offering a shared
+batch action. No change to Shop Cloud behavior ships with this recovery
+flow.
 
 Before deployment, run the exact reviewed commit through CodeRabbit and the
-repository gates. Test on an isolated browser with synthetic records only.
-Check both possible models against the same synthetic pages if an authorized
-staging key is available. No production photo upload is needed to verify the
-error handling or the local draft.
+repository gates. Verify with synthetic photos on an isolated browser.
+A live Gemini smoke test requires an authorized staging key and the approved
+provider and retention policy above.

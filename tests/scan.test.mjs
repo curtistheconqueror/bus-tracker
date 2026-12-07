@@ -565,8 +565,10 @@ test("SCAN SHEET on the screen: it identifies, hands on, and files nothing", asy
   assert.match(downPage, /\{paperOpen&&<ScanPaper here=\{PAPER_HERE\} onClose=\{\(\)=>setPaperOpen\(false\)\} onHere=\{openPaperHere\}\/>\}/);
   assert.doesNotMatch(code(downPage), /onClick=\{\(\)=>setScannerOpen\(true\)\}/, "no button opens the scanner past the door");
   assert.equal(count(code(downPage), /setScannerOpen\(true\)/g), 2, "the scanner opens from the door on this page and from a hand-off off the address, and nowhere else");
-  assert.equal(count(code(downPage), /setScannerOpen\(/g), 5, "opens twice and closes on cancel, replacement, or an additive draft save");
-  assert.equal(count(code(downPage), /setScannerOpen\(false\)/g), 3);
+  assert.equal(count(code(downPage), /setScannerOpen\(/g), 4, "and is only ever set outright: those two, CLOSE, and the end of an import — a toggle would be a fifth");
+  assert.equal(count(code(downPage), /setScannerOpen\(false\)/g), 2);
+  assert.match(downPage, /onImport=\{importScan\} onOpenEditor=\{openNewEntry\} editorOpen=\{Boolean\(editing\)\}/);
+  assert.doesNotMatch(code(downPage), /addManualScan|manual-scan-storage/);
   /* The name is drawn from the one constant by everything that says it: the
      button, the box it opens, the Down Sheet scanner's own heading, and what
      a scanner says when it refuses photos the door sent. Typed nowhere. */

@@ -1611,7 +1611,7 @@ test("a footer inside a dialog is not positioned against the viewport, and every
   if (/lockPageScroll\(/.test(source)) assert.match(source, /lockPageScroll\("[a-z-]+"\)/, file + " passes a name");
  }
  // The scanner had no lock at all, which is what let the sheet drag underneath.
- assert.match(scanner, /useEffect\(\(\)=>lockPageScroll\("scan-sheet-open"\),\[\]\)/);
+ assert.match(scanner, /useEffect\(\(\)=>editorOpen\?undefined:lockPageScroll\("scan-sheet-open"\),\[editorOpen\]\)/);
 
  /* 100vh on a phone is TALLER than the visible viewport — the browser chrome
     overlays it — so the modal ran past the bottom of the screen and its action
@@ -2228,9 +2228,8 @@ test("the Down Sheet writes a removal down wherever one happens, and takes it ba
     pull, silently. */
  assert.match(page,/const undoClear=\(\)=>\{[\s\S]{0,900}?forgetRemovedEntries\(localStorage,snapshot\.entries\.map\(entry=>entry\.id\)\)/);
  assert.match(page,/const undoClear=\(\)=>\{[\s\S]{0,1200}?held\.has\(entry\.id\)\?entry:\{\.\.\.entry,updatedAt:restoredAt\}/);
- const scanUndo=page.slice(page.indexOf("const undoScan="),page.indexOf("/* One row off"));
- assert.match(scanUndo,/rememberRemovedEntries\(localStorage,pair\.sheet\.entries\.filter\(entry=>!kept\.has\(entry\.id\)\)\.map\(entry=>entry\.id\),at\)/,"rows the scan itself created have to come off everywhere too");
- assert.match(scanUndo,/forgetRemovedEntries\(localStorage,\[\.\.\.kept\]\)/,"the replacement Undo returns restored entries to Shop Cloud");
+ assert.match(page,/const undoScan=\(\)=>\{[\s\S]{0,1400}?rememberRemovedEntries\(localStorage,entries\.filter\(entry=>!kept\.has\(entry\.id\)\)\.map\(entry=>entry\.id\),restoredAt\)/,"rows the scan itself created have to come off everywhere too");
+ assert.match(page,/const undoScan=\(\)=>\{[\s\S]{0,1400}?forgetRemovedEntries\(localStorage,\[\.\.\.kept\]\)/);
 
  /* DELETE, one row at a time — the third door onto the same ledger, and the
     one a foreman uses daily. A row merely dropped from this device stays live
