@@ -44,7 +44,10 @@ that confirmation cancels the entire import. A hosted page failure keeps the
 photos and earlier usable rows, with their page and line labels, for an
 additive draft. The operator can type `bus | reason | optional mechanic or vendor`
 or paste tab-separated columns. Review
-checks fleet identities and allows corrections and deselection. This path
+checks fleet identities and allows corrections and deselection. A row with
+an ambiguous assignee asks you to choose Mechanic or Vendor during review.
+An off-property row keeps its vendor assignment unless you explicitly
+change the assignment type. This path
 only adds or updates selected entries, keeps other buses and prior repair
 cards, and never records a sheet replacement or removal. **Undo Import**
 reverses only the draft's touched rows and buses. It preserves edits on other
@@ -58,8 +61,23 @@ after a write failure. If recovery encounters a newer change to a touched
 record, it keeps the recovery copy and stops. Shop Cloud push waits for a
 settled copy of the sheet and fleet. Browser storage still has separate keys,
 so other screens and older tabs can observe a transient partial update. This
-recovery is local to the device. Verify cloud reconciliation separately if a
-draft was already synced before Undo.
+recovery is local to the device.
+
+## Shop Cloud release blocker
+
+A synthetic push, local Undo, and pull through the real Shop Cloud client
+reproduced three issues after a draft had already synced. The existing Undo
+does not send tombstones for its new defects, so the next pull restores them.
+Undo also sends the original timestamp on an existing defect it restored, so
+the server keeps the newer draft version. For a sheet row created by the
+draft, Undo timestamps its tombstone at Undo time, which can remove a later
+edit made on another device before this device has seen that edit.
+
+Keep release blocked until cloud reconciliation can reverse a known draft
+revision, preserve subsequent server edits, and prevent stale clients from
+bringing the draft back. Verify this with an isolated sync test covering both
+devices and a retry after partial success. This PR's local recovery journal
+does not change the shared-records conflict policy.
 
 Before deployment, run the exact reviewed commit through CodeRabbit and the
 repository gates. Test on an isolated browser with synthetic records only.

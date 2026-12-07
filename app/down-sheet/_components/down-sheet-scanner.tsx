@@ -69,6 +69,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  useEffect(()=>{const kept=readScanNotes(localStorage.getItem(SCAN_NOTES_KEY),"down-sheet");if(kept){setNotes(kept);setKeepNotes(true)}setNotesLoaded(true)},[]);
  const imports=useMemo(()=>mergeReviewedRows(rows,manual),[rows,manual]);
  const retainedPages=manual&&rows.some(row=>row.pageNumber>0);
+ const needsAssignment=manual&&imports.some(record=>!manualScanAssignment(record,currentEntries.find(entry=>entry.busId===record.busId)));
  const comingOff=useMemo(()=>scannedSheetRemovals(currentEntries,imports.map(record=>record.busId)),[currentEntries,imports]);
  /* Two different doubts, and only one of them was ever shown.
 
@@ -195,6 +196,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const approve=()=>{
   if(!imports.length){setError("Select at least one fleet-matched row.");return}
   if(manual){
+   if(needsAssignment){setError("Choose Mechanic or Vendor for each assigned row before adding it.");return}
    if(confirm(`Add or update ${imports.length} reviewed bus${imports.length===1?"":"es"} on the current Down Sheet? Other entries will stay on the sheet.`))onImport(imports,"add");
    return;
   }
@@ -261,9 +263,11 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
          typed — which is the field that decides scheduled from unscheduled. */
       const section=normalizedSection(row.section||row.reason);
       const approved=manual&&row.selected?imports.find(record=>record.busId===row.busId):undefined;
-      const assignment=manual?manualScanAssignment(approved||row,currentEntries.find(entry=>entry.busId===row.busId)):
+      const prior=manual?currentEntries.find(entry=>entry.busId===row.busId):undefined;
+      const assignment=manual?manualScanAssignment(approved||row,prior):
        {assignmentType:section==="Vendor Repair"?"Vendor":"Mechanic",assignedTo:row.assignedTo,section};
-      const band=downSheetGroup({busNumber:row.busNumber,category:row.category,repair:row.repair,customReason:row.reason,...assignment});
+      const suggested=manual?manualScanAssignment({...row,assignmentType:undefined},prior):null;
+      const band=assignment?downSheetGroup({busNumber:row.busNumber,category:row.category,repair:row.repair,customReason:row.reason,...assignment}):null;
       const unsure=row.confidence<LOW_CONFIDENCE;
       return <article className={`scan-row ${row.fleetMatch}${unsure?" unsure":""}`} key={row.key}>
        <label className="scan-select"><input type="checkbox" checked={row.selected} disabled={row.fleetMatch!=="matched"} onChange={event=>updateRow(row.key,{selected:event.target.checked})}/><span/></label>
@@ -272,7 +276,12 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
        <label>CATEGORY<select value={row.category in REPAIR_OPTIONS?row.category:"Miscellaneous"} onChange={event=>updateRow(row.key,{category:event.target.value,repair:REPAIR_OPTIONS[event.target.value][0]})}>{Object.keys(REPAIR_OPTIONS).map(category=><option value={category} key={category}>{repairCategoryLabel(category)}</option>)}</select></label>
        <label>REPAIR<select value={repairs.includes(row.repair)?row.repair:repairs[0]} onChange={event=>updateRow(row.key,{repair:event.target.value})}>{repairs.map(repair=><option key={repair}>{repair}</option>)}</select></label>
        <label>MECHANIC / VENDOR<input value={row.assignedTo} onChange={event=>updateRow(row.key,{assignedTo:event.target.value})}/></label>
-       <p className={"scan-band group-"+band}>GOES TO <b>{downSheetGroupLabel(band)}</b></p>
+       {manual&&row.assignedTo.trim()&&<label>ASSIGNMENT TYPE<select value={row.assignmentType||""} onChange={event=>{
+        const chosen=event.target.value;
+        updateRow(row.key,{assignmentType:chosen==="Mechanic"||chosen==="Vendor"?chosen:undefined});
+       }}><option value="">{suggested?`Use ${suggested.assignmentType}`:"Choose type"}</option><option>Mechanic</option><option>Vendor</option></select></label>}
+       {band?<p className={"scan-band group-"+band}>GOES TO <b>{downSheetGroupLabel(band)}</b></p>:
+        <p className="scan-band">Choose Mechanic or Vendor to review this assignment.</p>}
       </article>})}</div>
      {!manual&&<section className="scan-replacement" aria-label="Buses coming off the Down Sheet">
       <header><span><b>AUTHORITATIVE REPLACEMENT</b><small>The reviewed photo becomes the current Down Sheet.</small></span><strong>{comingOff.length} COMING OFF</strong></header>

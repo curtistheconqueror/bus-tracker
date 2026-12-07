@@ -28,7 +28,7 @@ import {reconcileRoadCallsFromSheet} from "@/src/lib/fleet/road-calls";
 import {estimateFromHours,formatRepairTime,normalizeRepairTimeEstimate,repairTimeTotal,type RepairTimeEstimate} from "@/src/lib/down-sheet/repair-time-estimates";
 import {blankRepairItem,isQuarantineEntry,normalizeRepairItems,repairItemsProgress,repairItemsReason,repairItemsTotal,type DownSheetRepairItem} from "@/src/lib/down-sheet/down-sheet-repair-items";
 import type {ScanImportRecord} from "@/src/lib/down-sheet/down-sheet-scan-import";
-import {manualScanAssignment} from "@/src/lib/down-sheet/manual-scan-draft";
+import {appendManualScanRepair,manualScanAssignment} from "@/src/lib/down-sheet/manual-scan-draft";
 import {isManualScanUndo,isPendingManualScan,readScanPair,recoverManualScan,saveManualScan,SCAN_UNDO_KEY,undoLegacyScan,undoManualScan,withScanStorageLock} from "@/src/lib/down-sheet/manual-scan-storage";
 import {prepareFleetForScannedReplacement,scannedSheetRemovals} from "@/src/lib/down-sheet/down-sheet-replace";
 import {recordSheetSwap} from "@/src/lib/down-sheet/sheet-ledger";
@@ -743,40 +743,45 @@ export default function DownSheet(){
   }
   const now=new Date().toISOString();
   const updatedBy=defaultInitials||"DRAFT";
-  const changes=records.map((record,index)=>{
+  const reviewed=records.map(record=>{
    const priorIndex=savedEntries.findIndex(entry=>isActive(entry)&&entry.busId===record.busId);
-   const prior=priorIndex>=0?normalizeEntry(savedEntries[priorIndex],priorIndex):null;
+   const prior=priorIndex>=0?normalizeEntry(savedEntries[priorIndex],priorIndex):undefined;
+   return {record,prior,assignment:manualScanAssignment(record,prior)};
+  });
+  const changes:DownEntry[]=[];
+  for(const [index,{record,prior,assignment}] of reviewed.entries()){
+   if(!assignment){
+    alert("Choose Mechanic or Vendor for each assigned row before adding it.");
+    return;
+   }
    const audit={at:now,initials:updatedBy,action:"Reviewed manual photo draft"};
    if(prior){
-    const priorItems=prior.repairItems||[];
-    const duplicate=priorItems.some(item=>!item.done&&item.category===record.category&&item.repair===record.repair&&item.details.trim()===record.reason.trim());
-    const repairItems=duplicate?priorItems:[...priorItems,{
-     ...blankRepairItem(priorItems.length),category:record.category,repair:record.repair,details:record.reason,
-    }];
-    return {...prior,repairItems,...manualScanAssignment(record,prior),updatedAt:now,updatedBy,history:[...prior.history,audit]};
+    const repairItems=appendManualScanRepair(prior,record);
+    changes.push({...prior,repairItems,...assignment,updatedAt:now,updatedBy,history:[...prior.history,audit]});
+    continue;
    }
-   return markAddedInApp(normalizeEntry({
+   changes.push(markAddedInApp(normalizeEntry({
     id:`repair-draft-${Date.now()}-${index}`,busId:record.busId,busNumber:record.busNumber,
     category:record.category,repair:record.repair,customReason:record.reason,
     defectId:matchingUnresolvedDefectId(savedFleet.find(bus=>bus.id===record.busId),record),
-    ...manualScanAssignment(record),shift:record.shift,operationalStatus:record.operationalStatus,
+    ...assignment,shift:record.shift,operationalStatus:record.operationalStatus,
     updatedAt:now,updatedBy,history:[audit],
-   },index));
-  // Persist the same defaults the page uses when reopened. Otherwise adding a
-  // card's missing defaults on reload looks like a newer edit to Undo.
-  }).map(normalizeEntry);
-  const byId=new Map(changes.map(entry=>[entry.id,entry]));
+   },index)));
+  }
+  // Persist the same defaults the page uses when a saved draft is reopened.
+  const canonicalChanges=changes.map(normalizeEntry);
+  const byId=new Map(canonicalChanges.map(entry=>[entry.id,entry]));
   const existingIds=new Set(savedEntries.map(entry=>entry.id));
-  const nextEntries=[...savedEntries.map(entry=>byId.get(entry.id)||entry),...changes.filter(entry=>!existingIds.has(entry.id))];
+  const nextEntries=[...savedEntries.map(entry=>byId.get(entry.id)||entry),...canonicalChanges.filter(entry=>!existingIds.has(entry.id))];
   if(nextEntries.filter(isActive).length>MAX_ENTRIES){
    alert("This draft would exceed the 98-bus Down Sheet capacity. Deselect some rows and try again.");
    return;
   }
-  const changedBusIds=new Set(changes.map(entry=>entry.busId));
+  const changedBusIds=new Set(canonicalChanges.map(entry=>entry.busId));
   const changedBuses=savedFleet.filter(bus=>changedBusIds.has(bus.id));
-  const applied=changes.reduce((current,entry)=>applyDownEntryToFleet(current,{...entry,location:undefined},now),changedBuses);
-  const membership=reconcileDownSheetMembership(applied,changes.filter(isActive).map(entry=>entry.busId));
-  const reconciled=reconcileRoadCallsFromSheet(membership,changes,now).fleet;
+  const applied=canonicalChanges.reduce((current,entry)=>applyDownEntryToFleet(current,{...entry,location:undefined},now),changedBuses);
+  const membership=reconcileDownSheetMembership(applied,canonicalChanges.filter(isActive).map(entry=>entry.busId));
+  const reconciled=reconcileRoadCallsFromSheet(membership,canonicalChanges,now).fleet;
   const byBusId=new Map(reconciled.map(bus=>[bus.id,bus]));
   const nextFleet=savedFleet.map(bus=>byBusId.get(bus.id)||bus);
   const saved=saveManualScan(localStorage,pair,nextEntries,nextFleet);
