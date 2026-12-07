@@ -223,6 +223,12 @@ button,input,select,textarea{font:inherit}
 .scan-previews{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}.scan-previews:empty{display:none}.scan-previews figure{margin:0;border:1px solid #b8c4d6;border-radius:7px;background:#fff;overflow:hidden}.scan-previews img{display:block;width:100%;height:150px;object-fit:cover}.scan-previews figcaption{display:flex;align-items:center;justify-content:space-between;padding:7px;font-size:8px;font-weight:900}.scan-previews figcaption button{border:0;background:transparent;color:#a1262e;font-size:7px;font-weight:900;cursor:pointer}
 .scan-read{align-self:center;min-width:180px;background:#6b31b6}.scan-read:disabled{opacity:.45;cursor:not-allowed}
 /* NOTES FOR THIS SCAN: what the person knows the camera will get wrong, sent with the photo. */
+.scan-draft-photo{border:1px solid #b8c4d6;border-radius:7px;background:#fff;color:#1d3457}.scan-draft-photo summary{padding:12px;min-height:44px;cursor:pointer}.scan-draft-photo img{display:block;width:100%;height:auto}
+.scan-crop-form{display:grid;gap:10px;padding:0 12px 12px}.scan-crop-form p{margin:0;font-size:.875rem}
+.scan-crop-preview{position:relative;overflow:hidden}.scan-crop-preview span{position:absolute;border:2px solid #0072ce;box-shadow:0 0 0 999px #16263b60;pointer-events:none}
+.scan-crop-edges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.scan-crop-edges label{display:grid;min-width:0;font-size:.875rem}.scan-crop-edges input{width:100%;height:44px;margin:0}
+.scan-crop-actions{display:flex;flex-wrap:wrap;gap:8px}.scan-crop-actions button{min-height:44px;padding:5px 10px;border:1px solid #a7b8cf;border-radius:6px;background:#fff;color:#1d3457;font:inherit}.scan-crop-actions button[type=submit]{background:#1d3457;color:#fff}.scan-crop-actions button:disabled{opacity:.55}
 .scan-notes{display:flex;flex-direction:column;gap:5px}.scan-notes>span{display:flex;align-items:baseline;justify-content:space-between}.scan-notes b{font-size:9px;font-weight:900;letter-spacing:.4px;color:#3d1c6e}.scan-notes small{font-size:8px;color:#75849b}.scan-notes textarea{width:100%;min-height:64px;border:1px solid #c9b7e6;border-radius:7px;background:#fff;padding:8px 10px;color:#1d3457;font:inherit;font-size:11px;line-height:1.4;resize:vertical}.scan-notes textarea::placeholder{color:#9aa6b8}.scan-notes textarea:disabled{opacity:.55;cursor:not-allowed}.scan-notes-keep input:disabled{cursor:not-allowed}.scan-notes-keep:has(input:disabled){opacity:.55;cursor:not-allowed}
 .scan-notes-keep{display:flex;align-items:center;gap:8px;font-size:9px;font-weight:800;color:#3d1c6e;cursor:pointer}.scan-notes-keep input{width:16px;height:16px}
 @media(max-width:760px){.scan-notes textarea{font-size:16px;min-height:80px}.scan-notes-keep{min-height:44px;font-size:11px}.scan-notes-keep input{width:20px;height:20px}}
@@ -1042,3 +1048,4 @@ html.down-editor-open,body.down-editor-open{overflow:hidden;overscroll-behavior:
    RECOMMENDED and UNASSIGNED broke mid-word beside it - found in review. */
 .down-tab.set>.down-tab-icon{display:none}
 .down-tab.set{overflow-wrap:normal}
+@media(max-width:760px){.scan-row .scan-select{min-height:44px;justify-content:center;cursor:pointer}.scan-body .scan-rows{flex-shrink:0;overflow:visible}}

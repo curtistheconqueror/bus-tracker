@@ -1,3 +1,4 @@
+import {readHostedSheet,scanFailureDiagnostic} from "@/src/lib/scan/hosted-reader";
 import {REPAIR_OPTIONS} from "@/src/lib/defects/repair-catalog";
 import {cleanScanNotes,scanNotesPrompt} from "@/src/lib/defects/scan-notes";
 
@@ -56,15 +57,14 @@ The sheet may be divided into banded sections under headings. A heading is never
 
 For a margin row, leave assignedTo empty unless a name is written beside that row specifically - a name on the bay-assignment line at the bottom belongs to that line, not to the margin rows near it. Read a handwritten five-digit bus number one digit at a time and set confidence below 0.7 for any row you had to interpret rather than read cleanly, so a person checks it. Use the marked sheet shift when visible; otherwise 1st. Most active down-sheet buses should be out; use shop only when the wording clearly says work is in progress, defect only when it is expressly service-capable, and unknown when illegible. Put uncertainty or handwriting concerns in reviewNote and lower confidence. Never invent a bus or repair.${scanNotesPrompt(notes)}\n\nREPAIR CATALOG\n${catalog}`}];
  for(const image of images){content.push({type:"text",text:`PAGE ${image.page}`});content.push({type:"image_url",image_url:{url:image.imageUrl,detail:"high"}})}
- const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json","HTTP-Referer":"https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site","X-Title":"Fleet Maintenance Bus Tracker"},body:JSON.stringify({model:runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash",messages:[{role:"user",content}],response_format:{type:"json_schema",json_schema:{name:"down_sheet_scan",strict:true,schema:{type:"object",additionalProperties:false,properties:{rows:{type:"array",items:rowSchema}},required:["rows"]}}}})});
- if(!response.ok){
-  const detail=await response.text();let upstreamCode="";
-  try{const parsed=JSON.parse(detail) as {error?:{code?:string|number;type?:string}};upstreamCode=String(parsed.error?.code||parsed.error?.type||"")}catch{}
-  console.error("Down sheet scan failed",response.status,upstreamCode||"unknown");
-  const error=response.status===401?"OpenRouter authorization was rejected.":response.status===402?"Photo processing needs OpenRouter credits.":response.status===429?"Photo processing is temporarily rate limited. Try again shortly.":response.status===400?"The photo-processing request was rejected. Please try a clearer JPG photo.":"The photos could not be processed. Please try again.";
-  return json({error,upstreamStatus:response.status,upstreamCode},502);
+ const result=await readHostedSheet({messages:[{role:"user",content}],response_format:{type:"json_schema",json_schema:{name:"down_sheet_scan",strict:true,schema:{type:"object",additionalProperties:false,properties:{rows:{type:"array",items:rowSchema}},required:["rows"]}}}},{key,primaryModel:runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash",fallbackSetting:runtimeEnv.SCAN_FALLBACK_MODEL,fallbackKey:runtimeEnv.SCAN_FALLBACK_OPENROUTER_API_KEY,fallbackKeyDigest:runtimeEnv.SCAN_FALLBACK_APPROVED_KEY_SHA256,fallbackProvider:runtimeEnv.SCAN_FALLBACK_PROVIDER,fallbackDataPolicy:runtimeEnv.SCAN_FALLBACK_DATA_POLICY,signal:request.signal});
+ if(!result.ok){
+  const diagnostic=scanFailureDiagnostic(result);
+  console.error("Down sheet scan failed",diagnostic);
+  const error=result.status===401?"OpenRouter authorization was rejected.":result.status===402?"Photo processing needs OpenRouter credits.":result.status===429?"Photo processing is temporarily rate limited. Try again shortly.":result.status===400?"The photo-processing request was rejected. Please try a clearer JPG photo.":"The photos could not be processed. Please try again.";
+  return json({error,...diagnostic},502);
  }
- const payload=await response.json() as {choices?:Array<{message?:{content?:string|Array<{type?:string;text?:string}>}}>},messageContent=payload.choices?.[0]?.message?.content,outputText=typeof messageContent==="string"?messageContent:messageContent?.find(item=>item.type==="text")?.text;
+ const messageContent=result.payload.choices?.[0]?.message?.content,outputText=typeof messageContent==="string"?messageContent:messageContent?.find(item=>item.type==="text")?.text;
  if(!outputText)return json({error:"No readable rows were returned."},422);
  try{const parsed=JSON.parse(outputText) as {rows?:unknown[]};return json({rows:Array.isArray(parsed.rows)?parsed.rows:[]})}catch{return json({error:"The scan result could not be reviewed."},502)}
 }
