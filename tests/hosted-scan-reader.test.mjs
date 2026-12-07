@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { readHostedSheet, scanFailureDiagnostic } from "../src/lib/scan/hosted-reader.ts";
-import { parseManualScanDraft } from "../src/lib/down-sheet/manual-scan-draft.ts";
-import { mergeReviewedRows, reviewScannedRows } from "../src/lib/down-sheet/down-sheet-scan-import.ts";
+import { manualScanAssignment, parseManualScanDraft } from "../src/lib/down-sheet/manual-scan-draft.ts";
+import { mergeReviewedRows, reviewScannedRows, usableScannedPage } from "../src/lib/down-sheet/down-sheet-scan-import.ts";
 
 const request = {
   messages: [{ role: "user", content: [{ type: "text", text: "Synthetic sheet" }] }],
@@ -84,24 +85,76 @@ test("malformed success envelope is a failure rather than an empty scan or paid 
   assert.equal(calls.length, 1);
 });
 
-test("a hanging provider is aborted and the fallback has its own deadline", async t => {
+test("a syntactically malformed response body does not retry", async t => {
+  const { calls, run } = reader(t, () => new Response('{"choices":'));
+  assert.deepEqual(await run(), { ok: false, status: null, code: "invalid_response", attempts: 1 });
+  assert.equal(calls.length, 1);
+});
+
+test("a response body interrupted during transport retries on the distinct model", async t => {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.error(new TypeError("Synthetic transport interruption"));
+    },
+  });
+  const { calls, run } = reader(t, (_, count) => count === 1 ? new Response(body) : success());
+  assert.equal((await run()).ok, true);
+  assert.deepEqual(calls.map(call => call.body.model), [primary, backup]);
+});
+
+function readerClock(t) {
+  let elapsed = 0;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(performance, "now", () => elapsed);
+  return async (ms, clockMs = ms) => {
+    elapsed += clockMs;
+    t.mock.timers.tick(ms);
+    await setImmediate();
+  };
+}
+
+test("a hanging provider is aborted at its cap and the fallback gets only the remaining budget", async t => {
+  const advance = readerClock(t);
   const marks = [];
   const { calls, run } = reader(t, ({ signal }) => {
     signal.addEventListener("abort", () => marks.push(performance.now()));
     return new Promise(() => {});
   });
-  const budget = { attemptMs: 35, totalMs: 49 };
-  assert.deepEqual(await run({ budget }), { ok: false, status: null, code: "timeout", attempts: 2 });
+  const pending = run({ budget: { attemptMs: 35, totalMs: 49 } });
+  await advance(34);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].signal.aborted, false);
+  await advance(1);
   assert.equal(calls.length, 2);
-  assert.equal(marks.length, 2);
+  assert.equal(calls[0].signal.aborted, true);
+  assert.equal(calls[1].signal.aborted, false);
+  await advance(13);
+  assert.equal(calls[1].signal.aborted, false);
+  await advance(1);
+  assert.deepEqual(await pending, { ok: false, status: null, code: "timeout", attempts: 2 });
+  assert.deepEqual(marks, [35, 49]);
   assert.ok(calls.every(call => call.signal.aborted));
 });
 
+test("an exhausted overall budget does not start the fallback", async t => {
+  const advance = readerClock(t);
+  const { calls, run } = reader(t, () => new Promise(() => {}));
+  const pending = run({ budget: { attemptMs: 35, totalMs: 49 } });
+  await advance(35, 49);
+  assert.deepEqual(await pending, { ok: false, status: null, code: "timeout", attempts: 1 });
+  assert.equal(calls.length, 1);
+});
+
 test("a hanging response body is within the deadline", async t => {
+  const advance = readerClock(t);
   const { calls, run } = reader(t, (_, count) => count === 1
     ? new Response(new ReadableStream({ start() {} }))
     : success());
-  assert.equal((await run({ budget: { attemptMs: 20, totalMs: 100 } })).ok, true);
+  const pending = run({ budget: { attemptMs: 20, totalMs: 100 } });
+  await advance(19);
+  assert.equal(calls.length, 1);
+  await advance(1);
+  assert.equal((await pending).ok, true);
   assert.equal(calls[0].signal.aborted, true);
   assert.equal(calls.length, 2);
 });
@@ -133,4 +186,48 @@ test("manual drafts cannot quietly accept malformed lines or an empty batch", ()
   assert.match(parseManualScanDraft("", "1st").problem, /at least one/);
   assert.match(parseManualScanDraft("90011 | Report\n900xx | Report", "1st").problem, /Line 2/);
   assert.match(parseManualScanDraft("90011 |", "1st").problem, /Line 1/);
+});
+
+
+test("manual drafts classify named vendors and mechanics for review", () => {
+  const { rows } = parseManualScanDraft("90011 | Repair | Cummins\n90017 | Repair | Thermo King\n90021 | Repair | JD", "1st");
+  assert.deepEqual(rows.map(row => [row.assignedTo, row.section]), [
+    ["Cummins", "Vendor Repair"], ["Thermo King", "Vendor Repair"], ["JD", "Scheduled Repair"],
+  ]);
+});
+
+test("manual reassignment replaces all assignment fields and blank preserves all three", () => {
+  const mechanic = { assignedTo: "JD", assignmentType: "Mechanic", section: "Scheduled Repair" };
+  const vendor = { assignedTo: "Allison", assignmentType: "Vendor", section: "Vendor Repair" };
+  const draft = { assignedTo: "", section: "Pending", reason: "Brake warning" };
+  assert.deepEqual(manualScanAssignment({ ...draft, assignedTo: " Allison " }, mechanic), vendor);
+  assert.deepEqual(manualScanAssignment({ ...draft, assignedTo: "JD", section: "Vendor Repair" }, vendor), mechanic);
+  assert.deepEqual(manualScanAssignment({ ...draft, assignedTo: " " }, vendor), vendor);
+  assert.deepEqual(manualScanAssignment(draft, mechanic), mechanic);
+});
+
+test("only a fully usable hosted page may contribute rows with verified page provenance", () => {
+  const fleet = [{ id: "fixture-11", n: "90011" }];
+  const { rows: [fixture] } = parseManualScanDraft("90011 | Synthetic repair", "1st");
+  const recognized = { ...fixture, lineNumber: "03", pageNumber: 99 };
+  const unknown = { ...recognized, busNumber: "90099" };
+  for (const failed of [null, [], [unknown], [recognized, { ...recognized, confidence: null }], [recognized, null]]) {
+    assert.equal(usableScannedPage(failed, 2, fleet), null);
+  }
+  assert.deepEqual(usableScannedPage([recognized, unknown], 2, fleet), [
+    { ...recognized, pageNumber: 2 },
+    { ...unknown, pageNumber: 2 },
+  ]);
+});
+
+test("a later selected draft assignment corrects a retained photo candidate for the same bus", () => {
+  const fleet = [{ id: "fixture-11", n: "90011" }];
+  const { rows } = parseManualScanDraft("90011 | Repair | Cummins\n90011 | Repair | JD", "1st");
+  const reviewed = reviewScannedRows(rows, fleet);
+  const [record] = mergeReviewedRows(reviewed, true);
+  assert.deepEqual(manualScanAssignment(record), {
+    assignedTo: "JD", assignmentType: "Mechanic", section: "Scheduled Repair",
+  });
+  reviewed[1].selected = false;
+  assert.equal(mergeReviewedRows(reviewed, true)[0].assignedTo, "Cummins");
 });

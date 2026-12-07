@@ -28,6 +28,7 @@ import {reconcileRoadCallsFromSheet} from "@/src/lib/fleet/road-calls";
 import {estimateFromHours,formatRepairTime,normalizeRepairTimeEstimate,repairTimeTotal,type RepairTimeEstimate} from "@/src/lib/down-sheet/repair-time-estimates";
 import {blankRepairItem,isQuarantineEntry,normalizeRepairItems,repairItemsProgress,repairItemsReason,repairItemsTotal,type DownSheetRepairItem} from "@/src/lib/down-sheet/down-sheet-repair-items";
 import type {ScanImportRecord} from "@/src/lib/down-sheet/down-sheet-scan-import";
+import {manualScanAssignment} from "@/src/lib/down-sheet/manual-scan-draft";
 import {prepareFleetForScannedReplacement,scannedSheetRemovals} from "@/src/lib/down-sheet/down-sheet-replace";
 import {recordSheetSwap} from "@/src/lib/down-sheet/sheet-ledger";
 import {readShiftSettings} from "@/src/lib/settings/shift-clock";
@@ -700,18 +701,18 @@ export default function DownSheet(){
    const prior=entries.find(entry=>isActive(entry)&&entry.busId===record.busId);
    const audit={at:now,initials:updatedBy,action:"Reviewed manual photo draft"};
    if(prior){
-    const duplicate=prior.repairItems.some(item=>!item.done&&item.category===record.category&&item.repair===record.repair&&item.details.trim()===record.reason.trim());
-    const repairItems=duplicate?prior.repairItems:[...prior.repairItems,{
-     ...blankRepairItem(prior.repairItems.length),category:record.category,repair:record.repair,details:record.reason,
+    const priorItems=prior.repairItems||[];
+    const duplicate=priorItems.some(item=>!item.done&&item.category===record.category&&item.repair===record.repair&&item.details.trim()===record.reason.trim());
+    const repairItems=duplicate?priorItems:[...priorItems,{
+     ...blankRepairItem(priorItems.length),category:record.category,repair:record.repair,details:record.reason,
     }];
-    return {...prior,repairItems,assignedTo:record.assignedTo||prior.assignedTo,updatedAt:now,updatedBy,history:[...prior.history,audit]};
+    return {...prior,repairItems,...manualScanAssignment(record,prior),updatedAt:now,updatedBy,history:[...prior.history,audit]};
    }
    return markAddedInApp(normalizeEntry({
     id:`repair-draft-${Date.now()}-${index}`,busId:record.busId,busNumber:record.busNumber,
     category:record.category,repair:record.repair,customReason:record.reason,
     defectId:matchingUnresolvedDefectId(fleet.find(bus=>bus.id===record.busId),record),
-    assignmentType:record.section==="Vendor Repair"?"Vendor":"Mechanic",assignedTo:record.assignedTo,
-    section:record.section,shift:record.shift,operationalStatus:record.operationalStatus,
+    ...manualScanAssignment(record),shift:record.shift,operationalStatus:record.operationalStatus,
     updatedAt:now,updatedBy,history:[audit],
    },index));
   });

@@ -23,9 +23,10 @@ count.
 
 Successful Down Sheet reads retain the unread-line notice, the actual buses
 coming off, confirmation for full replacement, and Undo Import. Cancel in
-that confirmation cancels the entire import. A failed page clears any partial
-results and keeps the photos for a manual draft. The operator can type
-`bus | reason | optional mechanic` or paste tab-separated columns. Review
+that confirmation cancels the entire import. A hosted page failure keeps the
+photos and earlier usable rows, with their page and line labels, for an
+additive draft. The operator can type `bus | reason | optional mechanic or vendor`
+or paste tab-separated columns. Review
 checks fleet identities and allows corrections and deselection. This path
 only adds or updates selected entries, keeps other buses and prior repair
 cards, and never records a sheet replacement or removal. It shares the

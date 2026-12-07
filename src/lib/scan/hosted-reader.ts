@@ -86,7 +86,13 @@ export async function readHostedSheet(
           void response.body?.cancel().catch(() => {});
           return failure("http", response.status);
         }
-        const payload: unknown = await response.json().catch(() => null);
+        let payload: unknown;
+        try {
+          payload = await response.json();
+        } catch (error) {
+          if (error instanceof SyntaxError) return failure("invalid_response");
+          throw error;
+        }
         if (!payload || typeof payload !== "object") return failure("invalid_response");
         const envelope = payload as Completion & { error?: { code?: unknown } };
         if (envelope.error) return failure("http", validStatus(envelope.error.code));

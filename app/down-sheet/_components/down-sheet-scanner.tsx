@@ -4,8 +4,8 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {lockPageScroll} from "@/src/lib/shared/scroll-lock";
 import {REPAIR_OPTIONS,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
 import {unreadBusNumbers} from "@/src/lib/down-sheet/scan-multi-bus";
-import {describeLineGaps,isMarginRow,mergeReviewedRows,normalizedSection,reviewScannedRows,scannedLineGaps,type ReviewedScanRow,type ScanFleetBus,type ScanImportRecord,type ScannedDownSheetRow} from "@/src/lib/down-sheet/down-sheet-scan-import";
-import {parseManualScanDraft} from "@/src/lib/down-sheet/manual-scan-draft";
+import {describeLineGaps,isMarginRow,mergeReviewedRows,normalizedSection,reviewScannedRows,scannedLineGaps,type ReviewedScanRow,type ScanFleetBus,type ScanImportRecord,type ScannedDownSheetRow,usableScannedPage} from "@/src/lib/down-sheet/down-sheet-scan-import";
+import {manualScanAssignment,parseManualScanDraft} from "@/src/lib/down-sheet/manual-scan-draft";
 import {knownMechanicNames} from "@/src/lib/down-sheet/scan-spelling";
 import {downSheetGroup,downSheetGroupLabel} from "@/src/lib/down-sheet/down-sheet-view";
 import {scannedSheetRemovals,type ReplaceDownEntry} from "@/src/lib/down-sheet/down-sheet-replace";
@@ -19,7 +19,7 @@ type SelectedPhoto={file:File;url:string;key:string};
 
 type Props={
  fleet:ScanFleetBus[];
- currentEntries:ReplaceDownEntry[];
+ currentEntries:(ReplaceDownEntry & Pick<ScanImportRecord,"section"> & {assignedTo:string;assignmentType:"Mechanic"|"Vendor"})[];
  defaultShift:"1st"|"2nd"|"3rd";
  onClose:()=>void;
  onImport:(records:ScanImportRecord[],mode:"replace"|"add")=>void;
@@ -47,6 +47,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const [busy,setBusy]=useState(false);
  const [manual,setManual]=useState(false);
  const [draft,setDraft]=useState("");
+ const draftRowNumber=useRef(0);
  const runningRead=useRef<AbortController|null>(null);
  useEffect(()=>()=>runningRead.current?.abort(),[]);
  const [progress,setProgress]=useState("");
@@ -66,7 +67,8 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     notes, and then write "no notes kept" over the ones the device was holding. */
  const [notesLoaded,setNotesLoaded]=useState(false);
  useEffect(()=>{const kept=readScanNotes(localStorage.getItem(SCAN_NOTES_KEY),"down-sheet");if(kept){setNotes(kept);setKeepNotes(true)}setNotesLoaded(true)},[]);
- const imports=useMemo(()=>mergeReviewedRows(rows),[rows]);
+ const imports=useMemo(()=>mergeReviewedRows(rows,manual),[rows,manual]);
+ const retainedPages=manual&&rows.some(row=>row.pageNumber>0);
  const comingOff=useMemo(()=>scannedSheetRemovals(currentEntries,imports.map(record=>record.busId)),[currentEntries,imports]);
  /* Two different doubts, and only one of them was ever shown.
 
@@ -125,6 +127,8 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  };
  const removePhoto=(key:string)=>{if(busy)return;setFromPaper(false);setPhotos(current=>{const removed=current.find(photo=>photo.key===key);if(removed)URL.revokeObjectURL(removed.url);return current.filter(photo=>photo.key!==key)})};
  const updateRow=(key:string,patch:Partial<ReviewedScanRow>)=>setRows(current=>current.map(row=>row.key===key?{...row,...patch}:row));
+ /* Use the same shop vocabulary for candidates retained after a failed page. */
+ const reviewPhotoRows=(scanned:ScannedDownSheetRow[])=>reviewScannedRows(scanned,fleet,knownMechanicNames(currentEntries)).map(row=>({...row,shift:row.shift||defaultShift}));
  const readSheet=async()=>{
   if(!photos.length||busy)return;
   const request=new AbortController();
@@ -135,10 +139,10 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
   const stopped=new Promise<never>((_,reject)=>signal.addEventListener("abort",()=>reject(new DOMException("Scan stopped","AbortError")),{once:true}));
   stopped.catch(()=>{});
   let awaitingReader=false;
+  const scanned:ScannedDownSheetRow[]=[];
   setBusy(true);setError("");
   writeSetting(localStorage,SCAN_NOTES_KEY,rememberScanNotes(localStorage.getItem(SCAN_NOTES_KEY),"down-sheet",notes,keepNotes));
   try{
-   const scanned:ScannedDownSheetRow[]=[];
    for(let index=0;index<photos.length;index++){
     setProgress(`READING PAGE ${index+1} OF ${photos.length}`);
     const prepared=await Promise.race([scanReadyPhoto(photos[index].file,index+1,"down-sheet-page"),stopped]),form=new FormData();form.append("photos",prepared);
@@ -146,28 +150,26 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     signal.throwIfAborted();
     awaitingReader=true;
     const response=await fetch("/api/down-sheet-scan",{method:"POST",body:form,signal});
-    let payload:{rows?:ScannedDownSheetRow[];error?:string;upstreamStatus?:number|null}={};
+    let payload:{rows?:unknown;error?:string}={};
     try{payload=(await response.json() as typeof payload)||{}}catch{}
     if(!response.ok){
-     awaitingReader=(response.status>=500&&payload.upstreamStatus!==400)||response.status===422;
+     awaitingReader=response.status>=500||response.status===422;
      if(response.status===413)throw new Error(`Page ${index+1} is still too large. Retake it closer to the sheet.`);
      throw new Error(payload.error||`Page ${index+1} could not be processed.`);
     }
-    if(!Array.isArray(payload.rows)||!payload.rows.length||payload.rows.some(row=>!row||typeof row.busNumber!=="string"||!/^\d{5}$/.test(row.busNumber))){
+    const pageRows=usableScannedPage(payload.rows,index+1,fleet);
+    if(!pageRows){
      throw new Error(`Page ${index+1} returned no usable bus rows. Remove any blank page or try a clearer photo.`);
     }
-    scanned.push(...payload.rows.map(row=>({...row,pageNumber:index+1})));
+    scanned.push(...pageRows);
     awaitingReader=false;
    }
-   /* The shop's own mechanics, read off the entries this device already holds.
-      A fixed word list can turn TIROS into TIRES; only the shop's own history
-      can turn CAROS back into CARLOS. */
-   const reviewed=reviewScannedRows(scanned,fleet,knownMechanicNames(currentEntries)).map(row=>({...row,shift:row.shift||defaultShift}));
-   setManual(false);setRows(reviewed);
+   setManual(false);setRows(reviewPhotoRows(scanned));
   }catch(reason){
    if(signal.aborted&&!timedOut)return;
-   setRows([]);
-   if(awaitingReader||timedOut)setManual(true);
+   const recover=awaitingReader||timedOut;
+   setRows(recover?reviewPhotoRows(scanned):[]);
+   setManual(recover);
    setError(timedOut?"The photo read timed out.":reason instanceof Error?reason.message:"The photos could not be processed.");
   }finally{
    window.clearTimeout(timer);
@@ -185,9 +187,9 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  useEffect(()=>{if(!notesLoaded||!wantsRead.current)return;wantsRead.current=false;void readSheet()},[notesLoaded]);// eslint-disable-line react-hooks/exhaustive-deps
  const reviewDraft=()=>{
   const result=parseManualScanDraft(draft,defaultShift);
-  if(result.problem){setError(result.problem);return}
-  const reviewed=reviewScannedRows(result.rows,fleet).map(row=>({...row,confidence:1}));
-  setRows(reviewed);setError("");
+  if(result.problem!==undefined){setError(result.problem);return}
+  const reviewed=reviewScannedRows(result.rows,fleet).map(row=>({...row,key:`draft-${++draftRowNumber.current}`,confidence:1}));
+  setRows(current=>[...current,...reviewed]);setDraft("");setError("");
  };
  const changeDraft=()=>{setRows([]);setError("")};
  const approve=()=>{
@@ -219,7 +221,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     {fromPaper&&start.note&&<p className="scan-handed" role="status">{start.note}</p>}
     {fromPaper&&start.warning&&<p className="scan-handed held-back" role="alert">{start.warning}</p>}
     {manual&&<>
-     <p className="scan-error" role="status"><b>PHOTO READING UNAVAILABLE</b><br/>No automatic photo reading was used for this draft. Copy the rows you want from the photos below and review them before adding to the current sheet.</p>
+     <p className="scan-error" role="status"><b>{retainedPages?"PHOTO READING INCOMPLETE":"PHOTO READING UNAVAILABLE"}</b><br/>{retainedPages?"Earlier pages supplied the rows marked with a page number. Check those rows against the photos and type or paste any missing buses.":"No photos were automatically read for this draft. Copy the rows you want from the photos below."} This draft only adds or updates reviewed buses.</p>
      {photos.map((photo,index)=><details key={photo.key} className="scan-draft-photo">
       <summary>View page {index+1}</summary>
       <img src={photo.url} alt={`Selected page ${index+1}`}/>
@@ -237,17 +239,17 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
      <label className="scan-notes"><span><b>NOTES FOR THIS SCAN</b><small>{notes.length}/{SCAN_NOTES_LIMIT}</small></span><textarea value={notes} disabled={busy} maxLength={SCAN_NOTES_LIMIT} rows={3} onChange={event=>setNotes(event.target.value.slice(0,SCAN_NOTES_LIMIT))} placeholder="Anything the camera might get wrong. Line 23 is 17565. The margin name is Carlos. TIROS means tires. A note can correct how a row is read, never add a bus that is not on the sheet."/></label>
      <label className="scan-notes-keep"><input type="checkbox" checked={keepNotes} disabled={busy} onChange={event=>setKeepNotes(event.target.checked)}/><span>Keep these notes on this device for the next scan</span></label>
      <button className="scan-read" type="button" onClick={readSheet} disabled={!photos.length||busy}>{busy?progress||"READING…":"READ SHEET"}</button>
-     {manual&&<>
+    </>}
+    {manual&&<>
       <label className="scan-notes">
        <span><b>MANUAL DRAFT</b><small>One bus per line</small></span>
        <textarea value={draft} onChange={event=>setDraft(event.target.value)} disabled={busy} rows={6} maxLength={32_000} placeholder="90011 | Brake warning | JD"/>
-       <small>Paste columns from a spreadsheet, or type a bus number, reason and optional mechanic separated by |.</small>
+       <small>Paste columns from a spreadsheet, or type a bus number, reason and optional mechanic or vendor separated by |.</small>
       </label>
-      <button className="scan-read" type="button" onClick={reviewDraft} disabled={busy||!draft.trim()}>REVIEW DRAFT</button>
-     </>}
+      <button className="scan-read" type="button" onClick={reviewDraft} disabled={busy||!draft.trim()}>{rows.length?"ADD DRAFT ROWS":"REVIEW DRAFT"}</button>
     </>}
     {rows.length>0&&<>
-     <div className="scan-review-head"><div><b>REVIEW ROWS</b><span>{imports.length} bus{imports.length===1?"":"es"} ready{flagged?` · ${flagged} flagged`:""}</span></div><button type="button" onClick={changeDraft}>{manual?"EDIT DRAFT":"CHANGE PHOTOS"}</button></div>
+     <div className="scan-review-head"><div><b>REVIEW ROWS</b><span>{imports.length} bus{imports.length===1?"":"es"} ready{flagged?` · ${flagged} flagged`:""}</span></div>{!manual&&<button type="button" onClick={changeDraft}>CHANGE PHOTOS</button>}</div>
      {!manual&&lineGaps.length>0&&<p className="scan-line-gaps" role="status"><b>LINES NOT READ: {describeLineGaps(lineGaps)}</b><small>Blank lines on the sheet are normal. Check the paper for any of these that had a bus written on them &mdash; a row missed here does not reach the Down Sheet at all.</small></p>}
      {!manual&&unread.length>0&&<p className="scan-line-gaps scan-unread-buses" role="status"><b>WRITTEN ON A ROW BUT NOT READ AS ONE: {unread.map(item=>item.busNumber).join(", ")}</b><small>A line naming several buses should produce one row per bus. {unread.length===1?"This number is":"These numbers are"} written in another row&apos;s wording and {unread.length===1?"has":"have"} no row here, so {unread.length===1?"it":"they"} would not reach the Down Sheet at all. Check the paper and add {unread.length===1?"it":"them"} by hand.</small></p>}
      <div className="scan-rows">{rows.map(row=>{
@@ -258,11 +260,14 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
          actually ends up, and it follows MECHANIC / VENDOR as that field is
          typed — which is the field that decides scheduled from unscheduled. */
       const section=normalizedSection(row.section||row.reason);
-      const band=downSheetGroup({busNumber:row.busNumber,category:row.category,repair:row.repair,customReason:row.reason,assignmentType:section==="Vendor Repair"?"Vendor":"Mechanic",assignedTo:row.assignedTo,section});
+      const approved=manual&&row.selected?imports.find(record=>record.busId===row.busId):undefined;
+      const assignment=manual?manualScanAssignment(approved||row,currentEntries.find(entry=>entry.busId===row.busId)):
+       {assignmentType:section==="Vendor Repair"?"Vendor":"Mechanic",assignedTo:row.assignedTo,section};
+      const band=downSheetGroup({busNumber:row.busNumber,category:row.category,repair:row.repair,customReason:row.reason,...assignment});
       const unsure=row.confidence<LOW_CONFIDENCE;
       return <article className={`scan-row ${row.fleetMatch}${unsure?" unsure":""}`} key={row.key}>
        <label className="scan-select"><input type="checkbox" checked={row.selected} disabled={row.fleetMatch!=="matched"} onChange={event=>updateRow(row.key,{selected:event.target.checked})}/><span/></label>
-       <div className="scan-bus">{manual?<small>MANUAL DRAFT</small>:<small>P{row.pageNumber} · {isMarginRow(row)?"MARGIN":"L"+row.lineNumber}</small>}<b>{row.busNumber||"NO BUS"}</b><em>{row.fleetMatch==="matched"?row.repeatedCount>1?`${row.repeatedCount} ROWS · MERGED`:"FLEET MATCH":row.fleetMatch==="duplicate"?"DUPLICATE FLEET NUMBER":"NOT IN FLEET"}</em>{unsure&&<u>CHECK THIS ROW &middot; {Math.round(row.confidence*100)}% SURE</u>}</div>
+       <div className="scan-bus">{row.pageNumber===0?<small>MANUAL DRAFT</small>:<small>P{row.pageNumber} · {isMarginRow(row)?"MARGIN":"L"+row.lineNumber}</small>}<b>{row.busNumber||"NO BUS"}</b><em>{row.fleetMatch==="matched"?row.repeatedCount>1?`${row.repeatedCount} ROWS · MERGED`:"FLEET MATCH":row.fleetMatch==="duplicate"?"DUPLICATE FLEET NUMBER":"NOT IN FLEET"}</em>{unsure&&<u>CHECK THIS ROW &middot; {Math.round(row.confidence*100)}% SURE</u>}</div>
        <label className="scan-reason">REASON<input value={row.reason} onChange={event=>updateRow(row.key,{reason:event.target.value})}/>{row.reviewNote&&<small>{row.reviewNote}</small>}</label>
        <label>CATEGORY<select value={row.category in REPAIR_OPTIONS?row.category:"Miscellaneous"} onChange={event=>updateRow(row.key,{category:event.target.value,repair:REPAIR_OPTIONS[event.target.value][0]})}>{Object.keys(REPAIR_OPTIONS).map(category=><option value={category} key={category}>{repairCategoryLabel(category)}</option>)}</select></label>
        <label>REPAIR<select value={repairs.includes(row.repair)?row.repair:repairs[0]} onChange={event=>updateRow(row.key,{repair:event.target.value})}>{repairs.map(repair=><option key={repair}>{repair}</option>)}</select></label>
