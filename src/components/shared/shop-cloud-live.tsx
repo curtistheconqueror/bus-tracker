@@ -36,8 +36,7 @@ import {
  writeCloudState,
  writeSentFingerprints,
 } from "@/src/lib/cloud/cloud-sync";
-import {applyCloudPull,applyMapReadbacks,LIVE_DEBOUNCE_MS,shouldSyncForChange} from "@/src/lib/cloud/cloud-live";
-import {readDownSheetStorage,readFleetStorage} from "@/src/lib/storage/storage";
+import {applyCloudPull,applyMapReadbacks,readCloudBoardForPush,LIVE_DEBOUNCE_MS,shouldSyncForChange} from "@/src/lib/cloud/cloud-live";
 
 /* How often a connected device looks for its own unsent work. Long enough that
    a phone on its owner's data plan is not paying for a chatty app, short enough
@@ -88,8 +87,9 @@ export default function ShopCloudLive(){
    const askedBefore=askedMidSync.current;
    running.current=true;
    try{
-    const fleet=readFleetStorage<Record<string,unknown>>(localStorage);
-    const sheet=readDownSheetStorage<Record<string,unknown>>(localStorage);
+    const board=readCloudBoardForPush(localStorage);
+    if(!board)return;
+    const {board:fleet,sheet}=board;
     const now=new Date().toISOString();
     const pushed=await cloudPush({
      buses:fleet.valid?fleet.buses:[],

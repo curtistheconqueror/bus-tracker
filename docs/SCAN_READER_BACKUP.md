@@ -4,11 +4,28 @@ The four scan endpoints select their primary exactly as before. If a specific
 reader has no override, it inherits `DOWN_SHEET_SCAN_MODEL` and then the
 original code default.
 
-The optional Sites runtime value `SCAN_FALLBACK_MODEL` defaults to
-`google/gemini-3.8-flash`. Set it to `off` to disable the alternate model
-without changing any primary selection or key. The Down Sheet can still offer
-manual drafting when a hosted read is unavailable. Preserve unrelated runtime
-values when changing this setting.
+Hosted fallback is off until the deployment explicitly sets
+`SCAN_FALLBACK_PROVIDER=google-vertex/global` and
+`SCAN_FALLBACK_DATA_POLICY=zdr-only`. First approve OpenRouter and that
+specific Google Vertex endpoint for the photo data, then verify that the
+OpenRouter workspace or guardrail applied to the server key is set to **ZDR
+only** for Google, excludes Safety Retention, and has prompt/input logging
+disabled. The deployment flag records that verification. OpenRouter's
+per-request `zdr: true` inherits the account or guardrail setting for Safety
+Retention.
+
+The only supported backup is `google/gemini-3.8-flash`. The request pins
+the standard Vertex endpoint, disables provider fallback, denies data
+collection, and requires structured-output support. Set `SCAN_FALLBACK_MODEL=off`
+or remove either approval value to disable it. The original primary and the
+Down Sheet manual recovery remain available. Preserve unrelated environment
+values when changing these settings. Confirm the approved endpoint remains
+eligible and test it with a synthetic image on an authorized staging key
+before enabling it for shop photos.
+
+See [provider routing](https://openrouter.ai/docs/guides/routing/provider-selection),
+[zero data retention](https://openrouter.ai/docs/guides/features/zdr), and the
+[model endpoint listing](https://openrouter.ai/api/v1/models/google/gemini-3.8-flash/endpoints).
 
 Each request makes at most two calls. Missing models, provider timeout,
 transport failure and selected provider/server errors qualify for one attempt
@@ -29,8 +46,20 @@ additive draft. The operator can type `bus | reason | optional mechanic or vendo
 or paste tab-separated columns. Review
 checks fleet identities and allows corrections and deselection. This path
 only adds or updates selected entries, keeps other buses and prior repair
-cards, and never records a sheet replacement or removal. It shares the
-existing undo flow.
+cards, and never records a sheet replacement or removal. **Undo Import**
+reverses only the draft's touched rows and buses. It preserves edits on other
+records. If a touched record has since changed, Undo stops and retains its
+copy.
+
+An interrupted draft records its touched rows in the device's existing undo
+key before writing the sheet and fleet. The Down Sheet attempts to restore
+those rows on reopen. The same screen's **Undo Import** can retry recovery
+after a write failure. If recovery encounters a newer change to a touched
+record, it keeps the recovery copy and stops. Shop Cloud push waits for a
+settled copy of the sheet and fleet. Browser storage still has separate keys,
+so other screens and older tabs can observe a transient partial update. This
+recovery is local to the device. Verify cloud reconciliation separately if a
+draft was already synced before Undo.
 
 Before deployment, run the exact reviewed commit through CodeRabbit and the
 repository gates. Test on an isolated browser with synthetic records only.

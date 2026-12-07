@@ -32,8 +32,7 @@ import {
  type CloudConfig,
  type CloudState,
 } from "@/src/lib/cloud/cloud-sync";
-import {applyCloudPull,applyMapReadbacks} from "@/src/lib/cloud/cloud-live";
-import {readDownSheetStorage,readFleetStorage} from "@/src/lib/storage/storage";
+import {applyCloudPull,applyMapReadbacks,readCloudBoardForPush} from "@/src/lib/cloud/cloud-live";
 
 export default function CloudSyncControl(){
  const [config,setConfig]=useState<CloudConfig>(EMPTY_CLOUD_CONFIG);
@@ -69,10 +68,14 @@ export default function CloudSyncControl(){
  const push=useCallback(async(quiet:boolean)=>{
   const saved=readCloudConfig(localStorage);
   if(cloudConfigProblem(saved)||running.current)return false;
+  const board=readCloudBoardForPush(localStorage);
+  if(!board){
+   remember({...readCloudState(localStorage),phase:"error",lastError:"The saved board is changing or needs recovery. Open the Down Sheet before syncing."});
+   return false;
+  }
+  const {board:fleet,sheet}=board;
   running.current=true;
   if(!quiet)remember({...readCloudState(localStorage),phase:"syncing",lastError:""});
-  const fleet=readFleetStorage<Record<string,unknown>>(localStorage);
-  const sheet=readDownSheetStorage<Record<string,unknown>>(localStorage);
   const result=await cloudPush({
    buses:fleet.valid?fleet.buses:[],
    entries:sheet.valid?sheet.entries:[],

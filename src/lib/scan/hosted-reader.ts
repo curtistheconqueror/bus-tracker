@@ -1,5 +1,14 @@
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-const DEFAULT_FALLBACK = "google/gemini-3.8-flash";
+const APPROVED_FALLBACK_MODEL = "google/gemini-3.8-flash";
+const APPROVED_FALLBACK_PROVIDER = "google-vertex/global";
+const FALLBACK_PROVIDER_POLICY = {
+  only: [APPROVED_FALLBACK_PROVIDER],
+  order: [APPROVED_FALLBACK_PROVIDER],
+  allow_fallbacks: false,
+  data_collection: "deny",
+  zdr: true,
+  require_parameters: true,
+};
 const RETRYABLE_STATUS = new Set([404, 408, 500, 502, 503, 504, 524, 529]);
 
 type Completion = {
@@ -17,6 +26,8 @@ type ReaderOptions = {
   key: string;
   primaryModel: string;
   fallbackSetting?: string;
+  fallbackProvider?: string;
+  fallbackDataPolicy?: string;
   signal: AbortSignal;
   budget?: { attemptMs: number; totalMs: number };
 };
@@ -43,10 +54,12 @@ export function scanFailureDiagnostic(result: Failure) {
  * error text, which can contain input excerpts or account metadata. */
 export async function readHostedSheet(
   request: Record<string, unknown>,
-  { key, primaryModel, fallbackSetting, signal, budget = DEFAULT_BUDGET }: ReaderOptions,
+  { key, primaryModel, fallbackSetting, fallbackProvider, fallbackDataPolicy, signal, budget = DEFAULT_BUDGET }: ReaderOptions,
 ): Promise<ReadResult> {
-  const setting = fallbackSetting?.trim();
-  const fallback = setting?.toLowerCase() === "off" ? "" : setting || DEFAULT_FALLBACK;
+  const fallback = fallbackSetting?.trim() || APPROVED_FALLBACK_MODEL;
+  const fallbackApproved = fallback === APPROVED_FALLBACK_MODEL
+    && fallbackProvider?.trim() === APPROVED_FALLBACK_PROVIDER
+    && fallbackDataPolicy?.trim() === "zdr-only";
   const deadline = performance.now() + budget.totalMs;
 
   async function attempt(model: string, attempts: 1 | 2): Promise<ReadResult> {
@@ -79,7 +92,7 @@ export async function readHostedSheet(
             "HTTP-Referer": "https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site",
             "X-Title": "Fleet Maintenance Bus Tracker",
           },
-          body: JSON.stringify({ ...request, model, ...(attempts === 2 ? { provider: { require_parameters: true } } : {}) }),
+          body: JSON.stringify({ ...request, model, ...(attempts === 2 ? { provider: FALLBACK_PROVIDER_POLICY } : {}) }),
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -112,7 +125,7 @@ export async function readHostedSheet(
   }
 
   const primary = await attempt(primaryModel, 1);
-  if (primary.ok || !fallback || fallback === primaryModel || signal.aborted) return primary;
+  if (primary.ok || !fallbackApproved || fallback === primaryModel || signal.aborted) return primary;
   const retryable = primary.code === "network" || primary.code === "timeout" ||
     (primary.code === "http" && primary.status !== null && RETRYABLE_STATUS.has(primary.status));
   return retryable && performance.now() < deadline ? attempt(fallback, 2) : primary;

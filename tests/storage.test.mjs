@@ -766,7 +766,7 @@ test("the shop cloud never becomes a condition of using the board",async()=>{
  // refuses writes it considers destructive and the board's save effect discards
  // that boolean, so pushing from React state would upload changes the device
  // itself declined to keep.
- assert.match(control,/readFleetStorage<.*>\(localStorage\)/);
+ assert.match(control,/readCloudBoardForPush\(localStorage\)/);
  assert.doesNotMatch(control,/props\.buses|\{buses\}:/);
  /* A pull merges; it never replaces. The three merges moved into cloud-live.ts
     when live sync arrived, so the button and the background use one copy and
@@ -975,14 +975,14 @@ test("a deferred bus can be released from the drawer that lists it, and the badg
   /* Announced from the two record writers, not from each caller: every writer
      in the app already goes through them, and a caller that forgot is exactly
      how this goes stale again. */
-  assert.match(storage,/storage\.setItem\(FLEET_STORAGE_KEY,serializeFleetPayload\(buses,current\.envelope\)\);announceWrite\(FLEET_STORAGE_KEY\);return OK/);
-  assert.match(storage,/storage\.setItem\(DOWN_SHEET_STORAGE_KEY,serializeDownSheetPayload\(entries,current\.envelope\)\);announceWrite\(DOWN_SHEET_STORAGE_KEY\);return OK/);
+  assert.match(storage,/storage\.setItem\(FLEET_STORAGE_KEY,serializeFleetPayload\(buses,current\.envelope\)\);if\(!options.deferNotification\)announceRecordWrite\(FLEET_STORAGE_KEY\);return OK/);
+  assert.match(storage,/storage\.setItem\(DOWN_SHEET_STORAGE_KEY,serializeDownSheetPayload\(entries,current\.envelope\)\);if\(!options.deferNotification\)announceRecordWrite\(DOWN_SHEET_STORAGE_KEY\);return OK/);
   /* Only after a write that SUCCEEDED - a refused write changed nothing and
      must not make a listener re-read as though it had. Both announcements sit
      inside the try, ahead of the return, never in the catch. */
-  assert.doesNotMatch(storage,/catch\(error\)\{[^}]*announceWrite/);
+  assert.doesNotMatch(storage,/catch\(error\)\{[^}]*announceRecordWrite/);
   /* And it must not throw on a server render, where there is no window. */
-  assert.match(storage,/function announceWrite\(key:string\)\{\n if\(typeof window==="undefined"/);
+  assert.match(storage,/function announceRecordWrite\(key:string\)\{\n if\(typeof window==="undefined"/);
 
   const watch = await readFile(new URL("../src/components/shared/deferred-watch.tsx", import.meta.url), "utf8");
   assert.match(watch,/window\.addEventListener\(RECORDS_WRITTEN_EVENT,recompute\)/,"the badge listens for it");

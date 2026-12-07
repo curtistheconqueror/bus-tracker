@@ -11,6 +11,15 @@ const request = {
 };
 const primary = "example/primary";
 const backup = "google/gemini-3.8-flash";
+const approvedProvider = "google-vertex/global";
+const approvedPolicy = {
+  only: [approvedProvider],
+  order: [approvedProvider],
+  allow_fallbacks: false,
+  data_collection: "deny",
+  zdr: true,
+  require_parameters: true,
+};
 const success = () => Response.json({ choices: [{ message: { content: '{"rows":[]}' } }] });
 const error = status => Response.json({ error: { message: "private input excerpt", code: status } }, { status });
 
@@ -26,6 +35,8 @@ function reader(t, respond) {
     run: options => readHostedSheet(request, {
       key: "synthetic-key",
       primaryModel: primary,
+      fallbackProvider: approvedProvider,
+      fallbackDataPolicy: "zdr-only",
       signal: new AbortController().signal,
       ...options,
     }),
@@ -43,14 +54,14 @@ test("a retired primary falls back once with the same prompt and schema", async 
   assert.equal((await run()).ok, true);
   assert.deepEqual(calls.map(call => call.body), [
     { ...request, model: primary },
-    { ...request, model: backup, provider: { require_parameters: true } },
+    { ...request, model: backup, provider: approvedPolicy },
   ]);
 });
 
 test("two provider errors stop with a diagnostic that contains no input", async t => {
   const { calls, run } = reader(t, (_, count) => error(count === 1 ? 502 : 503));
-  const result = await run({ fallbackSetting: "  example/backup  " });
-  assert.deepEqual(calls.map(call => call.body.model), [primary, "example/backup"]);
+  const result = await run({ fallbackSetting: `  ${backup}  ` });
+  assert.deepEqual(calls.map(call => call.body.model), [primary, backup]);
   assert.deepEqual(scanFailureDiagnostic(result), { upstreamStatus: 503, upstreamCode: "http", attempts: 2 });
   assert.doesNotMatch(JSON.stringify(result), /private input|synthetic-key/);
 });
@@ -65,10 +76,25 @@ for (const status of [400, 401, 402, 403, 413, 422, 429]) {
 
 test("off and same-model settings leave only the configured primary", async t => {
   const { calls, run } = reader(t, () => error(503));
-  for (const fallbackSetting of [" OFF ", primary]) {
-    assert.equal((await run({ fallbackSetting })).attempts, 1);
+  assert.equal((await run({ fallbackSetting: " OFF " })).attempts, 1);
+  assert.equal((await run({ primaryModel: backup })).attempts, 1);
+  assert.deepEqual(calls.map(call => call.body.model), [primary, backup]);
+});
+
+test("a second call requires explicit approval of the model, endpoint and strict retention policy", async t => {
+  const { calls, run } = reader(t, () => error(503));
+  for (const disallowed of [
+    { fallbackProvider: undefined, fallbackDataPolicy: undefined },
+    { fallbackProvider: undefined },
+    { fallbackDataPolicy: undefined },
+    { fallbackProvider: "google-ai-studio" },
+    { fallbackProvider: "google-vertex" },
+    { fallbackDataPolicy: "allow-safety-retention" },
+    { fallbackSetting: "example/unapproved" },
+  ]) {
+    assert.equal((await run(disallowed)).attempts, 1);
   }
-  assert.deepEqual(calls.map(call => call.body.model), [primary, primary]);
+  assert.ok(calls.every(call => call.body.model === primary && !call.body.provider));
 });
 
 test("an error embedded in a successful HTTP envelope is never an empty scan", async t => {

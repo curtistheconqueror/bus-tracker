@@ -62,7 +62,7 @@ export async function POST(request:Request){
  const images=await Promise.all(files.map(async(file,index)=>({imageUrl:`data:${file.type};base64,${arrayBufferToBase64(await file.arrayBuffer())}`,page:index+1})));
  const content:Record<string,unknown>[]=[{type:"text",text:paperIdentifyPrompt()}];
  for(const image of images){content.push({type:"text",text:`PAGE ${image.page}`});content.push({type:"image_url",image_url:{url:image.imageUrl}})}
- const result=await readHostedSheet({messages:[{role:"user",content}],response_format:{type:"json_schema",json_schema:{name:"paper_identify",strict:true,schema:{type:"object",additionalProperties:false,properties:{pages:{type:"array",items:pageSchema}},required:["pages"]}}}},{key,primaryModel:runtimeEnv.SCAN_IDENTIFY_MODEL||runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash",fallbackSetting:runtimeEnv.SCAN_FALLBACK_MODEL,signal:request.signal,budget:IDENTIFY_READER_BUDGET});
+ const result=await readHostedSheet({messages:[{role:"user",content}],response_format:{type:"json_schema",json_schema:{name:"paper_identify",strict:true,schema:{type:"object",additionalProperties:false,properties:{pages:{type:"array",items:pageSchema}},required:["pages"]}}}},{key,primaryModel:runtimeEnv.SCAN_IDENTIFY_MODEL||runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash",fallbackSetting:runtimeEnv.SCAN_FALLBACK_MODEL,fallbackProvider:runtimeEnv.SCAN_FALLBACK_PROVIDER,fallbackDataPolicy:runtimeEnv.SCAN_FALLBACK_DATA_POLICY,signal:request.signal,budget:IDENTIFY_READER_BUDGET});
  if(!result.ok){
   const diagnostic=scanFailureDiagnostic(result);
   console.error("Paper identify failed",diagnostic);

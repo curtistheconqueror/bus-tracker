@@ -15,6 +15,7 @@ import {damageMapRevision,sameDamageMap,withAcceptedDamageMap} from "../defects/
 import type {StructuredDefect} from "../defects/repair-catalog.ts";
 import type {MapReadback} from "./cloud-client.ts";
 import {reconcileDownSheetMembership} from "../down-sheet/down-sheet-counter.ts";
+import {isPendingManualScan,readScanPair,SCAN_UNDO_KEY} from "../down-sheet/manual-scan-storage.ts";
 import {readDownSheetStorage,readFleetStorage,writeDownSheetStorage,writeFleetStorage,DOWN_SHEET_STORAGE_KEY,FLEET_STORAGE_KEY} from "../storage/storage.ts";
 
 export const LIVE_TABLES=["buses","bus_defects","down_sheet_entries"] as const;
@@ -78,6 +79,13 @@ export type CloudPullPayload={map:unknown;defects:unknown;sheet:unknown;deleted?
 export type ApplyResult={ok:boolean;error:string;dropped:number;droppedEntries:number};
 
 type LiveStorage=Storage;
+type CloudBoardRecord=Record<string,unknown>&{id:string};
+const DRAFT_RECOVERY_MESSAGE="Finish recovering the interrupted Down Sheet import before syncing";
+
+export function readCloudBoardForPush(storage:Pick<Storage,"getItem">){
+ const pair=readScanPair<CloudBoardRecord,CloudBoardRecord>(storage);
+ return pair&&!isPendingManualScan(pair.undo)?pair:null;
+}
 
 type TombstoneBus={defects?:unknown};
 
@@ -147,6 +155,7 @@ export function dropTombstonedEntries<T extends {id?:string;updatedAt?:string;cr
    report or a local mark edit that happened during the network request. */
 export function applyMapReadbacks(storage:LiveStorage,readbacks:MapReadback[],announce=announceStoredChange){
  if(!readbacks.length)return true;
+ if(isPendingManualScan(storage.getItem(SCAN_UNDO_KEY)))return false;
  const fleet=readFleetStorage<Record<string,unknown>>(storage);
  if(!fleet.valid)return false;
  const byId=new Map(readbacks.map(item=>[item.submitted.id,item]));
@@ -174,6 +183,8 @@ export function applyMapReadbacks(storage:LiveStorage,readbacks:MapReadback[],an
 /* The merge half of a pull, shared by the button and by live sync so the two can
    never drift. Everything it refuses, it refuses without changing anything. */
 export function applyCloudPull(storage:LiveStorage,result:CloudPullPayload,announce=announceStoredChange):ApplyResult{
+ if(isPendingManualScan(storage.getItem(SCAN_UNDO_KEY)))
+  return {ok:false,error:DRAFT_RECOVERY_MESSAGE,dropped:0,droppedEntries:0};
  const fleet=readFleetStorage<Record<string,unknown>>(storage);
  if(!fleet.valid)return {ok:false,error:"This device's board could not be read",dropped:0,droppedEntries:0};
  const afterMap=mergeFleetMap(fleet.buses,result.map as never);
@@ -212,6 +223,8 @@ export function applyCloudPull(storage:LiveStorage,result:CloudPullPayload,annou
     that is meant to reach here. The guard is lifted exactly then, and the
     recovery snapshot is still taken first, so RESTORE LAST GOOD COPY stands
     behind it. */
+ if(isPendingManualScan(storage.getItem(SCAN_UNDO_KEY)))
+  return {ok:false,error:DRAFT_RECOVERY_MESSAGE,dropped:0,droppedEntries:0};
  if(!writeFleetStorage(storage,reconciled,{allowBulkDefectLoss:afterTombstones.dropped.length>0}))
   return {ok:false,error:"The merged board could not be saved",dropped:0,droppedEntries:0};
  announce(FLEET_STORAGE_KEY,storage.getItem(FLEET_STORAGE_KEY));
