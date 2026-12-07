@@ -9309,7 +9309,10 @@ test("ESTIMATED TIME OF REPAIR is a claim about this bus, and the Defect Log own
  const sync=await readFile(new URL("../src/lib/defects/defect-log-sync.ts",import.meta.url),"utf8");
  assert.match(sync,/timeEstimate:estimateFromHours\(defect\.estimateHours,defect\.category,defect\.issue\)/);
  const sheet=await readFile(new URL("../app/down-sheet/page.tsx",import.meta.url),"utf8");
- assert.match(sheet,/timeEstimate:estimateFromHours\(defect\.estimateHours,defect\.category,defect\.issue\)/);
+ assert.match(sheet,/repairItems:.*filter\(isUnresolved\)\.map\(repairItemFromDefect\)/);
+ const {repairItemFromDefect}=await import("../src/lib/down-sheet/down-sheet-repair-items.ts");
+ assert.equal(repairTimeSum(repairItemFromDefect({...defect,estimateHours:2}).timeEstimate),120);
+ assert.equal(repairTimeSum(repairItemFromDefect(defect).timeEstimate),catalog);
 });
 
 test("the Defect Log editor asks how long the repair takes where it used to ask what was found",async()=>{

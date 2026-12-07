@@ -6,9 +6,11 @@ import {
 } from "../src/lib/defects/repair-catalog.ts";
 import { searchCatalogForCategory } from "../src/lib/defects/defect-search.ts";
 import { recentDefectDuplicate, saveDefectLogRecord } from "../src/lib/defects/defect-log-sync.ts";
-import { defectFingerprint } from "../src/lib/defects/defect-identity.ts";
-import { applyDownEntryToFleet, downSheetTirePositions } from "../src/lib/down-sheet/down-sheet-sync.ts";
-import { defectLogPayload, defectRow } from "../src/lib/cloud/cloud-sync.ts";
+import { defectFingerprint, matchingUnresolvedDefectId } from "../src/lib/defects/defect-identity.ts";
+import { mergeDuplicateDefects } from "../src/lib/defects/duplicate-defects.ts";
+import { applyDownEntryToFleet, downSheetRepairLinks } from "../src/lib/down-sheet/down-sheet-sync.ts";
+import { normalizeRepairItems, repairItemFromDefect } from "../src/lib/down-sheet/down-sheet-repair-items.ts";
+import { defectLogPayload, defectRow, downSheetPayload, downSheetRow } from "../src/lib/cloud/cloud-sync.ts";
 import { mergeDefectLog } from "../src/lib/storage/section-transfer.ts";
 
 const stamp = "2026-12-07T04:00:00.000Z";
@@ -82,11 +84,91 @@ test("Down Sheet position edits update the linked defect, and an untouched card 
     assignedTo: "", workflow: "Scheduled", operationalStatus: "out",
   };
   const fleet = [{ ...bus, defects: [linked] }];
-  assert.deepEqual(downSheetTirePositions(entry, fleet[0]).get(card.id), ["RRO"]);
+  assert.deepEqual(downSheetRepairLinks(entry, fleet[0]).get(card.id)?.tirePositions, ["RRO"]);
   const updated = applyDownEntryToFleet(fleet, { ...entry, repairItems: [{ ...card, tirePositions: ["LRI", "RRI"] }] }, stamp);
   assert.equal(updated[0].defects[0].id, linked.id);
   assert.deepEqual(updated[0].defects[0].tirePositions, ["RRI", "LRI"]);
   assert.deepEqual(applyDownEntryToFleet(updated, entry, stamp)[0].defects[0].tirePositions, ["RRI", "LRI"]);
   const cleared = applyDownEntryToFleet(updated, { ...entry, repairItems: [{ ...card, tirePositions: [] }] }, stamp);
   assert.equal(cleared[0].defects[0].tirePositions, undefined);
+});
+
+const sheet = {
+  id: "sheet-1", busId: bus.id, busNumber: bus.n, category, repair: issue,
+  customReason: report.details, assignmentType: "Mechanic", assignedTo: "QA",
+  workflow: "Scheduled", operationalStatus: "out",
+};
+const rro = { ...report, id: "rear-outer", tirePositions: ["RRO"] };
+const rri = { ...report, id: "rear-inner", tirePositions: ["RRI"] };
+
+test("generated Down Sheet cards keep each tire defect ID through normalization, sync, and completion", () => {
+  const existing = [rro, rri];
+  const generated = { ...sheet, repairItems: existing.map(repairItemFromDefect) };
+  const cloud = downSheetRow(generated, { initials: "QA", deviceLabel: "Fixture" }, stamp);
+  const returned = downSheetPayload([cloud], stamp).entries[0];
+  const repairItems = normalizeRepairItems(returned.repairItems, {});
+  const entry = { ...generated, repairItems };
+  assert.deepEqual(repairItems.map(item => item.linkedDefectId), [rro.id, rri.id]);
+  assert.ok(repairItems.every(item => item.tirePositions === undefined));
+  const fleet = [{ ...bus, defects: existing }];
+  assert.deepEqual([...downSheetRepairLinks(entry, fleet[0]).values()].map(defect => defect.tirePositions), [["RRO"], ["RRI"]]);
+
+  const oneFixed = { ...entry, repairItems: [{ ...repairItems[0], done: true }, repairItems[1]] };
+  const first = applyDownEntryToFleet(fleet, oneFixed, stamp);
+  assert.deepEqual(first[0].defects.map(({ id, state }) => [id, state]), [[rro.id, "completed"], [rri.id, "open"]]);
+  const allFixed = { ...oneFixed, workflow: "Completed" };
+  const second = applyDownEntryToFleet(first, allFixed, stamp);
+  const reopened = applyDownEntryToFleet(second, allFixed, stamp);
+  assert.deepEqual(reopened[0].defects.map(({ id, state, details, tirePositions }) => [id, state, details, tirePositions]), [
+    [rro.id, "completed", report.details, ["RRO"]], [rri.id, "completed", report.details, ["RRI"]],
+  ]);
+});
+
+test("a completed linked defect keeps its positions and credit on a stale draft", () => {
+  const original = { ...rro, state: "completed", completedBy: "MK", completedAt: stamp };
+  const card = repairItemFromDefect(rro);
+  const stale = { ...sheet, repairItems: [{ ...card, tirePositions: ["LRO"] }] };
+  const fleet = [{ ...bus, defects: [original] }];
+  assert.equal(downSheetRepairLinks(stale, fleet[0]).get(card.id)?.state, "completed");
+  for (const workflow of ["Scheduled", "Completed"]) {
+    const next = applyDownEntryToFleet(fleet, { ...stale, workflow }, stamp)[0].defects[0];
+    assert.deepEqual([next.id, next.state, next.tirePositions, next.completedBy], [original.id, "completed", ["RRO"], "MK"]);
+  }
+});
+
+test("positionless scans can link a unique match but cannot choose between wheels", () => {
+  const scan = { category, repair: issue, reason: report.details };
+  assert.equal(matchingUnresolvedDefectId({ ...bus, defects: [rro] }, scan), rro.id);
+  assert.equal(matchingUnresolvedDefectId({ ...bus, defects: [report] }, scan), report.id);
+  assert.equal(matchingUnresolvedDefectId({ ...bus, defects: [rro, rri] }, scan), undefined);
+  assert.equal(matchingUnresolvedDefectId({ ...bus, defects: [rro, report] }, scan), undefined);
+  const card = { id: "scan-card", category, repair: issue, details: report.details };
+  const positioned = { ...sheet, defectId: rri.id, repairItems: [card] };
+  const fleet = [{ ...bus, defects: [rro, rri] }];
+  const unbound = { ...positioned, defectId: undefined, repairItems: [repairItemFromDefect(rro), card] };
+  assert.equal(downSheetRepairLinks(unbound, fleet[0]).has(card.id), false, "reserving RRO does not identify an unknown wheel as RRI");
+  const after = applyDownEntryToFleet(fleet, { ...positioned, workflow: "Completed" }, stamp);
+  assert.deepEqual(after[0].defects.map(({ id, state, tirePositions }) => [id, state, tirePositions]), [
+    [rro.id, "open", ["RRO"]], [rri.id, "completed", ["RRI"]],
+  ]);
+});
+
+test("duplicate cleanup keeps distinct tire positions and note delimiters, and relinks safely", () => {
+  const otherNote = { ...report, id: "note-with-pipe", details: report.details + "|RRO" };
+  assert.notEqual(defectFingerprint(otherNote), defectFingerprint(rro));
+  const clone = { ...rro, id: "rear-outer-copy" };
+  const unique = mergeDuplicateDefects([{ ...bus, defects: [rro, clone] }], [sheet], stamp);
+  assert.equal(unique.removed, 1);
+  assert.equal(unique.entries[0].defectId, rro.id);
+  const mixed = mergeDuplicateDefects([{ ...bus, defects: [rro, clone, rri, otherNote] }], [sheet], stamp);
+  assert.equal(mixed.removed, 1);
+  assert.deepEqual(mixed.buses[0].defects.map(defect => defect.id), [rro.id, rri.id, otherNote.id]);
+  assert.equal(mixed.entries[0].defectId, undefined);
+
+  const named = { ...sheet, defectId: rro.id, repairItems: [repairItemFromDefect(clone), repairItemFromDefect(rri)] };
+  const folded = mergeDuplicateDefects([{ ...bus, defects: [rro, clone, rri] }], [named], stamp);
+  const [cleaned] = folded.entries;
+  assert.deepEqual(cleaned.repairItems.map(item => item.linkedDefectId), [rro.id, rri.id]);
+  const after = applyDownEntryToFleet(folded.buses, { ...cleaned, workflow: "Completed" }, stamp);
+  assert.deepEqual(after[0].defects.map(({ id, state }) => [id, state]), [[rro.id, "completed"], [rri.id, "completed"]]);
 });

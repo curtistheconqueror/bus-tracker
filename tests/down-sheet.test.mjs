@@ -2462,7 +2462,7 @@ test("the Down Sheet uses the Defect Log's bus picker, and adds to a bus already
     changing that entry's one FIXED BY, which re-credits every repair on it. */
  assert.match(editor,/Untick FINISHED to add the repair to that entry, or finish every repair here and save this as its own entry\./);
  assert.doesNotMatch(editor,/finish it on that entry/);
- assert.match(page,/const saveEntry=\(next:DownEntry\)=>\{if\(next\.workflow!=="Completed"&&entries\.some\(/);
+ assert.match(page,/const saveEntry=\(next:DownEntry\)=>\{\s*if\(next\.workflow!=="Completed"&&entries\.some\(/);
  {
   const {finishedSignoffConflict,entrySignoff,blankRepairItem}=await import("../src/lib/down-sheet/down-sheet-repair-items.ts");
   const open={...blankRepairItem(),category:"Engine",repair:"Overheating"};

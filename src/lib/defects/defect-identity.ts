@@ -22,9 +22,9 @@ export type DuplicateBus={id:string;n?:string;defects?:StructuredDefect[];pendin
 type DefectIdentity=Partial<Pick<StructuredDefect,"category"|"issue"|"details"|"tirePositions">>;
 export function defectFingerprint(defect:DefectIdentity){
  const positions=normalizeTirePositions(defect.tirePositions,defect.category||"",defect.issue||"");
- return [defect.category,defect.issue,defect.details,...(positions?[positions.join(",")]:[])]
-  .map(value=>String(value??"").trim().toLowerCase().replace(/\s+/g," "))
-  .join("|");
+ const text=[defect.category,defect.issue,defect.details]
+  .map(value=>String(value??"").trim().toLowerCase().replace(/\s+/g," "));
+ return JSON.stringify([...text,positions||[]]);
 }
 
 /* What an untyped defect normalizes to: the catch-all category and symptom the
@@ -60,9 +60,10 @@ export function comparableFingerprint(fingerprint:string){
 
    Still exact text either way. Nothing here guesses that two differently worded
    records are "probably" the same thing. */
-function writtenFingerprints(defect:StructuredDefect){
- const stored=defectFingerprint(defect);
- const supporting=defectFingerprint({category:defect.category,issue:defect.issue,details:defectSupportingDetails(defect),tirePositions:defect.tirePositions});
+function writtenFingerprints(defect:StructuredDefect,withPositions:boolean){
+ const tirePositions=withPositions?defect.tirePositions:undefined;
+ const stored=defectFingerprint({...defect,tirePositions});
+ const supporting=defectFingerprint({category:defect.category,issue:defect.issue,details:defectSupportingDetails(defect),tirePositions});
  return stored===supporting?[stored]:[stored,supporting];
 }
 
@@ -79,8 +80,11 @@ export function adoptableDefect(
 ){
  const wanted=defectFingerprint(repair);
  if(!comparableFingerprint(wanted))return undefined;
- return defects.find(defect=>
-  isUnresolved(defect)&&!taken?.has(defect.id)&&writtenFingerprints(defect).includes(wanted));
+ const withPositions=Boolean(normalizeTirePositions(repair.tirePositions,repair.category||"",repair.issue||""));
+ const matches=defects.filter(defect=>isUnresolved(defect)&&writtenFingerprints(defect,withPositions).includes(wanted));
+ // A positionless description cannot select a wheel, even if another card already owns one candidate.
+ const match=withPositions?matches.find(defect=>!taken?.has(defect.id)):matches.length===1?matches[0]:undefined;
+ return match&&!taken?.has(match.id)?match:undefined;
 }
 
 /* What a scan should write to instead of minting a new record.

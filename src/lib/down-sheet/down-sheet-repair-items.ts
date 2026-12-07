@@ -1,5 +1,6 @@
-import {hasTirePositionField, normalizeFinding, normalizeRepairCount, normalizeRepairHours, normalizeTirePositions, type TirePosition} from "../defects/repair-catalog.ts";
+import {defectSupportingDetails, hasTirePositionField, normalizeFinding, normalizeRepairCount, normalizeRepairHours, normalizeTirePositions, type StructuredDefect, type TirePosition} from "../defects/repair-catalog.ts";
 import {
+  estimateFromHours,
   normalizeRepairTimeEstimate,
   repairTimeTotal,
   type RepairTimeEstimate,
@@ -10,6 +11,7 @@ export type DownSheetRepairItem = {
   category: string;
   repair: string;
   details: string;
+  linkedDefectId?: string;
   // Only carried in an editor draft. The linked defect holds the saved value.
   tirePositions?: TirePosition[];
   estimateEnabled: boolean;
@@ -55,6 +57,18 @@ export function blankRepairItem(index = 0): DownSheetRepairItem {
   };
 }
 
+export function repairItemFromDefect(defect: StructuredDefect): DownSheetRepairItem {
+  return {
+    id: "repair-from-" + defect.id,
+    linkedDefectId: defect.id,
+    category: defect.category,
+    repair: defect.issue,
+    details: defectSupportingDetails(defect),
+    estimateEnabled: true,
+    timeEstimate: estimateFromHours(defect.estimateHours, defect.category, defect.issue),
+  };
+}
+
 export function normalizeRepairItems(
   value: unknown,
   legacy: {category?: string; repair?: string; details?: string; timeEstimate?: unknown; entryCompleted?: boolean},
@@ -69,6 +83,8 @@ export function normalizeRepairItems(
         category,
         repair,
         details: typeof source.details === "string" ? source.details : "",
+        ...(typeof source.linkedDefectId === "string" && source.linkedDefectId.trim()
+          ? {linkedDefectId: source.linkedDefectId.trim()} : {}),
         ...(Array.isArray(source.tirePositions)&&hasTirePositionField(category,repair)
           ? {tirePositions:normalizeTirePositions(source.tirePositions,category,repair)||[]} : {}),
         estimateEnabled: source.estimateEnabled !== false,
