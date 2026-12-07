@@ -30,7 +30,7 @@ const CORE_PAGES = ["/", "/down-sheet", "/defect-log", "/fixed-repairs", "/lists
 /* THE PAGE LOOP IS ALL-OR-NOTHING ON PURPOSE, and the asset loop below is not.
    That asymmetry reads like an oversight and is the thing holding this file up.
 
-   A rejected page fetch rejects this whole function, which rejects the install:
+   A rejected page fetch or non-OK status rejects the install:
    skipWaiting never runs, the worker never activates, and the browser tries
    again on the next load, because register() runs on every map load. So the
    worker only ever activates holding a COMPLETE shell. Soften it -- catch per
@@ -54,7 +54,7 @@ async function cacheAppShell() {
   const assets = new Set(CORE_FILES);
   await Promise.all(CORE_PAGES.map(async path => {
     const page = await fetch(new Request(path, { cache: "reload" }));
-    if (!page.ok) return;
+    if (!page.ok) throw new Error("Could not cache required page " + path + " (HTTP " + page.status + ")");
     await cache.put(path, page.clone());
     const html = await page.text();
     for (const match of html.matchAll(/(?:href|src)="(\/assets\/[^"?#]+(?:\?[^"#]*)?)"/g)) assets.add(match[1]);

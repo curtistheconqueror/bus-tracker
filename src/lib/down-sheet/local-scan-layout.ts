@@ -9,33 +9,32 @@ function busIds(text: string) {
   return [...text.matchAll(/\b\d{5}\b/g)].map(match => match[0]);
 }
 
-function removeCandidateIds(text: string, candidates: string[]) {
+function parseGroup(text: string, candidates: string[]) {
   const ids = new Set(candidates);
-  return text.replace(/\b(\d{5})\b\s*(?:\([^)]*\)|\[[^\]]*\])?/g,
-    (match, id: string) => ids.has(id) ? " " : match).replace(/\s+/g, " ").trim();
-}
-
-function markerFor(text: string, busNumber: string) {
-  return new RegExp("\\b" + busNumber + "\\b\\s*[([]\\s*([^)\\]]+)").exec(text)?.[1].trim();
-}
-
-function parseLooseGroup(text: string, candidates: string[]) {
-  const ids = new Set(candidates);
+  // Establish the bus boundaries before reading any annotation.
+  const matches = [...text.matchAll(/\b\d{5}\b/g)].filter(match => ids.has(match[0]));
   const markers = new Map<string, string>();
-  const shared: string[] = [];
-  let end = 0;
-  for (const match of text.matchAll(/\b(\d{5})\b(?:\s*(?:\(([^)]*)\)|\[([^\]]*)\]))?/g)) {
-    const [matched, busNumber, parenthesized, bracketed] = match;
-    if (!ids.has(busNumber)) continue;
-    const between = text.slice(end, match.index);
-    if (end === 0 || !/^[\s/,;]*$/.test(between)) shared.push(between);
-    const marker = (parenthesized ?? bracketed)?.trim();
-    if (marker) markers.set(busNumber, marker);
-    end = match.index + matched.length;
+  const shared = [text.slice(0, matches[0]?.index ?? text.length)];
+  let incomplete = false;
+  for (const [index, match] of matches.entries()) {
+    const busNumber = match[0];
+    let tail = text.slice(match.index + busNumber.length, matches[index + 1]?.index ?? text.length).trimStart();
+    if (tail.startsWith("(") || tail.startsWith("[")) {
+      const marker = /^(?:\(([^()[\]]*)\)|\[([^()[\]]*)\])/.exec(tail);
+      if (!marker) {
+        incomplete = true;
+        continue;
+      }
+      const content = (marker[1] ?? marker[2]).trim();
+      if (content) markers.set(busNumber, content);
+      tail = tail.slice(marker[0].length);
+    }
+    if (index === matches.length - 1 || !/^[\s/,;]*$/.test(tail)) shared.push(tail);
   }
-  shared.push(text.slice(end));
-  return { reason: shared.join(" ").replace(/\s+/g, " ").trim(), markers };
+  return { reason: shared.join(" ").replace(/\s+/g, " ").trim(), markers, incomplete };
 }
+
+const INCOMPLETE_ANNOTATION = "Incomplete annotation. Check the note beside the bus against the photo.";
 
 function inspectionPick(reason: string) {
   const code = /\bA\s*[-–]?\s*(15|21)\b/i.exec(reason)?.[1];
@@ -68,9 +67,11 @@ export function localStripDraft(words: LocalWord[], columns: [number, number, nu
     return { rows, warnings };
   }
 
-  const shared = removeCandidateIds(listed.length ? reasonText : [busText, reasonText].join(" "), candidates);
+  const group = parseGroup([busText, reasonText].join(" "), candidates);
+  const shared = listed.length ? parseGroup(reasonText, candidates).reason : group.reason;
+  if (group.incomplete) warn(INCOMPLETE_ANNOTATION);
   for (const busNumber of candidates) {
-    const suffix = markerFor(busText + " " + reasonText, busNumber);
+    const suffix = group.markers.get(busNumber);
     const reason = suffix ? [shared, suffix].filter(Boolean).join(" - ") : shared;
     const inspection = inspectionPick(reason);
     const pick = inspection ?? catalogPickFromWords(reason);
@@ -175,7 +176,7 @@ export function localLooseDraft(
       word.y < Math.min(nextGroup - column.wordHeight, anchor.y + column.wordHeight * 2.2) &&
       word.confidence >= 60 && /^[A-Za-z]+$/.test(word.text)) : [];
     const groupWords = [...reasonWords, ...busWords].sort((a, b) => a.x - b.x);
-    const { reason, markers } = parseLooseGroup([...groupWords, ...continuation].map(word => word.text).join(" "),
+    const { reason, markers, incomplete } = parseGroup([...groupWords, ...continuation].map(word => word.text).join(" "),
       busWords.flatMap(word => busIds(word.text)));
     // Without verified column edges, avoid guessing which words name the assignee.
     if (!inMain && !/\b(?:IDOT|prep|PM|A\s*-\s*\d+|no heat|no power|camera|cameras)\b/i.test(reason)) continue;
@@ -186,6 +187,7 @@ export function localLooseDraft(
       warnings.push({ page, line: lineNumber, message: "Possible cross-out. Check the photo before adding this line." });
       continue;
     }
+    if (incomplete) warnings.push({ page, line: lineNumber, message: INCOMPLETE_ANNOTATION });
     for (const busWord of busWords) {
       for (const busNumber of busIds(busWord.text)) {
         const suffix = markers.get(busNumber);

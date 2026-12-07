@@ -1087,7 +1087,9 @@ test("the offline shell install is all-or-nothing", async () => {
     hole closes for pages they walk to and never for the ones they do not —
     and the ones they do not are the entire reason this file exists. */
  const install=async(failing,notOk=[])=>{
-  const listeners={},store=new Map();
+  const previousName="pace-bus-tracker-shell-previous";
+  const previousPages=new Map([["/incidents",{}],["/shop-talk",{}]]);
+  const listeners={},store=new Map([[previousName,previousPages]]);
   const cacheApi={
    open:async name=>{if(!store.has(name))store.set(name,new Map());const held=store.get(name);
     return {put:async(key,value)=>held.set(typeof key==="string"?key:key.url,value),keys:async()=>[...held.keys()]}},
@@ -1100,7 +1102,7 @@ test("the offline shell install is all-or-nothing", async () => {
   const fetchStub=async target=>{
    const url=typeof target==="string"?target:target.url;
    if(failing.includes(url))throw new TypeError("Failed to fetch");
-   if(notOk.includes(url))return {ok:false,clone(){return this},async text(){return ""}};
+   if(notOk.includes(url))return {ok:false,status:503};
    /* A real Response body reads ONCE, so the stub has to refuse a second read
       or it protects nothing: an earlier version returned a fresh object from
       clone() and a mutant that dropped the .clone() call entirely still
@@ -1117,7 +1119,8 @@ test("the offline shell install is all-or-nothing", async () => {
   let failed=false;
   try{await waited}catch{failed=true}
   const held=store.get(cacheName);
-  return {failed,activated,pages:held?[...held.keys()].filter(key=>!key.startsWith("/assets")&&!key.includes(".")):[]};
+  return {failed,activated,pages:held?[...held.keys()].filter(key=>!key.startsWith("/assets")&&!key.includes(".")):[],
+   previousPages:[...(store.get(previousName)?.keys()??[])]};
  };
 
  /* Same harness, but the named pages answer with ok:false instead of throwing. */
@@ -1136,17 +1139,16 @@ test("the offline shell install is all-or-nothing", async () => {
   assert.equal(partial.activated,false,"and no worker activates holding a partial shell");
  }
 
- /* A NON-OK RESPONSE IS NOT A THROWN FETCH, and this file does not treat it
-    like one: `if(!page.ok)return` skips the page and the install still
-    resolves. So the all-or-nothing property above holds for a connection that
-    drops and NOT for a 503, a 404 mid-deploy, or a captive portal. Pinned
-    here as the behaviour that is actually in the file, rather than asserted
-    away — and raised in docs/PUBLISH_NEXT.md, because a portal answering 200
-    with a login page would have that page cached AS a core page, which is a
-    worse outcome than a gap and is Curtis's call to fix. */
- const notOk=await installNotOk(["/shop-talk"]);
- assert.equal(notOk.failed,false,"a non-ok page does NOT fail the install today");
- assert.equal(notOk.pages.length,7,"and the worker activates holding seven of eight");
+ for(const path of ["/shop-talk","/incidents"]){
+  const notOk=await installNotOk([path]);
+  assert.equal(notOk.failed,true,"a non-OK required page fails the installation");
+  assert.equal(notOk.activated,false,"the incomplete shell cannot replace the previous one");
+  assert.deepEqual(notOk.previousPages,["/incidents","/shop-talk"]);
+ }
+ const optional=await installNotOk(["/favicon.svg"]);
+ assert.equal(optional.failed,false,"an optional asset can be fetched when the page needs it");
+ assert.equal(optional.activated,true);
+ assert.equal(optional.pages.length,8);
 });
 
 test("Escape closes the map layer that locked the page behind it", async () => {

@@ -117,6 +117,33 @@ test("sparse OCR associates separated READY and FAILED annotations with their ow
   ]);
 });
 
+test("an incomplete OCR annotation cannot consume the next bus or its marker", () => {
+  const w = (text, x, y) => ({ ...word(text, x), y, width: 45, height: 16 });
+  for (const [broken, complete] of [["(READY", "(FAILED)"], ["[READY", "[FAILED]"]]) {
+    const words = [
+      w("90011", 132, 95), w("Brake", 320, 95),
+      w("90012", 132, 115), w("Door", 320, 115),
+      w("IDOT", 130, 165), w("90014", 310, 165), w(broken, 363, 165),
+      w("90015", 426, 165), w(complete, 479, 165),
+      w("90013", 132, 210), w("Coolant", 320, 210),
+    ];
+    const column = localBusColumn(words, 960);
+    assert.ok(column);
+    const sparse = localLooseDraft(words, column, 960, 2, "2nd", () => false);
+    const strip = localStripDraft([
+      word("05", 25), word("IDOT", 170), word("90014", 310), word(broken, 363),
+      word("90015", 426), word(complete, 479),
+    ], columns, false, 2, "2nd");
+    for (const { rows, warnings } of [sparse, strip]) {
+      assert.deepEqual(rows.filter(row => ["90014", "90015"].includes(row.busNumber))
+        .map(row => [row.busNumber, row.reason, row.repair]), [
+        ["90014", "IDOT", "IDOT Prep"], ["90015", "IDOT - FAILED", "IDOT Prep"],
+      ]);
+      assert.ok(warnings.some(warning => warning.page === 2 && /incomplete annotation/i.test(warning.message)));
+    }
+  }
+});
+
 test("production client contains the worker, compiled engine, and model at same-origin paths", async () => {
   await Promise.all(["worker.min.js", "tesseract-core-lstm.wasm.js", "eng.traineddata.gz", "LICENSE"]
     .map(file => access(new URL("../dist/client/offline-sheet-ocr-v1/" + file, import.meta.url))));
