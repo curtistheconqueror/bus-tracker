@@ -74,7 +74,7 @@ function buildIndex():CatalogOption[]{
    for(const issue of REPAIR_OPTIONS[category])rows.push({
     value:issue,category,group:"",
     label:repairIssueDisplayLabel(issue),groupLabel:"",categoryLabel,
-    haystack:(issue+" "+category).toLowerCase(),
+    haystack:(issue+" "+category+(category==="Tires and Wheels"&&issue==="Flat / air leak"?" low air low tire pressure":"")).toLowerCase(),
    });
   }
  }

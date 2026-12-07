@@ -1,5 +1,5 @@
 import {damageMapRevision,exactDamageMark,nextDamageMapRevision,sameDamageMap,withAcceptedDamageMap,recordedDamageLocation,sameDamageMark,storedDamageMarks,showExteriorDamageMap} from "./bodywork-location.ts";
-import {defectSupportingDetails,defectSummary,hasWorkState,isUnresolved,mergeReportAttempts,normalizeDefects,ROAD_CALL_KEY,type DefectState,type StructuredDefect} from "./repair-catalog.ts";
+import {hasTirePositionField,normalizeTirePositions,tirePositionsLabel,defectSupportingDetails,defectSummary,hasWorkState,isUnresolved,mergeReportAttempts,normalizeDefects,ROAD_CALL_KEY,type DefectState,type StructuredDefect} from "./repair-catalog.ts";
 import {applyRoadCall,clearRoadCall,type RoadCallEvent} from "../fleet/road-calls.ts";
 import {estimateFromHours,normalizeRepairTimeEstimate} from "../down-sheet/repair-time-estimates.ts";
 import {downSheetDefectIds} from "../down-sheet/down-sheet-sync.ts";
@@ -183,6 +183,8 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
  if(!Number.isFinite(currentTime)||!incoming.category.trim()||!incoming.issue.trim())return null;
  const current=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id);
  const locations=storedDamageMarks(incoming);
+ const tireReport=hasTirePositionField(incoming.category,incoming.issue);
+ if(tireReport&&current.some(defect=>defect.id===incoming.id&&sameRepairIdentity(defect,incoming)))return null;
  // A report already filed on this bus can be edited or lose its optional
  // marker. This is not a new report, a bus move, or a change to a known zone.
  if(showExteriorDamageMap(incoming.category,incoming.issue)&&current.some(defect=>{
@@ -193,6 +195,7 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
  }))return null;
  return current.find(defect=>{
   if(defect.id===incoming.id||!isUnresolved(defect)||!sameRepairIdentity(defect,incoming))return false;
+  if(tireReport&&tirePositionsLabel(defect)!==tirePositionsLabel(incoming))return false;
   const loggedTime=Date.parse(defect.createdAt||defect.updatedAt||""),age=currentTime-loggedTime;
   if(!Number.isFinite(loggedTime)||age<0||age>=RECENT_DUPLICATE_WINDOW_MS)return false;
   if(!locations.length)return true;
@@ -364,7 +367,7 @@ export function saveDefectLogRecord(
  const changed=location!==(prior?recordedDamageLocation(prior):"")||before.length!==marks.length||before.some((mark,i)=>!exactDamageMark(mark,marks[i]));
  const damageMapEditedAt=changed?nextDamageMapRevision(revision,now):revision||undefined;
  if(changed&&!damageMapEditedAt)return {fleet,downEntries,error:"damage-map-revision-unavailable" as const};
- const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
+ const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,tirePositions:normalizeTirePositions("tirePositions" in incoming?incoming.tirePositions:existing?.tirePositions,incoming.category,incoming.issue),damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
  const defects=existing?current.map(item=>item.id===defect.id?defect:item):[...current,defect];
  const existingDown=downEntries.find(entry=>entry.defectId===defect.id);
  let nextDown=downEntries;

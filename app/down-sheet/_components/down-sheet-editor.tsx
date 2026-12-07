@@ -5,7 +5,9 @@ import ComboField from "@/src/components/shared/combo-field";
 import BusSelector from "@/src/components/shared/bus-selector";
 import HoursField from "@/src/components/shared/hours-field";
 import {useEffect, useMemo, useRef, useState} from "react";
-import {defectCountField,MINIMUM_DIAGNOSTIC_HOURS,normalizeDiagnosticHours,normalizeRepairHours,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
+import {hasTirePositionField,type StructuredDefect,defectCountField,MINIMUM_DIAGNOSTIC_HOURS,normalizeDiagnosticHours,normalizeRepairHours,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
+import {downSheetTirePositions} from "@/src/lib/down-sheet/down-sheet-sync";
+import TirePositionPicker from "@/src/components/defects/tire-position-picker";
 import {findingMatchKey,readFindingsMemory,recallFindings} from "@/src/lib/defects/findings-memory";
 import {lockPageScroll} from "@/src/lib/shared/scroll-lock";
 import {
@@ -26,7 +28,7 @@ type Shift="1st"|"2nd"|"3rd";
 type Workflow="Scheduled"|"In Progress"|"Waiting for Parts"|"On Hold"|"Completed"|"Deferred";
 type AssignmentType="Mechanic"|"Vendor";
 type RepairSection="Pending"|"Accident"|"Scheduled Repair"|"Inspection"|"Vendor Repair"|"Roadcall"|"Other";
-type FleetBus={id:string;n:string;s:FleetStatus;l:string};
+type FleetBus={id:string;n:string;s:FleetStatus;l:string;defects?:StructuredDefect[];pendingRepair?:string};
 type RepairHistory={at:string;initials:string;action:string};
 
 export type DownSheetRecord={
@@ -66,6 +68,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
      would put whoever last updated it in the box — a foreman who had already
      typed his own and did not look again saves under somebody else's name. */
   const [initials,setInitials]=useState(carriedInitials||defaultInitials||entry.updatedBy);
+  const savedTirePositions=downSheetTirePositions(draft,fleet.find(bus=>bus.id===draft.busId));
   /* THE KEYBOARD PICKS UP WHERE IT WAS. ADD TO THAT ENTRY opens a new editor
      on the existing entry, and the button that had focus goes with the old
      one, so focus fell to the page and the next Tab landed on the header's X:
@@ -249,7 +252,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
                  placeholder="Tap to choose"
                  emptyText="No category matches that"
                  search={query=>searchCategories(query).map(row=>({value:row.value,label:row.label}))}
-                 onPick={category=>updateItem(item.id,current=>({...current,category,repair:"",quantity:undefined,estimateEnabled:Boolean(category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,"")}))}/>
+                 onPick={category=>updateItem(item.id,current=>({...current,category,repair:"",quantity:undefined,tirePositions:undefined,estimateEnabled:Boolean(category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,"")}))}/>
                 {/* THE SAME PICKERS AS THE DEFECT LOG'S, asked for by name: Curtis,
                     "make downsheet operate similarly". The list opens without
                     the keyboard; tap the box again, or TYPE, to type. */}
@@ -282,9 +285,10 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
                      too, which is the whole point of not locking the second box:
                      type "wiper motor", and Bus Accessories fills itself in. */
                   const category=row?.category||item.category;
-                  updateItem(item.id,current=>({...current,category,repair,quantity:undefined,estimateEnabled:Boolean(repair||category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,repair)}));
+                  updateItem(item.id,current=>({...current,category,repair,quantity:undefined,tirePositions:hasTirePositionField(category,repair)?current.tirePositions:undefined,estimateEnabled:Boolean(repair||category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,repair)}));
                   if(category==="Interior Cleaning"&&repair==="Cleaning Required")update("operationalStatus","shop");
                  }}/>
+                {hasTirePositionField(item.category,item.repair)&&<TirePositionPicker value={item.tirePositions??savedTirePositions.get(item.id)} onChange={tirePositions=>updateItem(item.id,current=>({...current,tirePositions}))}/>}
                 <label className="wide">DETAILS<textarea value={item.details} onChange={event=>updateItem(item.id,current=>({...current,details:event.target.value}))} placeholder="Optional notes for this repair"/></label>
                 {/* Sits with the repair, not inside the completion block: a fan
                     count is what was reported and an air bag count is what the

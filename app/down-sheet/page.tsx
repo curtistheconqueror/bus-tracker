@@ -653,7 +653,11 @@ export default function DownSheet(){
      cleared once it has been carried out. Left on the entry it would re-run on
      every later save: park the bus somewhere on the map, reopen the entry to
      fix a typo, and the bus would jump back to wherever the sheet last said. */
-  next={...next,location:undefined};/* Every repair on the entry teaches its own cause, under its own symptom. */
+  next={...next,location:undefined};
+  // The fleet defect owns this field. Persisting the editor's patch on the
+  // sheet would let a later edit there overwrite a correction in the log.
+  if(next.repairItems?.some(item=>item.tirePositions!==undefined))
+   next={...next,repairItems:next.repairItems.map(item=>{const stored={...item};delete stored.tirePositions;return stored})};/* Every repair on the entry teaches its own cause, under its own symptom. */
  const found=(next.repairItems||[]).filter(item=>normalizeFinding(item.finding));
  if(found.length)writeFindingsMemory(localStorage,found.reduce((memory,item)=>learnFinding(memory,{category:item.category,issue:item.repair,finding:item.finding}),readFindingsMemory(localStorage)));setEntries(current=>current.some(entry=>entry.id===next.id)?current.map(entry=>entry.id===next.id?next:entry):[...current,next]);setEditing(null)};
  const clearEntireDownSheet=()=>{if(!entries.length&&!fleet.some(bus=>bus.down)){alert("The down sheet is already clear.");return}if(!confirm("Clear the entire down sheet and uncheck every tracker bus marked on it? Bus locations and defects will stay unchanged."))return;const result=clearDownSheetState(entries,fleet);setSaveProblem(writeSetting(localStorage,DOWN_SHEET_CLEAR_UNDO_KEY,JSON.stringify(result.snapshot)).reason||"");

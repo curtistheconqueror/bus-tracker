@@ -1,4 +1,4 @@
-import {normalizeFinding, normalizeRepairCount, normalizeRepairHours} from "../defects/repair-catalog.ts";
+import {hasTirePositionField, normalizeFinding, normalizeRepairCount, normalizeRepairHours, normalizeTirePositions, type TirePosition} from "../defects/repair-catalog.ts";
 import {
   normalizeRepairTimeEstimate,
   repairTimeTotal,
@@ -10,6 +10,8 @@ export type DownSheetRepairItem = {
   category: string;
   repair: string;
   details: string;
+  // Only carried in an editor draft. The linked defect holds the saved value.
+  tirePositions?: TirePosition[];
   estimateEnabled: boolean;
   timeEstimate: RepairTimeEstimate;
   /* Finished on its own. Repairs on one bus do not land together: brakes can be
@@ -67,6 +69,8 @@ export function normalizeRepairItems(
         category,
         repair,
         details: typeof source.details === "string" ? source.details : "",
+        ...(Array.isArray(source.tirePositions)&&hasTirePositionField(category,repair)
+          ? {tirePositions:normalizeTirePositions(source.tirePositions,category,repair)||[]} : {}),
         estimateEnabled: source.estimateEnabled !== false,
         timeEstimate: normalizeRepairTimeEstimate(source.timeEstimate, category, repair),
         /* An entry saved before cards could be finished individually has no flag

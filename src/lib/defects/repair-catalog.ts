@@ -80,11 +80,15 @@ export function brakeTestFailed(defect:StructuredDefect){return brakeTestResult(
 /* Every key, not just the six on the form, for the reason above. */
 export const WORK_STATE_KEYS=ALL_WORK_STATES.map(state=>state.key);
 
+export const TIRE_POSITIONS=["C/S Front","R/S Front","RRO","RRI","LRO","LRI"] as const;
+export type TirePosition=(typeof TIRE_POSITIONS)[number];
+
 export type StructuredDefect={
  id:string;
  category:string;
  issue:string;
  details:string;
+ tirePositions?:TirePosition[];
  // Paired with a generated final Details line; older clients still see the location.
  damageLocation?:string;
  damageMark?:DamageMark;
@@ -988,11 +992,25 @@ export const REPAIR_OPTION_GROUPS:Record<string,Record<string,string[]>>={
   "CNG":["Check CNG valves light","PRD cap missing","PRD leaking","No modules detected","Other CNG defect"],
  },
 };
+export function hasTirePositionField(category:string,issue:string){
+ return category==="Tires and Wheels"&&REPAIR_OPTIONS["Tires and Wheels"].includes(issue);
+}
+
+export function normalizeTirePositions(value:unknown,category:string,issue:string):TirePosition[]|undefined{
+ if(!hasTirePositionField(category,issue)||!Array.isArray(value))return undefined;
+ const valid=TIRE_POSITIONS.filter(position=>value.includes(position));
+ return valid.length?valid:undefined;
+}
+
+export function tirePositionsLabel(defect:Pick<StructuredDefect,"category"|"issue"|"tirePositions">){
+ return normalizeTirePositions(defect.tirePositions,defect.category,defect.issue)?.join(", ")||"";
+}
+
 export function defectFromDraft(draft:Omit<StructuredDefect,"id">,mode:"select"|"manual",id="defect-"+Date.now()+"-"+Math.random().toString(36).slice(2,7)):StructuredDefect|null{
  const manual=mode==="manual",details=draft.details.trim(),category=manual?"Miscellaneous":draft.category,issue=manual?"Manual entry":draft.issue;
  if(!category||!issue||manual&&!details)return null;
  const now=new Date().toISOString();
- return {...draft,id,category,issue,details,createdAt:draft.createdAt||now,updatedAt:now,source:draft.source||"tracker"};
+ return {...draft,id,category,issue,details,tirePositions:normalizeTirePositions(draft.tirePositions,category,issue),createdAt:draft.createdAt||now,updatedAt:now,source:draft.source||"tracker"};
 }
 /* The Amerex Vehicle SafetyNet control head is two systems behind one faceplate,
    and they fail very differently.
@@ -1309,7 +1327,7 @@ export function repairIdentityKey(category:unknown,issue:unknown){
 
 export function normalizeDefects(value:unknown,legacyText="",identity="bus"):StructuredDefect[]{
  if(Array.isArray(value))return value.filter(item=>item&&typeof item==="object").map((item,index)=>{
-  const defect=item as Partial<StructuredDefect>;
+  const {tirePositions,...defect}=item as Partial<StructuredDefect>;
   /* details is coerced, not trusted. Every consumer calls .trim() on it —
      defectSupportingDetails, defectLabel, the editors — so a record whose
      details is not a string throws and takes the whole page down with a
@@ -1326,7 +1344,8 @@ export function normalizeDefects(value:unknown,legacyText="",identity="bus"):Str
      a number on its own has nothing to belong to and would sit in storage where
      no screen ever displays it. */
   const diagLight=hasDiagLightField(category)?normalizeDiagLight(defect.diagLight):undefined;
-  return {...defect,id:defect.id||identity+"-defect-"+index,category,issue,details:typeof defect.details==="string"?defect.details:defect.details==null?"":String(defect.details),operability:defect.operability==="down"?"down":"service",state,conditionNotDuplicated:Boolean(defect.conditionNotDuplicated),symptoms:normalizedSymptoms(defect.symptoms),...fluidsPatch(defect,category,issue),...reportAttemptsPatch(defect),quantity:typeof defect.quantity==="number"?defect.quantity:undefined,repairHours:normalizeRepairHours(defect.repairHours),diagnosticHours:normalizeRepairHours(defect.diagnosticHours),estimateHours:normalizeRepairHours(defect.estimateHours),workStates:normalizeWorkStates(defect.workStates),downSheetRecommendation:normalizeWorkStateStamp(defect.downSheetRecommendation),finding:normalizeFinding(defect.finding),diagLight:diagLight,alarmCode:diagLight?normalizeAlarmCode(defect.alarmCode)||undefined:undefined} as StructuredDefect;
+  const positions=normalizeTirePositions(tirePositions,category,issue);
+  return {...defect,...(positions?{tirePositions:positions}:{}),id:defect.id||identity+"-defect-"+index,category,issue,details:typeof defect.details==="string"?defect.details:defect.details==null?"":String(defect.details),operability:defect.operability==="down"?"down":"service",state,conditionNotDuplicated:Boolean(defect.conditionNotDuplicated),symptoms:normalizedSymptoms(defect.symptoms),...fluidsPatch(defect,category,issue),...reportAttemptsPatch(defect),quantity:typeof defect.quantity==="number"?defect.quantity:undefined,repairHours:normalizeRepairHours(defect.repairHours),diagnosticHours:normalizeRepairHours(defect.diagnosticHours),estimateHours:normalizeRepairHours(defect.estimateHours),workStates:normalizeWorkStates(defect.workStates),downSheetRecommendation:normalizeWorkStateStamp(defect.downSheetRecommendation),finding:normalizeFinding(defect.finding),diagLight:diagLight,alarmCode:diagLight?normalizeAlarmCode(defect.alarmCode)||undefined:undefined} as StructuredDefect;
  });
  const legacy=legacyText.trim();
  return legacy?[{id:identity+"-legacy-defect",category:"Miscellaneous",issue:"Driver-reported defect",details:legacy,operability:"service",state:"open"}]:[];
@@ -1414,7 +1433,7 @@ export function defectLabel(defect:StructuredDefect){
  /* The finding sits ahead of the reported symptoms: once the cause is known it
     is the more useful half of the line, and on a Down Sheet that is often all
     anyone reads before deciding what the bus needs. */
- return [defect.category,defect.issue,quantity,findingLabel(defect.finding),defectSupportingDetails(defect)].map(value=>String(value).trim()).filter(Boolean).join(" — ")
+ return [defect.category,defect.issue,tirePositionsLabel(defect),quantity,findingLabel(defect.finding),defectSupportingDetails(defect)].map(value=>String(value).trim()).filter(Boolean).join(" — ")
 }
 export function defectSummary(defects:StructuredDefect[]){return defects.filter(isUnresolved).map(defectLabel).join("; ")}
 
@@ -1442,7 +1461,7 @@ export function defectShortLabel(defect:StructuredDefect){
   const words=defect.details.trim();
   if(words)return words.length>72?words.slice(0,71).trimEnd()+"…":words;
  }
- return [identity.category,bareIssueLabel(identity.category,identity.issue)]
+ return [identity.category,bareIssueLabel(identity.category,identity.issue),tirePositionsLabel(defect)]
   .map(value=>String(value).trim()).filter(Boolean).join(" — ");
 }
 /* The two issue names that are not the name of a repair. */

@@ -1,4 +1,4 @@
-import {defectCountField,defectSummary,normalizeDefects,normalizeFinding,normalizeRepairCount,normalizeRepairHours,type StructuredDefect} from "../defects/repair-catalog.ts";
+import {defectCountField,defectSummary,normalizeDefects,normalizeFinding,normalizeRepairCount,normalizeRepairHours,normalizeTirePositions,type StructuredDefect,type TirePosition} from "../defects/repair-catalog.ts";
 import {stampOperationalChange} from "../shared/operational-time.ts";
 import {hasRequiredInteriorCleaning,hasUnresolvedDefects} from "../fleet/smart-status.ts";
 import {moveBusToArea,RELOCATION_AREAS} from "../fleet/facility-areas.ts";
@@ -24,6 +24,7 @@ export type SyncRepairItem={
  category:string;
  repair:string;
  details:string;
+ tirePositions?:TirePosition[];
  done?:boolean;
  actionTaken?:string;
  finding?:string;
@@ -146,8 +147,8 @@ function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
  const owners=new Set(items.map(item=>"downsheet-"+entryKey(entry)+"-"+item.id));
  const heldHere=(defect:StructuredDefect)=>Boolean(defect.sheetCard&&owners.has(defect.sheetCard));
  const taken=new Set<string>(current.filter(heldHere).map(defect=>defect.id));
- const adopt=(category:string,repair:string,details:string)=>
-  adoptableDefect(current,{category,issue:repair,details},taken);
+ const adopt=(category:string,repair:string,details:string,tirePositions?:TirePosition[])=>
+  adoptableDefect(current,{category,issue:repair,details,tirePositions},taken);
  /* An adopted record keeps its OWN details. It already says what the card says —
     that is what made it a match — and a card built by the app spells a record
     out, folding its lamp, alarm number and reported symptoms in ahead of the
@@ -157,7 +158,7 @@ function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
  if(!items.length){
   const adopted=legacy?undefined:adopt(entry.category,entry.repair,entry.customReason);
   const id=legacy?.id||adopted?.id||legacyIds[0];
-  return [{id,category:entry.category,repair:entry.repair,details:adopted?adopted.details:entry.customReason,done:entry.workflow==="Completed",actionTaken:"",finding:undefined,quantity:undefined,repairHours:undefined,diagnosticHours:undefined}];
+  return [{id,category:entry.category,repair:entry.repair,details:adopted?adopted.details:entry.customReason,done:entry.workflow==="Completed",actionTaken:"",finding:undefined,quantity:undefined,repairHours:undefined,diagnosticHours:undefined,tirePositions:undefined,itemId:undefined}];
  }
  return items.map((item,index)=>{
   const own="downsheet-"+entryKey(entry)+"-"+item.id;
@@ -172,14 +173,15 @@ function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
   const claimed=mine?undefined:current.find(defect=>defect.sheetCard===own);
   /* a record another card has taken over is that card's, not this one's */
   const adopts=index===0&&legacy&&!mine&&!claimed&&!taken.has(legacy.id);
-  const adopted=adopts||mine||claimed?undefined:adopt(item.category,item.repair,item.details);
+  const adopted=adopts||mine||claimed?undefined:adopt(item.category,item.repair,item.details,item.tirePositions);
   const id=adopts?legacy.id:mine?own:claimed?.id||adopted?.id||own;
   taken.add(id);
   /* A record taken over from the Defect Log keeps the Defect Log's name for
      it: renamed there ("Overheating" to "Coolant leak"), the next sheet save
      must not put the old name back (cold read). */
   return {id,card:own,claimed:Boolean(claimed),category:claimed?claimed.category:item.category,repair:claimed?claimed.issue:item.repair,details:claimed?claimed.details:adopted?adopted.details:item.details,done:item.done===true,
-   actionTaken:item.actionTaken,finding:item.finding,quantity:item.quantity,repairHours:item.repairHours,diagnosticHours:item.diagnosticHours};
+   actionTaken:item.actionTaken,finding:item.finding,quantity:item.quantity,repairHours:item.repairHours,diagnosticHours:item.diagnosticHours,
+   tirePositions:item.tirePositions,itemId:item.id};
  });
 }
 
@@ -195,6 +197,18 @@ function defectTargets(entry:SyncDownEntry,current:StructuredDefect[]){
    what the save does, because it IS what the save does. */
 export function downSheetDefectIds(entry:SyncDownEntry,defects:StructuredDefect[]){
  return defectTargets(entry,defects).map(target=>target.id).filter(Boolean);
+}
+
+export function downSheetTirePositions(entry:SyncDownEntry,bus:SyncFleetBus|undefined){
+ const positions=new Map<string,TirePosition[]>();
+ if(!bus)return positions;
+ const defects=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id);
+ const byId=new Map(defects.map(defect=>[defect.id,defect]));
+ for(const target of defectTargets(entry,defects)){
+  const saved=target.id&&byId.get(target.id)?.tirePositions;
+  if(target.itemId&&saved)positions.set(target.itemId,saved);
+ }
+ return positions;
 }
 
 export function applyDownEntryToFleet<T extends SyncFleetBus>(fleet:T[],entry:SyncDownEntry,now=new Date().toISOString()):T[]{
@@ -232,6 +246,7 @@ export function applyDownEntryToFleet<T extends SyncFleetBus>(fleet:T[],entry:Sy
     category:target.category||"Miscellaneous",
     issue:target.repair||"Repair required",
     details:clean(target.details),
+    tirePositions:normalizeTirePositions(target.tirePositions??linked?.tirePositions,target.category,target.repair),
     operability:entry.operationalStatus==="out"?"down":"service",
     state,
     createdAt:linked?.createdAt||now,
