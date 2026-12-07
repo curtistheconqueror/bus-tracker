@@ -7,7 +7,7 @@ import TrackerNav from "@/src/components/shared/tracker-nav";
 import RefreshButton from "@/src/components/shared/refresh-button";
 import "./fixed-repairs.css";
 import {useFixedAppearance} from "@/src/components/settings/fixed-repairs-settings";
-import {defectCountField,defectLabel,defectWorkStates,FIXED_REPAIR_WORK_STATES,hasWorkState,isDiagnosticDefect,MINIMUM_DIAGNOSTIC_HOURS,normalizeDiagnosticHours,normalizeFinding,normalizeRepairHours,normalizeDefects,PARTS_ON_ORDER_KEY,REPAIR_OPTIONS,repairCategoryLabel,setDefectWorkState,workStateStampLabel,type DefectOperability,type StructuredDefect} from "@/src/lib/defects/repair-catalog";
+import {defectCountField,defectLabel,defectWorkStates,FIXED_REPAIR_WORK_STATES,hasWorkState,isDiagnosticDefect,normalizeDiagnosticHours,normalizeFinding,normalizeRepairHours,normalizeDefects,PARTS_ON_ORDER_KEY,REPAIR_OPTIONS,repairCategoryLabel,setDefectWorkState,workStateStampLabel,type DefectOperability,type StructuredDefect} from "@/src/lib/defects/repair-catalog";
 
 /* Drawn from the catalog rather than typed here, so the label on this page and
    the label a record was stamped with can never drift apart. */
@@ -152,7 +152,7 @@ function CompletionEditor({record,partsMemory,forgetPart:forgetLearned,findingsM
    <fieldset className={"wide billable-time"+(isDiagnosticDefect(draft.category,draft.issue)?" diagnostic":"")}><legend>BILLABLE TIME — OPTIONAL</legend>
     <div>
      <label>REPAIR HOURS<input inputMode="decimal" value={draft.repairHours} placeholder=".5" onChange={event=>update("repairHours",event.target.value)}/></label>
-     <label>DIAGNOSTIC HOURS<input inputMode="decimal" value={draft.diagnosticHours} placeholder={String(MINIMUM_DIAGNOSTIC_HOURS)} onChange={event=>update("diagnosticHours",event.target.value)}/></label>
+     <label>DIAGNOSTIC HOURS<input inputMode="decimal" value={draft.diagnosticHours} placeholder="0" onChange={event=>update("diagnosticHours",event.target.value)}/></label>
     </div>
     <small>{isDiagnosticDefect(draft.category,draft.issue)
      ?"This is a diagnostic defect, so the two are kept apart: a bus can be diagnosed on one shift and fixed on another."

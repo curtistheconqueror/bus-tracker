@@ -1085,6 +1085,10 @@ test("one repair on the sheet is one defect on the bus",async()=>{
  assert.equal(normalizeDiagnosticHours(""),undefined,"blank still means no time recorded");
  assert.equal(normalizeDefects([{id:"d",category:"Brakes",issue:"x",details:"",state:"completed",diagnosticHours:0.5}])[0].diagnosticHours,0.5);
 
+ assert.equal(normalizeDiagnosticHours("0"),undefined,"zero does not bill any time");
+ const fixedRepairs=await readFile(new URL("../app/fixed-repairs/page.tsx",import.meta.url),"utf8");
+ assert.match(fixedRepairs,/<label>DIAGNOSTIC HOURS<input[^>]*value=\{draft\.diagnosticHours\} placeholder="0"/);
+
  const editor=await readFile(new URL("../app/down-sheet/_components/down-sheet-editor.tsx",import.meta.url),"utf8");
  // The Defect Log has a straight path to Fixed Repairs through SAVE AS FIXED.
  // This is that path from here, on each repair, and only while closing out.
