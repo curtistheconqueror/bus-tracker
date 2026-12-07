@@ -18,6 +18,11 @@ export function readRecoveryUndo<T extends SheetEntry>(envelope: Record<string, 
     && value.filter(other => other?.saved?.id === item.saved.id).length === 1) ? value as Patch<T>[] : [];
 }
 
+export function recoveryUndoToken(envelope: Record<string, unknown>) {
+  const patches = readRecoveryUndo(envelope);
+  return patches.length ? JSON.stringify(patches) : "";
+}
+
 export function commitRecovery<T extends SheetEntry>(storage: StoragePort, expected: string | null, current: T[], patches: Patch<T>[]): StorageWriteResult {
   if (!recoveryIsLocal(storage) || !patches.length) return { ok: false, reason: "failed" };
   const byId = new Map(patches.map(patch => [patch.saved.id, patch]));
@@ -26,10 +31,10 @@ export function commitRecovery<T extends SheetEntry>(storage: StoragePort, expec
   return writeDownSheetStorageResult(storage, entries, { expected, envelopeFields: { [UNDO]: patches } });
 }
 
-export function undoRecovery<T extends SheetEntry>(storage: StoragePort, guardAddition: (saved: T) => boolean) {
+export function undoRecovery<T extends SheetEntry>(storage: StoragePort, expectedToken: string, guardAddition: (saved: T) => boolean) {
   const raw = storage.getItem(DOWN_SHEET_STORAGE_KEY), sheet = readDownSheetPayload<T>(raw);
   const patches = readRecoveryUndo<T>(sheet.envelope);
-  if (!recoveryIsLocal(storage) || !sheet.valid || !sheet.supported || !patches.length) return { ok: false as const };
+  if (!recoveryIsLocal(storage) || !sheet.valid || !sheet.supported || !patches.length || JSON.stringify(patches) !== expectedToken) return { ok: false as const };
   const byId = new Map(patches.map(patch => [patch.saved.id, patch]));
   if (patches.some(({ saved, before }) => {
     const matching = sheet.entries.filter(entry => entry.id === saved.id);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appendRecoveryRepair, planDownSheetRecovery } from "../src/lib/down-sheet/scan-recovery-save.ts";
-import { commitRecovery, readRecoveryUndo, recoveryIsLocal, undoRecovery } from "../src/lib/down-sheet/scan-recovery-storage.ts";
+import { commitRecovery, readRecoveryUndo, recoveryUndoToken, recoveryIsLocal, undoRecovery } from "../src/lib/down-sheet/scan-recovery-storage.ts";
 import { DOWN_SHEET_STORAGE_KEY, readDownSheetPayload, serializeDownSheetPayload } from "../src/lib/storage/storage.ts";
 import { CLOUD_CONFIG_STORAGE_KEY, CLOUD_SENT_STORAGE_KEY, readRemovedEntries, removedEntryRows, EMPTY_CLOUD_CONFIG, downSheetRow } from "../src/lib/cloud/cloud-sync.ts";
 
@@ -43,6 +43,16 @@ test("fallback refuses duplicate selections, no reason, mismatched fleet identit
     [{ ...selection, busId: "c", busNumber: "90021" }]]) assert.ok(plan(rows).issues.length);
 });
 
+test("recovery classifies recognized vendors on new entries and leaves mechanic assignments alone", () => {
+  const row = { ...selection, busId: "c", busNumber: "90021" };
+  for (const [assignedTo, expected] of [["Cummins", "Vendor"], ["Test mechanic", "Mechanic"], ["", "Mechanic"]]) {
+    const result = planDownSheetRecovery([current], fleet, [{ ...row, assignedTo }], 3);
+    assert.deepEqual(result.issues, []);
+    assert.equal(result.changes[0].newAssignmentType, expected);
+    assert.equal(result.changes[0].assignedTo, assignedTo);
+  }
+});
+
 test("one durable sheet write publishes only additions and selected updates, with no tombstone", () => {
   const f = fixture();
   const saved = { ...current, updatedAt: "2026-12-07T01:02:03Z" };
@@ -63,10 +73,22 @@ test("local Undo reverses only untouched saved rows and preserves a newer unrela
   assert.ok(commitRecovery(f.storage, f.raw(), [current, other], patches).ok);
   const newer = { ...other, customReason: "newer untouched" };
   f.state.set(DOWN_SHEET_STORAGE_KEY, serializeDownSheetPayload([saved, newer, add], readDownSheetPayload(f.raw()).envelope));
-  assert.equal(undoRecovery(f.storage, () => false).ok, false);
+  assert.equal(undoRecovery(f.storage, recoveryUndoToken(readDownSheetPayload(f.raw()).envelope), () => false).ok, false);
   assert.equal(readRecoveryUndo(readDownSheetPayload(f.raw()).envelope).length, 2);
-  assert.deepEqual(undoRecovery(f.storage, () => true), { ok: true, entries: [current, newer] });
+  assert.deepEqual(undoRecovery(f.storage, recoveryUndoToken(readDownSheetPayload(f.raw()).envelope), () => true), { ok: true, entries: [current, newer] });
   assert.deepEqual(readRemovedEntries(f.storage), {});
+});
+
+test("an older tab cannot undo a newer recovery save", () => {
+  const f = fixture();
+  const first = { ...current, customReason: "First review" };
+  assert.ok(commitRecovery(f.storage, f.raw(), [current, other], [{ before: current, saved: first }]).ok);
+  const displayed = recoveryUndoToken(readDownSheetPayload(f.raw()).envelope);
+  const second = { ...other, customReason: "Second review" };
+  assert.ok(commitRecovery(f.storage, f.raw(), [first, other], [{ before: other, saved: second }]).ok);
+  const newer = f.raw();
+  assert.equal(undoRecovery(f.storage, displayed, () => true).ok, false);
+  assert.equal(f.raw(), newer);
 });
 
 test("changed target, closed cloud boundary, stale preview and refused storage keep the original data", () => {
@@ -85,6 +107,6 @@ test("changed target, closed cloud boundary, stale preview and refused storage k
   assert.deepEqual(readRecoveryUndo(readDownSheetPayload(full.raw()).envelope), []);
   assert.equal(commitRecovery(f.storage, f.raw(), [current, other], patch).ok, true);
   f.state.set(DOWN_SHEET_STORAGE_KEY, serializeDownSheetPayload([{...current,customReason:"newer"}, other], readDownSheetPayload(f.raw()).envelope));
-  assert.equal(undoRecovery(f.storage, () => true).ok, false);
+  assert.equal(undoRecovery(f.storage, recoveryUndoToken(readDownSheetPayload(f.raw()).envelope), () => true).ok, false);
   assert.equal(readRecoveryUndo(readDownSheetPayload(f.raw()).envelope).length, 1);
 });

@@ -2,6 +2,7 @@ import { REPAIR_OPTIONS } from "../defects/repair-catalog.ts";
 import { normalizeRepairTimeEstimate, type RepairTimeEstimate } from "./repair-time-estimates.ts";
 import type { DownSheetRepairItem } from "./down-sheet-repair-items.ts";
 import type { ReviewedScanRow } from "./down-sheet-scan-import.ts";
+import { DOWN_SHEET_VENDORS } from "./down-sheet-view.ts";
 
 type RepairFields = { category: string; repair: string; details: string };
 type Entry = {
@@ -13,7 +14,7 @@ type Bus = { id: string; n: string; s: string };
 export type RecoverySelection = Pick<ReviewedScanRow, "busId" | "busNumber" | "reason" | "category" | "repair" | "assignedTo">;
 export type RecoveryChange = {
   busNumber: string; busId: string; entryId: string | null; fields: RepairFields; assignedTo: string;
-  priorAssignee: string; existingRepair?: string;
+  priorAssignee: string; existingRepair?: string; newAssignmentType: "Vendor" | "Mechanic";
 };
 export type RecoveryPlan = { changes: RecoveryChange[]; issues: string[] };
 
@@ -62,6 +63,7 @@ export function planDownSheetRecovery(entries: readonly Entry[], fleet: readonly
     changes.push({
       busNumber: row.busNumber, busId: row.busId, entryId: current?.id ?? null, fields,
       assignedTo: current ? current.assignedTo : row.assignedTo.trim(),
+      newAssignmentType: !current && DOWN_SHEET_VENDORS.some(([pattern]) => pattern.test(row.assignedTo)) ? "Vendor" : "Mechanic",
       priorAssignee: current?.assignedTo ?? "",
       ...(current ? { existingRepair: previous.map(item => [item.repair, item.details].filter(Boolean).join(" — ")).join(" / ") } : {}),
     });

@@ -28,6 +28,13 @@ test("local OCR preserves page, shared repair code, and assignment boundaries", 
   ]);
 });
 
+test("local OCR keeps a bus-column marker and a five-digit code in the reason", () => {
+  const { rows } = localStripDraft([
+    word("08", 25), word("90021(FAILED)", 160), word("IDOT", 345), word("code", 400), word("12345", 460),
+  ], columns, false, 1, "2nd");
+  assert.equal(rows[0].reason, "IDOT code 12345 - FAILED");
+});
+
 test("crossed, ambiguous and unnumbered lines cannot become local candidates", () => {
   const crossed = localStripDraft([word("03", 25), word("90018", 170), word("Ramp", 350)], columns, true, 1, "2nd");
   const ambiguous = localStripDraft([word("11", 25), word("9612", 170), word("Brake warning 12345", 350)], columns, false, 2, "3rd");

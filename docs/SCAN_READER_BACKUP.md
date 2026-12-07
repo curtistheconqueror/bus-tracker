@@ -95,8 +95,10 @@ belongs in the normal editor. Confirm writes the Down Sheet and its fallback
 Undo data together, without changing fleet defects or locations or recording
 a sheet replacement. Cancel returns to the draft without a record write.
 **Undo Fallback Save** reverses unchanged rows from the last such save and
-keeps later unrelated sheet edits. If a saved row changed, Undo stops and
-keeps the sheet and snapshot.
+keeps later unrelated sheet edits. If a saved row changed or a newer save
+replaced the displayed Undo, Undo stops and keeps the sheet and snapshot.
+A fleet write can persist the membership flag for a newly added bus.
+Undo then stops because that flag could also reflect an operator's fleet edit.
 
 A device configured now or previously for Shop Cloud can copy the reviewed
 rows. The fallback save and Undo require local storage because shared Undo

@@ -9,6 +9,12 @@ function busIds(text: string) {
   return [...text.matchAll(/\b\d{5}\b/g)].map(match => match[0]);
 }
 
+function removeCandidateIds(text: string, candidates: string[]) {
+  const ids = new Set(candidates);
+  return text.replace(/\b(\d{5})\b\s*(?:\([^)]*\)|\[[^\]]*\])?/g,
+    (match, id: string) => ids.has(id) ? " " : match).replace(/\s+/g, " ").trim();
+}
+
 function inspectionPick(reason: string) {
   const code = /\bA\s*[-–]?\s*(15|21)\b/i.exec(reason)?.[1];
   return code ? { category: "Inspection", repair: "A-" + code } :
@@ -40,10 +46,9 @@ export function localStripDraft(words: LocalWord[], columns: [number, number, nu
     return { rows, warnings };
   }
 
-  const shared = (listed.length ? reasonText : [busText, reasonText].join(" "))
-    .replace(/\b\d{5}\b\s*(?:\([^)]*\)|\[[^\]]*\])?/g, "").replace(/\s+/g, " ").trim();
+  const shared = removeCandidateIds(listed.length ? reasonText : [busText, reasonText].join(" "), candidates);
   for (const busNumber of candidates) {
-    const suffix = new RegExp("\\b" + busNumber + "\\b\\s*[([]\\s*([^)\\]]+)").exec(reasonText)?.[1].trim();
+    const suffix = new RegExp("\\b" + busNumber + "\\b\\s*[([]\\s*([^)\\]]+)").exec(busText + " " + reasonText)?.[1].trim();
     const reason = suffix ? [shared, suffix].filter(Boolean).join(" - ") : shared;
     const inspection = inspectionPick(reason);
     const pick = inspection ?? catalogPickFromWords(reason);
@@ -131,8 +136,8 @@ export function localLooseDraft(
       word.x < anchor.x - anchor.width / 2 && word.y >= anchor.y + column.wordHeight * 1.2 &&
       word.y < Math.min(nextGroup - column.wordHeight, anchor.y + column.wordHeight * 2.2) &&
       word.confidence >= 60 && /^[A-Za-z]+$/.test(word.text)) : [];
-    const reason = [...reasonWords, ...continuation].map(word => word.text).join(" ")
-      .replace(/\b\d{5}\b/g, "").replace(/\s+/g, " ").trim();
+    const reason = removeCandidateIds([...reasonWords, ...continuation].map(word => word.text).join(" "),
+      busWords.flatMap(word => busIds(word.text)));
     // Without verified column edges, avoid guessing which words name the assignee.
     if (!inMain && !/\b(?:IDOT|prep|PM|A\s*-\s*\d+|no heat|no power|camera|cameras)\b/i.test(reason)) continue;
     const inspection = inspectionPick(reason);
