@@ -161,7 +161,51 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await viewport(390,844,true);
   await call("Page.navigate",{url:origin+"/defect-log"});
   await wait(`location.origin===${q(origin)}&&document.readyState==="complete"`);
-  await evalPage(`{localStorage.setItem("pace-board-v1",${q(fleet)});localStorage.setItem("pace-app-mode-v1",'{"mode":"full","answered":true}')}`);
+  const hoursFleet=serializeFleetPayload([
+   {id:"hours-browser-a",n:"99001",s:"cng",l:"cng-east",defects:[
+    {...fixture,id:"hours-browser-1",estimateHours:1.25},
+    {...fixture,id:"hours-browser-2",category:"Engine",issue:"Coolant leak",state:"in-progress",estimateHours:1.75},
+    {...fixture,id:"hours-browser-done",category:"Electrical",issue:"Fixed fixture",state:"completed",estimateHours:9},
+   ]},
+   {id:"hours-browser-b",n:"99002",s:"cng",l:"cng-east",defects:[{...fixture,id:"hours-browser-3",estimateHours:2}]},
+  ]);
+  const seed=async payload=>{
+   await evalPage(`{localStorage.setItem("pace-board-v1",${q(payload)});localStorage.setItem("pace-app-mode-v1",'{"mode":"full","answered":true}')}`);
+   const born=await evalPage("performance.timeOrigin");
+   await call("Page.reload",{ignoreCache:true});
+   await wait(`performance.timeOrigin!==${born}&&document.readyState==="complete"`);
+  };
+  const label=(selector,value)=>`[...document.querySelectorAll(${q(selector)})].some(el=>el.getClientRects().length&&el.textContent.trim()===${q(value)})`;
+  await viewport(320,844,true);
+  await seed(hoursFleet);
+  await wait(label(".feed-estimate:not(.feed-estimate-average)","5h ESTIMATED"));
+  await wait(label(".feed-estimate-average","2h 30m AVG / BUS"));
+  const focusA='button[title="Focus bus 99001"]';
+  const cardA='.log-card-group:has('+focusA+')';
+  await wait(label(cardA+" .log-group-times .bus-defect-estimate","3h ESTIMATED"));
+  await click(cardA+" .log-group-header");
+  await wait(label(cardA+" .grouped-defect-head .bus-defect-estimate","3h ESTIMATED"));
+  assert.ok(await evalPage(`{
+   const label=document.querySelector(${q(cardA+" .grouped-defect-head .bus-defect-estimate")});
+   const count=label.previousElementSibling.getBoundingClientRect(),est=label.getBoundingClientRect();
+   est.top>=count.bottom&&est.width>0&&document.documentElement.scrollWidth<=innerWidth;
+  }`),"estimate is under the count without horizontal overflow at 320px");
+  await click(focusA);
+  await wait(label(".log-focus-where .bus-defect-estimate","3h ESTIMATED"));
+  await click(".close-log-focus");
+  await click(cardA+" .log-group-header");
+  await pick(".feed-view-row button","COMPACT");
+  await wait(label(cardA+" .compact-issue .bus-defect-estimate","3h ESTIMATED"));
+  await evalPage(`{
+   const input=document.querySelector(".log-search input");
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"99001");
+   input.dispatchEvent(new Event("input",{bubbles:true}));
+  }`);
+  await wait(label(".feed-estimate:not(.feed-estimate-average)","3h ESTIMATED"));
+  assert.equal(await evalPage(exists(".feed-estimate-average")),false,"one bus is not given a duplicate average");
+  await viewport(390,844,true);
+  await seed(fleet);
+  await pick(".feed-view-row button","DETAILED");
   const seededAt=await evalPage("performance.timeOrigin");
   await call("Page.reload",{ignoreCache:true});
   await wait(`performance.timeOrigin!==${seededAt}&&document.readyState==="complete"`);

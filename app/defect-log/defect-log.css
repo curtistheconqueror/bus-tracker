@@ -1884,3 +1884,7 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
 .bodywork-mark-actions { display:flex; flex-wrap:wrap; gap:6px; flex-basis:100%; }
 .bodywork-mark-preview .bodywork-map-views button { min-height:44px; padding:5px; font:inherit; color:inherit; background:transparent; border:1px solid #8499ac; border-radius:8px; }
 .bodywork-mark-preview .bodywork-map-views button[aria-pressed=true] { color:#144d8c; background:#e7f2ff; border-color:#236dc2; }
+
+/* Match the count and estimate to the same visible defect rows in each view. */
+.feed-title b.feed-estimate-average{background:transparent;color:var(--log-muted);border:1px solid var(--log-border)}
+.log-group-times>.bus-defect-estimate,.grouped-defect-head .bus-defect-estimate,.log-focus-where .bus-defect-estimate,.compact-issue .bus-defect-estimate{color:var(--log-accent);font-size:.6875rem;font-weight:900;line-height:1.25;white-space:normal}
