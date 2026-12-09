@@ -87,7 +87,7 @@ import AppName from "@/src/components/shared/app-name";
 import BodyworkDamageMap,{DamageMarkPreview} from "@/src/components/defects/bodywork-damage-map";
 import {withDamageMarks,legacyDamageMark,storedDamageMarks,type DamageMark,BODYWORK_CATEGORY,DAMAGE_MAP_PARAM,showExteriorDamageMap,splitDamageLocation} from "@/src/lib/defects/bodywork-location";
 import ComboField from "@/src/components/shared/combo-field";
-import {BROWSE_ALL,CATALOG_OPTIONS,searchCatalogForCategory,searchCategories} from "@/src/lib/defects/defect-search.ts";
+import {BROWSE_ALL,CATALOG_OPTIONS,frequentlyLoggedDefects,searchCatalogForCategory,searchCategories} from "@/src/lib/defects/defect-search.ts";
 import WelcomeGate from "@/src/components/shared/welcome-gate";
 type LogDraft={busId:string;defect:StructuredDefect;quickIssue:string;onDownSheet:boolean;rememberScope?:PartMemoryScope;isNew?:true;afterSave?:true};
 /* scanBatch marks a removal of a whole scan sweep. Undoing one is not a plain
@@ -173,6 +173,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
 
  const [value,setValue]=useState(()=>useMap?{...draft,defect:{...draft.defect,details:splitDamageLocation(draft.defect.details,draft.defect.damageLocation).notes}}:draft);
  const isBodywork=value.defect.category===BODYWORK_CATEGORY;
+ const popularDefects=useMemo(()=>frequentlyLoggedDefects(fleet),[fleet]);
  /* WHAT THE LAST PRESS DID. Both banner buttons used to change nothing a
     person could see: OPEN IT swapped a draft under a component that ignored
     it, and + COUNT THIS RETURN moved an italic number inside a yellow box, or
@@ -567,7 +568,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
      /* SHORT ENOUGH TO FIT. The old wording needed 403px in a 276px box and was
         cut off mid-word; the half that says the defect is optional moved to the
         line under the box, where it has room. */
-     placeholder={value.defect.category?"Tap to choose, or type":"Tap to browse, or type"}
+     placeholder="Quick Search"
      emptyText="Nothing in the catalog matches that"
      footnote={value.defect.category?"Optional. You can save the category alone.":"Searching every category. Picking one sets the category for you."}
      search={query=>{
@@ -603,7 +604,10 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
       /* The wording a record was saved under, when the picker no longer offers
          it. It led the old list and it leads this one, so what was logged stays
          reachable and survives a save untouched. */
-      return offCatalogIssue&&!query?[{value:offCatalogIssue,label:offCatalogIssue,hint:"as logged"},...rows]:rows;
+      const shortcuts=browsing&&!value.defect.category?popularDefects.map(row=>({
+       value:row.value,label:row.label,category:row.category,hint:"Frequently logged · "+row.categoryLabel+(row.groupLabel?" · "+row.groupLabel:""),
+      })):[];
+      return [...(offCatalogIssue&&!query?[{value:offCatalogIssue,label:offCatalogIssue,hint:"as logged"}]:[]),...shortcuts,...rows];
      }}
      /* The option carries its own category, so picking one always sets the
          category — not only when the row was marked as coming from elsewhere.
