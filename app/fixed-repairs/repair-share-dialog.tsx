@@ -4,8 +4,8 @@ import {useEffect,useRef,useState} from "react";
 import {fixedShareText,type FixedShareRepair} from "@/src/lib/defects/fixed-share";
 import {copyText} from "@/src/lib/shared/share-file";
 
-export default function RepairShareDialog({repairs,repairId,busNumber,opener,onClose}:{
- repairs:FixedShareRepair[];repairId:string;busNumber:string;opener:HTMLButtonElement;onClose:()=>void;
+export default function RepairShareDialog({repairs,liveRepairs,repairId,busNumber,opener,onClose}:{
+ repairs:FixedShareRepair[];liveRepairs:FixedShareRepair[];repairId:string;busNumber:string;opener:HTMLButtonElement;onClose:()=>void;
 }){
  const dialog=useRef<HTMLDialogElement>(null);
  const [busScope,setBusScope]=useState(false);
@@ -19,6 +19,13 @@ export default function RepairShareDialog({repairs,repairId,busNumber,opener,onC
  const selected=repairs.filter(({defect})=>busScope?!excluded.has(defect.id):defect.id===repairId);
  const title="Bus "+busNumber+" repairs";
  const preview=selected.length?fixedShareText(selected,"Bus "+busNumber,"",true):"";
+ const liveById=new Map(liveRepairs.map(repair=>[repair.defect.id,repair]));
+ // Never pick up repairs that were not on screen when Share opened. Block an
+ // export if a selected repair no longer produces the same visible payload.
+ const stale=selected.some(before=>{
+  const after=liveById.get(before.defect.id);
+  return !after||fixedShareText([before],"","",true)!==fixedShareText([after],"","",true);
+ });
  const dismiss=()=>{
   // Close while focus is still inside so the browser can restore the opener.
   dialog.current?.close();
@@ -27,7 +34,7 @@ export default function RepairShareDialog({repairs,repairId,busNumber,opener,onC
   onClose();
  };
  const send=async(native:boolean)=>{
-  if(!preview)return;
+  if(!preview||stale)return;
   setStatus(null);
   const report=(message:string)=>setStatus({text:preview,message});
   try{
@@ -48,8 +55,8 @@ export default function RepairShareDialog({repairs,repairId,busNumber,opener,onC
     <button type="button" aria-pressed={busScope} onClick={()=>{setBusScope(true);setStatus(null)}}>This bus</button>
    </div>
    {busScope&&<fieldset><legend>Include completed repairs ({selected.length} of {repairs.length})</legend>{repairs.map(({defect,fixed})=><label key={defect.id}><input type="checkbox" checked={!excluded.has(defect.id)} onChange={()=>{setStatus(null);setExcluded(current=>{const next=new Set(current);if(next.has(defect.id))next.delete(defect.id);else next.add(defect.id);return next})}}/><span>{defect.issue}{fixed&&<small>{fixed}</small>}</span></label>)}</fieldset>}
-   <label className="fixed-share-dialog-preview">Text preview<textarea readOnly value={preview} placeholder="No repairs selected" rows={5}/></label>
+   <label className="fixed-share-dialog-preview">Text preview<textarea readOnly value={stale?"":preview} placeholder={stale?"Selection needs refreshing":"No repairs selected"} rows={5}/></label>
   </div>
-  <div className="fixed-share-dialog-actions"><span role="status">{status?.text===preview?status.message:""}</span><button type="button" disabled={!preview} onClick={()=>void send(false)}>Copy text</button><button type="button" disabled={!preview} onClick={()=>void send(true)}>Share text</button></div>
+  <div className="fixed-share-dialog-actions"><span role="status">{stale?"A selected repair changed. Close and reopen Share to refresh.":status?.text===preview?status.message:""}</span><button type="button" disabled={!preview||stale} onClick={()=>void send(false)}>Copy text</button><button type="button" disabled={!preview||stale} onClick={()=>void send(true)}>Share text</button></div>
  </dialog>;
 }

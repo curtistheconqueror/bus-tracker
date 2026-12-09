@@ -184,7 +184,7 @@ export default function FixedRepairs(){
     how you come back tomorrow to a history that silently starts at TODAY. */
  const [fixedWindow,setFixedWindow]=useState<FeedWindowKey>("all");
  const [shareStatus,setShareStatus]=useState<ShareOutcome|"copied"|"error"|"">("");
- const [repairShare,setRepairShare]=useState<{busId:string;busNumber:string;repairId:string;opener:HTMLButtonElement}|null>(null);
+ const [repairShare,setRepairShare]=useState<{busId:string;busNumber:string;repairId:string;opener:HTMLButtonElement;repairs:FixedShareRepair[]}|null>(null);
  const [partsMemory,setPartsMemory]=useState<PartsMemory>(EMPTY_PARTS_MEMORY);
  useEffect(()=>setPartsMemory(readPartsMemory(localStorage)),[]);
  const forgetLearnedPart=(entry:PartMemoryEntry)=>setPartsMemory(current=>{const next=forgetPart(current,entry.scope,entry.category,entry.issue);writePartsMemory(localStorage,next);return next});
@@ -579,7 +579,7 @@ function repairOrigin(source:string|undefined){
     library. Second rather than first: the record itself is what somebody came
     to this card for, and this is a note about the repair in general. */}
    <button type="button" className="ptr-fixed-repair" onClick={()=>setPtrFor({category:record.defect.category,issue:record.defect.issue})} aria-label={"Path to repair for "+defectLabel(record.defect)}>PTR{findPathToRepair(pathToRepairs,record.defect.category,record.defect.issue)?"":" +"}</button>
-   <button type="button" className="share-repair" onClick={event=>setRepairShare({busId:record.bus.id,busNumber:record.bus.n,repairId:record.defect.id,opener:event.currentTarget})} aria-label={"Share repair for Bus "+record.bus.n+": "+record.defect.issue}>SHARE</button><button type="button" className="delete-repair" onClick={()=>deleteRepair(record)}>DELETE</button></div></footer>
+   <button type="button" className="share-repair" onClick={event=>setRepairShare({busId:record.bus.id,busNumber:record.bus.n,repairId:record.defect.id,opener:event.currentTarget,repairs:records.filter(({bus})=>bus.id===record.bus.id).map(toShareRepair)})} aria-label={"Share repair for Bus "+record.bus.n+": "+record.defect.issue}>SHARE</button><button type="button" className="delete-repair" onClick={()=>deleteRepair(record)}>DELETE</button></div></footer>
   </article>)}</div>:<div className="fixed-empty"><b>No fixed repairs match this view.</b><span>Completed repairs will flow here automatically from the Defect Log, Down Sheet, and Fleet Tracker.</span></div>}</section>
   {/* The `key` remounts the panel when the repair changes, which is what
       re-seeds its draft and its edit mode from the library. */}
@@ -588,7 +588,7 @@ function repairOrigin(source:string|undefined){
    pathToRepairs={pathToRepairs} repairHours={repairHours}
    onPathToRepairs={setPathToRepairs} onRepairHours={setRepairHours}
    onClose={()=>setPtrFor(null)}/>}
-  {repairShare&&<RepairShareDialog opener={repairShare.opener} repairId={repairShare.repairId} busNumber={repairShare.busNumber} repairs={records.filter(({bus})=>bus.id===repairShare.busId).map(toShareRepair)} onClose={()=>setRepairShare(null)}/>}
+  {repairShare&&<RepairShareDialog opener={repairShare.opener} repairId={repairShare.repairId} busNumber={repairShare.busNumber} repairs={repairShare.repairs} liveRepairs={records.filter(({bus})=>bus.id===repairShare.busId).map(toShareRepair)} onClose={()=>setRepairShare(null)}/>}
   {editing&&<CompletionEditor record={editing} partsMemory={partsMemory} forgetPart={forgetLearnedPart} findingsMemory={findingsMemory} forgetFinding={forgetLearnedFinding} save={saveCompletion} close={()=>setEditing(null)}/>}
   {/* No key on the bus id: it would remount the editor on every bus change and
       reset the whole form, so a mechanic who picked the bus last lost the
