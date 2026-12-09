@@ -458,6 +458,31 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.equal((await reports()).filter(row=>row.details==="Synthetic defect with no sheet change").length,1);
   assert.equal(await evalPage(exists(".feed-undo")),false);
 
+  await t.test("Quick Search: first tap shows saved favorites and second tap preserves typed search",async()=>{
+   const horn={...fixture,category:"Operator/Driver Controls",issue:"Operating Controls - Horn"};
+   const popularFleet=serializeFleetPayload([{id:"quick-search-fixture",n:"99134",s:"cng",l:"cng-east",defects:[
+    {...horn,id:"quick-horn-1"},{...horn,id:"quick-horn-2",state:"completed"},{...fixture,id:"quick-body-1"},
+   ]}]);
+   await viewport(390,844,true);
+   await seed(popularFleet);
+   await wait(exists('.log-card-group:has(button[title="Focus bus 99134"])'));
+   await click(".log-primary-action");
+   await wait(exists(issue+' input[placeholder="Quick Search"]'));
+   const selectShortcuts=`[...document.querySelectorAll(${q(issue+" .combo-option")})].filter(el=>el.textContent.includes("Frequently logged"))`;
+   const tap=()=>evalPage(`{const input=document.querySelector(${q(issue+" input")});input.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"touch"}));input.click()}`);
+   await tap();
+   await wait(`${selectShortcuts}.length===2`);
+   assert.equal(await evalPage(`${selectShortcuts}[0].querySelector('b').textContent`),"Horn");
+   assert.equal(await evalPage(`document.querySelector(${q(issue+" input")}).readOnly`),true);
+   await tap();
+   await wait(`!document.querySelector(${q(issue+" input")}).readOnly`);
+   await evalPage(`{const input=document.querySelector(${q(issue+" input")});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Ho");input.dispatchEvent(new Event("input",{bubbles:true}))}`);
+   await wait(`${selectShortcuts}.length===0`);
+   await option(issue,"Horn");
+   await wait(`document.querySelector(${q(category+" input")}).value.includes("Operator/Driver Controls")`);
+   assert.equal((await reports()).length,3,"browsing and picking did not save another defect");
+  });
+
 
  }finally{
   socket?.close();

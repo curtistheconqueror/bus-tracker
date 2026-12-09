@@ -1229,8 +1229,7 @@ test("on the Defect Log a picker opens its list without the keyboard, and typing
 
  /* THE WORDS IN THE BOX FIT. The old symptom placeholder needed 403px in a
     276px box at 390 wide; the box is narrower still with TYPE in it. */
- const placeholders=[...log.matchAll(/placeholder=\{value\.defect\.category\?"([^"]*)":"([^"]*)"\}/g)].flatMap(m=>[m[1],m[2]]);
- assert.deepEqual(placeholders,["Tap to choose, or type","Tap to browse, or type"]);
+ assert.match(log,/<ComboField label="SPECIFIC DEFECT OR SYMPTOM"[\s\S]*?placeholder="Quick Search"/);
  assert.match(log,/placeholder="Tap to choose a category"/);
  /* The Down Sheet's box sits inside a repair card: 122px for text at 360. */
  assert.match(sheet,/placeholder=\{item\.category\?"Tap or type":"Tap to browse"\}/);
