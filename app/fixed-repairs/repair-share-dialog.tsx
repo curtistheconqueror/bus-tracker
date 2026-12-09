@@ -4,8 +4,8 @@ import {useEffect,useRef,useState} from "react";
 import {fixedShareText,type FixedShareRepair} from "@/src/lib/defects/fixed-share";
 import {copyText} from "@/src/lib/shared/share-file";
 
-export default function RepairShareDialog({repairs,repairId,busNumber,onClose}:{
- repairs:FixedShareRepair[];repairId:string;busNumber:string;onClose:()=>void;
+export default function RepairShareDialog({repairs,repairId,busNumber,opener,onClose}:{
+ repairs:FixedShareRepair[];repairId:string;busNumber:string;opener:HTMLButtonElement;onClose:()=>void;
 }){
  const dialog=useRef<HTMLDialogElement>(null);
  const [busScope,setBusScope]=useState(false);
@@ -22,6 +22,8 @@ export default function RepairShareDialog({repairs,repairId,busNumber,onClose}:{
  const dismiss=()=>{
   // Close while focus is still inside so the browser can restore the opener.
   dialog.current?.close();
+  // Pointer activation does not focus buttons in every browser.
+  if(opener.isConnected)opener.focus({preventScroll:true});
   onClose();
  };
  const send=async(native:boolean)=>{

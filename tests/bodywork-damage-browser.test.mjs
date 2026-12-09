@@ -503,7 +503,9 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    assert.equal(await evalPage(`!!(${cardB}).querySelector('.reopen-repair')`),false);
    const before=await evalPage(`localStorage.getItem('pace-board-v1')`);
    const shareTrigger=`(${cardA}).querySelector('.share-repair')`;
-   await evalPage(`{const trigger=${shareTrigger};trigger.focus();trigger.click()}`);
+   // Model Safari pointer activation: pressing Share leaves prior focus in place.
+   const pointerOpen=()=>evalPage(`{const trigger=${shareTrigger};const other=document.querySelector('.log-repair-button');other.focus();trigger.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));trigger.click();}`);
+   await pointerOpen();
    await wait(exists(".fixed-share-dialog[open]"));
    const preview=()=>evalPage(`document.querySelector('.fixed-share-dialog textarea').value`);
    assert.match(await preview(),/AA-778[\s\S]*BB-779/);
@@ -527,7 +529,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await click(".fixed-share-dialog-head button");
    await wait(`!document.querySelector('.fixed-share-dialog')`);
    assert.equal(await evalPage(`document.activeElement===${shareTrigger}`),true,"Close restores focus to the invoking Share button");
-   await evalPage(`${shareTrigger}.click()`);
+   await pointerOpen();
    await wait(exists(".fixed-share-dialog[open]"));
    await call("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
    await call("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
