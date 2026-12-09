@@ -34,7 +34,7 @@
    catalog's own strings; it never spells a new one. The stored identity is
    still "Group - Item" exactly as REPAIR_OPTIONS holds it. */
 
-import {REPAIR_OPTIONS,REPAIR_OPTION_GROUPS,repairCategoryLabel,repairGroupDisplayLabel,repairIssueDisplayLabel} from "./repair-catalog.ts";
+import {REPAIR_OPTIONS,REPAIR_OPTION_GROUPS,normalizeDefects,repairCategoryLabel,repairGroupDisplayLabel,repairIssueDisplayLabel} from "./repair-catalog.ts";
 
 export type CatalogOption={
  /* What gets stored, unchanged: "Group - Item" in a grouped category, or the
@@ -82,6 +82,24 @@ function buildIndex():CatalogOption[]{
 }
 
 export const CATALOG_OPTIONS:CatalogOption[]=buildIndex();
+
+// Saved Defect Log records are the source of truth, not a second counter.
+// A repaired or edited record still counts once; a discarded draft never counts.
+export function frequentlyLoggedDefects(fleet:readonly {id:string;defects?:unknown}[],limit=10):CatalogOption[]{
+ const optionKey=(category:string,issue:string)=>JSON.stringify([category,issue]);
+ const counts=new Map<string,number>();
+ const seen=new Set<string>();
+ for(const bus of fleet)for(const defect of normalizeDefects(bus.defects,"",bus.id)){
+  if(defect.source!=="defect-log")continue;
+  const recordKey=optionKey(bus.id,defect.id);
+  if(seen.has(recordKey))continue;
+  seen.add(recordKey);
+  const key=optionKey(defect.category,defect.issue);
+  counts.set(key,(counts.get(key)??0)+1);
+ }
+ return CATALOG_OPTIONS.map(row=>({row,count:counts.get(optionKey(row.category,row.value))??0}))
+  .filter(entry=>entry.count>0).sort((a,b)=>b.count-a.count).slice(0,limit).map(entry=>entry.row);
+}
 
 /* Categories are their own small search — 22 rows, same rules. */
 export type CategoryOption={value:string;label:string;haystack:string};

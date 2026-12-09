@@ -1,4 +1,5 @@
 import {defectLabel,type StructuredDefect} from "./repair-catalog.ts";
+import {defectPartsText,normalizeDefectParts} from "./defect-parts.ts";
 /* The same words the card on screen uses, because a shared list that says
    "offsite-3" reads as a typo to somebody who does not have the app open.
    Unknown slots stay blank rather than printing the raw id. */
@@ -86,11 +87,12 @@ function heading(scope:string,repairs:FixedShareRepair[]){
 /* Plain text, for pasting into a message. Numbered so somebody reading the
    message and somebody looking at the screen are pointing at the same thing
    when they say "number three". */
-export function fixedShareText(repairs:FixedShareRepair[],window:string,stamp:string){
+export function fixedShareText(repairs:FixedShareRepair[],window:string,stamp:string,includeParts=false){
  const head=heading(window,repairs)+(stamp?"\n"+"Shared "+stamp:"");
  if(!repairs.length)return head+"\n\nNo repairs match this view.";
  return [head,...repairs.map((repair,index)=>{
   const meta=repairMeta(repair);
+  const parts=includeParts?defectPartsText(normalizeDefectParts(repair.defect.parts,repair.defect)):"";
   return [
    index+1+". "+repairHeading(repair),
    "   "+defectLabel(repair.defect),
@@ -102,6 +104,7 @@ export function fixedShareText(repairs:FixedShareRepair[],window:string,stamp:st
       mechanic pasting a numbered list into the box is not, and this text goes
       to a superintendent. */
    indent(String(repair.defect.actionTaken||"").trim()||NO_DETAILS),
+   ...(parts?[indent("Parts: "+parts)]:[]),
    ...(meta?["   "+meta]:[]),
   ].join("\n");
  })].join("\n\n");

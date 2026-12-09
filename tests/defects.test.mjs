@@ -9499,7 +9499,7 @@ test("Fixed Repairs narrows by WHEN IT WAS FIXED, and shares exactly what it sho
     that tidies the screen and pastes everything anyway lies at the only moment
     that matters. */
  const page=await readFile(new URL("../app/fixed-repairs/page.tsx",import.meta.url),"utf8");
- assert.match(page,/const shareRepairs=\(\):FixedShareRepair\[\]=>visible\.map/);
+ assert.match(page,/const shareRepairs=\(\):FixedShareRepair\[\]=>visible\.map\(toShareRepair\)/);
  assert.match(page,/const inWindow=useMemo\(\(\)=>inCategory\.filter\(record=>fixedWithinFeedWindow\(record\.defect,windowLimit,windowNow,windowFloor\)\)/);
  assert.equal(/fixedWithinFeedWindow\(record\.defect,windowLimit,windowNow,windowFloor\)\)[\s\S]{0,200}records\.filter/.test(page),false);
 

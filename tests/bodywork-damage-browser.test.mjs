@@ -34,7 +34,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
     const asset=await readFile(new URL("../dist/client"+path,import.meta.url));
     res.setHeader("Content-Type",path.endsWith(".css")?"text/css":"text/javascript");
     res.end(asset);
-   }else if(path==="/defect-log"){
+   }else if(path==="/defect-log"||path==="/fixed-repairs"){
     const response=await render(req.url);
     res.writeHead(response.status,{
      "Content-Type":"text/html",
@@ -457,6 +457,90 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await evalPage("window.restoreDownWrite()");
   assert.equal((await reports()).filter(row=>row.details==="Synthetic defect with no sheet change").length,1);
   assert.equal(await evalPage(exists(".feed-undo")),false);
+
+  await t.test("Quick Search: first tap shows saved favorites and second tap preserves typed search",async()=>{
+   const horn={...fixture,category:"Operator/Driver Controls",issue:"Operating Controls - Horn"};
+   const popularFleet=serializeFleetPayload([{id:"quick-search-fixture",n:"99134",s:"cng",l:"cng-east",defects:[
+    {...horn,id:"quick-horn-1"},{...horn,id:"quick-horn-2",state:"completed"},{...fixture,id:"quick-body-1"},
+   ]}]);
+   await viewport(390,844,true);
+   await seed(popularFleet);
+   await wait(exists('.log-card-group:has(button[title="Focus bus 99134"])'));
+   await click(".log-primary-action");
+   await wait(exists(issue+' input[placeholder="Quick Search"]'));
+   const selectShortcuts=`[...document.querySelectorAll(${q(issue+" .combo-option")})].filter(el=>el.textContent.includes("Frequently logged"))`;
+   const tap=()=>evalPage(`{const input=document.querySelector(${q(issue+" input")});input.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"touch"}));input.click()}`);
+   await tap();
+   await wait(`${selectShortcuts}.length===2`);
+   assert.equal(await evalPage(`${selectShortcuts}[0].querySelector('b').textContent`),"Horn");
+   assert.equal(await evalPage(`document.querySelector(${q(issue+" input")}).readOnly`),true);
+   await tap();
+   await wait(`!document.querySelector(${q(issue+" input")}).readOnly`);
+   await evalPage(`{const input=document.querySelector(${q(issue+" input")});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Ho");input.dispatchEvent(new Event("input",{bubbles:true}))}`);
+   await wait(`${selectShortcuts}.length===0`);
+   await option(issue,"Horn");
+   await wait(`document.querySelector(${q(category+" input")}).value.includes("Operator/Driver Controls")`);
+   assert.equal((await reports()).length,3,"browsing and picking did not save another defect");
+  });
+
+
+  await t.test("Fixed Repairs: selected parts share as text and Undo only changes the confirmed repair",async()=>{
+   const finished=(id,issue,source,parts)=>({...fixture,id,issue,source,parts,state:"completed",completedAt:now,actionTaken:"Repaired "+issue});
+   const repairA=finished("repair-a","Test Door","defect-log",[{id:"a",partNumber:"AA-778",partName:"Latch"},{id:"b",partNumber:"BB-779"}]);
+   const repairB={...finished("repair-b","Test Mirror","fixed-log",undefined),partNumber:"LEGACY-880",partsUsed:true};
+   const repairC=finished("repair-c","Other Bus Repair","fixed-log",[{id:"z",partNumber:"OTHER-000"}]);
+   const payload=serializeFleetPayload([
+    {id:"fixed-share-bus",n:"99132",s:"cng",l:"cng-east",defects:[repairA,repairB]},
+    {id:"fixed-share-other",n:"99133",s:"cng",l:"cng-east",defects:[repairC]},
+   ]);
+   await evalPage(`{localStorage.setItem("pace-board-v1",${q(payload)});localStorage.removeItem("pace-down-sheet-v1")}`);
+   await viewport(320,740,true);
+   await call("Page.navigate",{url:origin+"/fixed-repairs"});
+   const cardA=`[...document.querySelectorAll('.fixed-card')].find(card=>card.querySelector('h2').textContent==='Test Door')`;
+   const cardB=cardA.replace("Test Door","Test Mirror");
+   await wait(`location.pathname==='/fixed-repairs'&&!!(${cardA})&&!!(${cardB})`);
+   assert.deepEqual(await evalPage(`{const c=${cardA};const h=c.querySelector('.fixed-card-head');const u=h.querySelector('.reopen-repair');const r=u.getBoundingClientRect();[r.width,r.height,r.right<=h.getBoundingClientRect().right,c.scrollWidth<=c.clientWidth]}`),[44,44,true,true]);
+   assert.equal(await evalPage(`!!(${cardB}).querySelector('.reopen-repair')`),false);
+   const before=await evalPage(`localStorage.getItem('pace-board-v1')`);
+   const shareTrigger=`(${cardA}).querySelector('.share-repair')`;
+   await evalPage(`{const trigger=${shareTrigger};trigger.focus();trigger.click()}`);
+   await wait(exists(".fixed-share-dialog[open]"));
+   const preview=()=>evalPage(`document.querySelector('.fixed-share-dialog textarea').value`);
+   assert.match(await preview(),/AA-778[\s\S]*BB-779/);
+   assert.doesNotMatch(await preview(),/LEGACY-880|OTHER-000/);
+   await click(".fixed-share-dialog-scope button:last-child");
+   await wait(`document.querySelector('.fixed-share-dialog textarea').value.includes('LEGACY-880')`);
+   assert.doesNotMatch(await preview(),/OTHER-000/);
+   await evalPage(`[...document.querySelectorAll('.fixed-share-dialog fieldset label')].find(label=>label.textContent.includes('Test Door')).querySelector('input').click()`);
+   await wait(`!document.querySelector('.fixed-share-dialog textarea').value.includes('AA-778')`);
+   await evalPage(`Object.defineProperty(navigator,'share',{configurable:true,value:async value=>{window.capturedRepairShare=value}})`);
+   await click(".fixed-share-dialog-actions button:last-child");
+   await wait("!!window.capturedRepairShare");
+   assert.equal(await evalPage("window.capturedRepairShare.text"),await preview());
+   await evalPage(`Object.defineProperty(navigator,'share',{configurable:true,value:undefined});Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});document.execCommand=command=>{const field=document.activeElement;window.capturedRepairCopy=field?.closest('dialog[open]')&&field.value;return command==='copy'&&!!window.capturedRepairCopy}`);
+   await click(".fixed-share-dialog-actions button:last-child");
+   await wait("!!window.capturedRepairCopy");
+   assert.equal(await evalPage("window.capturedRepairCopy"),await preview());
+   await click(".fixed-share-dialog fieldset input:checked");
+   await wait(`document.querySelector('.fixed-share-dialog-actions button:last-child').disabled`);
+   assert.equal(await evalPage(`localStorage.getItem('pace-board-v1')`),before);
+   await click(".fixed-share-dialog-head button");
+   await wait(`!document.querySelector('.fixed-share-dialog')`);
+   assert.equal(await evalPage(`document.activeElement===${shareTrigger}`),true,"Close restores focus to the invoking Share button");
+   await evalPage(`${shareTrigger}.click()`);
+   await wait(exists(".fixed-share-dialog[open]"));
+   await call("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+   await call("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+   await wait(`!document.querySelector('.fixed-share-dialog')`);
+   assert.equal(await evalPage(`document.activeElement===${shareTrigger}`),true,"Escape restores focus to the invoking Share button");
+   await evalPage(`window.confirm=message=>{window.undoPrompt=message;return false};(${cardA}).querySelector('.reopen-repair').click()`);
+   assert.match(await evalPage("window.undoPrompt"),/Undo this fix[\s\S]*active Defect Log/);
+   assert.equal(await evalPage(`localStorage.getItem('pace-board-v1')`),before);
+   await evalPage(`window.confirm=()=>true;(${cardA}).querySelector('.reopen-repair').click()`);
+   await wait(`!(${cardA})`);
+   const saved=await evalPage(`JSON.parse(localStorage.getItem('pace-board-v1')).buses.find(bus=>bus.id==='fixed-share-bus').defects.map(({id,state})=>[id,state])`);
+   assert.deepEqual(Object.fromEntries(saved),{"repair-a":"open","repair-b":"completed"});
+  });
 
 
  }finally{
