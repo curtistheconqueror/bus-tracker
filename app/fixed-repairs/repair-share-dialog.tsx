@@ -4,6 +4,16 @@ import {useEffect,useRef,useState} from "react";
 import {fixedShareText,type FixedShareRepair} from "@/src/lib/defects/fixed-share";
 import {copyText} from "@/src/lib/shared/share-file";
 
+function repairsById(repairs:FixedShareRepair[]){
+ const byId=new Map<string,FixedShareRepair[]>();
+ for(const entry of repairs){
+  const id=entry.defect.id;
+  const matches=byId.get(id);
+  if(matches)matches.push(entry);else byId.set(id,[entry]);
+ }
+ return byId;
+}
+
 export default function RepairShareDialog({repairs,liveRepairs,repairId,busNumber,opener,onClose}:{
  repairs:FixedShareRepair[];liveRepairs:FixedShareRepair[];repairId:string;busNumber:string;opener:HTMLButtonElement;onClose:()=>void;
 }){
@@ -11,21 +21,26 @@ export default function RepairShareDialog({repairs,liveRepairs,repairId,busNumbe
  const [busScope,setBusScope]=useState(false);
  const [excluded,setExcluded]=useState<Set<string>>(()=>new Set());
  const [invalidated,setInvalidated]=useState(false);
+ const [duplicateInvalidated,setDuplicateInvalidated]=useState(false);
  const [status,setStatus]=useState<{text:string;message:string}|null>(null);
  useEffect(()=>{
   const element=dialog.current;
   element?.showModal();
   return ()=>element?.close();
  },[]);
- const selected=repairs.filter(({defect})=>busScope?!excluded.has(defect.id):defect.id===repairId);
+ const snapshotById=repairsById(repairs);
+ const isDuplicate=(id:string)=>(snapshotById.get(id)?.length??0)>1;
+ const selected=repairs.filter(({defect})=>!isDuplicate(defect.id)&&(busScope?!excluded.has(defect.id):defect.id===repairId));
  const title="Bus "+busNumber+" repairs";
  const preview=selected.length?fixedShareText(selected,"Bus "+busNumber,"",true):"";
- const liveById=new Map(liveRepairs.map(repair=>[repair.defect.id,repair]));
+ const liveById=repairsById(liveRepairs);
+ const duplicateNow=selected.some(({defect})=>(liveById.get(defect.id)?.length??0)>1);
+ if(duplicateNow&&!duplicateInvalidated)setDuplicateInvalidated(true);
  // Never pick up repairs that were not on screen when Share opened. Block an
  // export if a selected repair no longer produces the same visible payload.
  const stale=selected.some(before=>{
-  const after=liveById.get(before.defect.id);
-  return !after||fixedShareText([before],"","",true)!==fixedShareText([after],"","",true);
+  const matches=liveById.get(before.defect.id);
+  return matches?.length!==1||fixedShareText([before],"","",true)!==fixedShareText(matches,"","",true);
  });
  if(stale&&!invalidated)setInvalidated(true);
  const blocked=stale||invalidated;
@@ -57,9 +72,9 @@ export default function RepairShareDialog({repairs,liveRepairs,repairId,busNumbe
     <button type="button" aria-pressed={!busScope} onClick={()=>{setBusScope(false);setStatus(null)}}>This repair</button>
     <button type="button" aria-pressed={busScope} onClick={()=>{setBusScope(true);setStatus(null)}}>This bus</button>
    </div>
-   {busScope&&<fieldset><legend>Include completed repairs ({selected.length} of {repairs.length})</legend>{repairs.map(({defect,fixed})=><label key={defect.id}><input type="checkbox" checked={!excluded.has(defect.id)} onChange={()=>{setStatus(null);setExcluded(current=>{const next=new Set(current);if(next.has(defect.id))next.delete(defect.id);else next.add(defect.id);return next})}}/><span>{defect.issue}{fixed&&<small>{fixed}</small>}</span></label>)}</fieldset>}
+   {busScope&&<fieldset><legend>Include completed repairs ({selected.length} of {repairs.length})</legend>{repairs.map(({defect,fixed},index)=><label key={index}><input type="checkbox" disabled={isDuplicate(defect.id)} checked={!isDuplicate(defect.id)&&!excluded.has(defect.id)} onChange={()=>{setStatus(null);setExcluded(current=>{const next=new Set(current);if(next.has(defect.id))next.delete(defect.id);else next.add(defect.id);return next})}}/><span>{defect.issue}{fixed&&<small>{fixed}</small>}{isDuplicate(defect.id)&&<small>Duplicate record; excluded from share</small>}</span></label>)}</fieldset>}
    <label className="fixed-share-dialog-preview">Text preview<textarea readOnly value={blocked?"":preview} placeholder={blocked?"Selection needs refreshing":"No repairs selected"} rows={5}/></label>
   </div>
-  <div className="fixed-share-dialog-actions"><span role="status">{blocked?"A selected repair changed. Close and reopen Share to refresh.":status?.text===preview?status.message:""}</span><button type="button" disabled={!preview||blocked} onClick={()=>void send(false)}>Copy text</button><button type="button" disabled={!preview||blocked} onClick={()=>void send(true)}>Share text</button></div>
+  <div className="fixed-share-dialog-actions"><span role="status">{duplicateNow||duplicateInvalidated?"Duplicate repair records found. Reopen Share to choose other repairs.":blocked?"A selected repair changed. Close and reopen Share to refresh.":!busScope&&isDuplicate(repairId)?"This repair has a duplicate record and cannot be shared.":status?.text===preview?status.message:""}</span><button type="button" disabled={!preview||blocked} onClick={()=>void send(false)}>Copy text</button><button type="button" disabled={!preview||blocked} onClick={()=>void send(true)}>Share text</button></div>
  </dialog>;
 }

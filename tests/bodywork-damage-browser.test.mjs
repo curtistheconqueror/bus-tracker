@@ -553,6 +553,18 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await call("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
    await wait(`!document.querySelector('.fixed-share-dialog')`);
    assert.equal(await evalPage(`document.activeElement===${shareTrigger}`),true,"Escape restores focus to the invoking Share button");
+   await pointerOpen();
+   await wait(exists(".fixed-share-dialog[open]"));
+   const duplicate=JSON.parse(before);
+   // Place the conflict first so a last-entry-wins lookup would hide it.
+   duplicate.buses.find(item=>item.id==="fixed-share-bus").defects.unshift({...repairA,issue:"Conflicting duplicate",actionTaken:"Different saved repair"});
+   await sync(JSON.stringify(duplicate));
+   await wait(`document.querySelector('.fixed-share-dialog [role=status]').textContent.includes('Duplicate repair records')`);
+   assert.equal(await preview(),"");
+   assert.equal(await evalPage(`Array.from(document.querySelectorAll('.fixed-share-dialog-actions button')).every(button=>button.disabled)`),true);
+   await sync(before);
+   await click(".fixed-share-dialog-head button");
+   await wait(`!document.querySelector('.fixed-share-dialog')`);
    await evalPage(`window.confirm=message=>{window.undoPrompt=message;return false};(${cardA}).querySelector('.reopen-repair').click()`);
    assert.match(await evalPage("window.undoPrompt"),/Undo this fix[\s\S]*active Defect Log/);
    assert.equal(await evalPage(`localStorage.getItem('pace-board-v1')`),before);
