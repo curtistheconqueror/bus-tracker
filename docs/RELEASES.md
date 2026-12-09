@@ -4,7 +4,8 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 220 / application release 234 | Live | f467125e5ba29447f63a15f1a77bd87569804fac | Top-ten Quick Search; selected Fixed Repairs sharing with part numbers and compact Undo. |
+| 221 / application release 235 | Live | c2508f9a4ba72707602b63d7cd060254e8057375 | Top-fifteen Quick Search without repeated frequency wording. |
+| 220 / application release 234 | Previous live; rollback | f467125e5ba29447f63a15f1a77bd87569804fac | Top-ten Quick Search; selected Fixed Repairs sharing with part numbers and compact Undo. |
 | 219 / application release 233 | Previous live; rollback | 07932689aa475d1b63706b68fd9b3dde2c1ba6c9 | Per-bus estimated work on Defect Log cards and Focus; average estimated work per displayed bus at the top. |
 | 218 / application release 232 | Previous live; rollback | 94557917f955307cb59d87fb52a053196d67eba7 | Larger location, status, defect count and timestamp in single-bus Share as Page. |
 | 217 / application release 231 | Previous live; rollback | f648b95a0cccb8b4818607f99b8b8488de771e06 | Fixed Repairs shows 0 when Diagnostic Hours is unset; saved hours and validation are unchanged. |

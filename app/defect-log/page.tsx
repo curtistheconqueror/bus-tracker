@@ -605,7 +605,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
          it. It led the old list and it leads this one, so what was logged stays
          reachable and survives a save untouched. */
       const shortcuts=browsing&&!value.defect.category?popularDefects.map(row=>({
-       value:row.value,label:row.label,category:row.category,hint:"Frequently logged · "+row.categoryLabel+(row.groupLabel?" · "+row.groupLabel:""),
+       value:row.value,label:row.label,category:row.category,hint:row.categoryLabel+(row.groupLabel?" · "+row.groupLabel:""),
       })):[];
       return [...(offCatalogIssue&&!query?[{value:offCatalogIssue,label:offCatalogIssue,hint:"as logged"}]:[]),...shortcuts,...rows];
      }}

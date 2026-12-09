@@ -1,18 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 234 is live as Sites Version 220,
-deployed 2026-12-09 22:47:58.440533 UTC from f467125e5ba29447f63a15f1a77bd87569804fac.
+**STATUS: NONE PENDING.** Application release 235 is live as Sites Version 221,
+deployed 2026-12-09 23:01:49.596657 UTC from c2508f9a4ba72707602b63d7cd060254e8057375.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 219 / application 233 at 07932689aa475d1b63706b68fd9b3dde2c1ba6c9.
-Keep the map-aware trigger when rolling back the app. PR39 remains held and excluded.
+Previous-live rollback: Sites 220 / application 234 at f467125e5ba29447f63a15f1a77bd87569804fac.
+Keep the map-aware trigger when rolling back. Fixed Repairs share guard PR #85 remains separate.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
 
-In Defect Log, open a new defect without choosing a category. Tap Quick Search once for the scrollable favorites list; tap again or press Type to search and fill the category. In Fixed Repairs, open Share and switch between This repair and This bus, then uncheck a repair and verify the text preview. Cancel without sending, then tap the header Undo icon and cancel its confirmation. Do not change any real records for these checks.
+In Defect Log, open a new defect without choosing a category. Tap Quick Search once for the scrollable list of up to 15 saved favorites without the repeated frequency label; tap again or press Type to search and fill the category. In Fixed Repairs, open Share and switch between This repair and This bus, then uncheck a repair and verify the text preview. Cancel without sending, then tap the header Undo icon and cancel its confirmation. Do not change any real records for these checks.
 
 On a phone in Defect Log, expand a bus and verify estimated work beneath its defect count; Focus should show the same estimate. Check Compact and search for that bus to compare to the feed total. Clear search and confirm the average per bus appears beside the multi-bus total. No record edits are needed.
 

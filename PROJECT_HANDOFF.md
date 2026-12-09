@@ -4,8 +4,8 @@ Updated: 2026-12-09
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 220 (application release 234)
-Live feature checkpoint: commit f467125e5ba29447f63a15f1a77bd87569804fac
+Live release: Sites Version 221 (application release 235)
+Live feature checkpoint: commit c2508f9a4ba72707602b63d7cd060254e8057375
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 221 / application 235 deployed 2026-12-09 23:01:49.596657 UTC from c2508f9a4ba72707602b63d7cd060254e8057375. Quick Search shows up to fifteen catalog defects ranked by saved Defect Log frequency, removes the repeated Frequently logged wording, and retains category and subgroup hints and typed search. No migration or live record edits. Fixed Repairs is unchanged; share guard PR #85 remains separate.
+
+[CI run 642](https://github.com/curtistheconqueror/bus-tracker/actions/runs/48425426378) passed, and [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/86#issuecomment-7568622815) covered the exact source with no actionable findings. Local lint/build and 529 tests passed. Four live routes returned HTTP 200, and the live Defect Log asset matched the build; the old label is absent.
+
+Deployment appgdep_6b19ddd7958481918673216fe64b3db3; saved version appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_8eb6e16bdcb0819193cc551264817bf5. Rollback is Sites 220 / app 234 at f467125e5ba29447f63a15f1a77bd87569804fac, saved version appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_ecbbc0c77fe48191820411dc9d3b596e. Keep the map-aware Shop Cloud trigger.
+
+### Previous publication - Sites 220 / application 234
 
 Sites Version 220 / application 234 deployed 2026-12-09 22:47:58.440533 UTC from f467125e5ba29447f63a15f1a77bd87569804fac. Defect Log Quick Search lists up to ten frequently logged defects on first tap before category selection, while preserving typed results and category autofill. Fixed Repairs supports selected same-bus repair sharing as text, with recorded part numbers, and uses a compact header Undo button with the existing destination-aware confirmation. The share dialog restores focus to its opener. No schema, Shop Cloud settings, hosting-audience, or production record changes.
 
