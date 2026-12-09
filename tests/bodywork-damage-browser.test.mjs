@@ -541,6 +541,8 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    assert.equal(await preview(),"");
    assert.equal(await evalPage(`Array.from(document.querySelectorAll('.fixed-share-dialog-actions button')).every(button=>button.disabled)`),true);
    await sync(before);
+   await wait(`!Array.from(document.querySelectorAll('.fixed-card-head strong')).some(node=>node.textContent==='99135')`);
+   assert.equal(await evalPage(`Array.from(document.querySelectorAll('.fixed-share-dialog-actions button')).every(button=>button.disabled)`),true,"restoring the same content does not silently re-arm an invalidated preview");
    assert.equal(await evalPage(`localStorage.getItem('pace-board-v1')`),before);
    await click(".fixed-share-dialog-head button");
    await wait(`!document.querySelector('.fixed-share-dialog')`);

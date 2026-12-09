@@ -10,6 +10,7 @@ export default function RepairShareDialog({repairs,liveRepairs,repairId,busNumbe
  const dialog=useRef<HTMLDialogElement>(null);
  const [busScope,setBusScope]=useState(false);
  const [excluded,setExcluded]=useState<Set<string>>(()=>new Set());
+ const [invalidated,setInvalidated]=useState(false);
  const [status,setStatus]=useState<{text:string;message:string}|null>(null);
  useEffect(()=>{
   const element=dialog.current;
@@ -26,6 +27,8 @@ export default function RepairShareDialog({repairs,liveRepairs,repairId,busNumbe
   const after=liveById.get(before.defect.id);
   return !after||fixedShareText([before],"","",true)!==fixedShareText([after],"","",true);
  });
+ if(stale&&!invalidated)setInvalidated(true);
+ const blocked=stale||invalidated;
  const dismiss=()=>{
   // Close while focus is still inside so the browser can restore the opener.
   dialog.current?.close();
@@ -34,7 +37,7 @@ export default function RepairShareDialog({repairs,liveRepairs,repairId,busNumbe
   onClose();
  };
  const send=async(native:boolean)=>{
-  if(!preview||stale)return;
+  if(!preview||blocked)return;
   setStatus(null);
   const report=(message:string)=>setStatus({text:preview,message});
   try{
@@ -55,8 +58,8 @@ export default function RepairShareDialog({repairs,liveRepairs,repairId,busNumbe
     <button type="button" aria-pressed={busScope} onClick={()=>{setBusScope(true);setStatus(null)}}>This bus</button>
    </div>
    {busScope&&<fieldset><legend>Include completed repairs ({selected.length} of {repairs.length})</legend>{repairs.map(({defect,fixed})=><label key={defect.id}><input type="checkbox" checked={!excluded.has(defect.id)} onChange={()=>{setStatus(null);setExcluded(current=>{const next=new Set(current);if(next.has(defect.id))next.delete(defect.id);else next.add(defect.id);return next})}}/><span>{defect.issue}{fixed&&<small>{fixed}</small>}</span></label>)}</fieldset>}
-   <label className="fixed-share-dialog-preview">Text preview<textarea readOnly value={stale?"":preview} placeholder={stale?"Selection needs refreshing":"No repairs selected"} rows={5}/></label>
+   <label className="fixed-share-dialog-preview">Text preview<textarea readOnly value={blocked?"":preview} placeholder={blocked?"Selection needs refreshing":"No repairs selected"} rows={5}/></label>
   </div>
-  <div className="fixed-share-dialog-actions"><span role="status">{stale?"A selected repair changed. Close and reopen Share to refresh.":status?.text===preview?status.message:""}</span><button type="button" disabled={!preview||stale} onClick={()=>void send(false)}>Copy text</button><button type="button" disabled={!preview||stale} onClick={()=>void send(true)}>Share text</button></div>
+  <div className="fixed-share-dialog-actions"><span role="status">{blocked?"A selected repair changed. Close and reopen Share to refresh.":status?.text===preview?status.message:""}</span><button type="button" disabled={!preview||blocked} onClick={()=>void send(false)}>Copy text</button><button type="button" disabled={!preview||blocked} onClick={()=>void send(true)}>Share text</button></div>
  </dialog>;
 }
