@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-07
+Updated: 2026-12-09
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 217 (application release 231)
-Live feature checkpoint: commit f648b95a0cccb8b4818607f99b8b8488de771e06
+Live release: Sites Version 218 (application release 232)
+Live feature checkpoint: commit 94557917f955307cb59d87fb52a053196d67eba7
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 218 / application 232 deployed 2026-12-09 04:25:12.017300 UTC from `94557917f955307cb59d87fb52a053196d67eba7`. Defect Log Focus → Share as Page puts the location on its own larger, bold line and enlarges the status, defect count, and share timestamp. The bus number, defect cards, plain-text share, and other exports are unchanged. No migration or production record edits.
+
+[CI run 627](https://github.com/curtistheconqueror/bus-tracker/actions/runs/48227818560) passed. Local build, lint and 522 tests passed (three skips). [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/80#issuecomment-7540223719) reviewed the exact source without actionable findings. The generated page was checked at 320 px and 390 px with synthetic data. Live Facility Map, Down Sheet and Defect Log returned 200; the changed JavaScript matched the packaged build. Native iOS Share preview was not tested.
+
+Deployment `appgdep_6b18d8209ab0819191a10b396448e189`; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_a733e66bc4548191af869e575122b4b0`. Immediate rollback: Sites 217 / application 231 at `f648b95a0cccb8b4818607f99b8b8488de771e06`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_cf2b1dc7823c8191a371b5b77166cd5d`. Keep the existing map-aware Shop Cloud trigger. Scanner/tire staging and PR39 are excluded.
+
+### Previous publication — Sites 217 / application 231
 
 Sites Version 217 / application 231 deployed 2026-12-07 05:44:43.339587 UTC from `f648b95a0cccb8b4818607f99b8b8488de771e06`. Fixed Repairs displays **0** instead of 1 when Diagnostic Hours is unset. Saved values, zero-as-unrecorded behavior, and positive-hour validation are unchanged. No migrations, live record edits, scanner PR #75, or tire PR #76.
 

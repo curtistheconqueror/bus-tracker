@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 231 is live as Sites Version 217,
-deployed 2026-12-07 05:44:43.339587 UTC from `f648b95a0cccb8b4818607f99b8b8488de771e06`.
+**STATUS: NONE PENDING.** Application release 232 is live as Sites Version 218,
+deployed 2026-12-09 04:25:12.017300 UTC from `94557917f955307cb59d87fb52a053196d67eba7`.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 216 / application 230 at `33b71cbd65441d3707e8815367a33059a4e39c4f`.
+Previous-live rollback: Sites 217 / application 231 at `f648b95a0cccb8b4818607f99b8b8488de771e06`.
 Keep the map-aware trigger when rolling back the app. PR39 MCP remains held and excluded.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+On a physical iPhone, open Defect Log → Focus → Share as Page. Verify the location gets its own larger line, the status/count and timestamp are easier to read, and the bus number stays largest. Cancel the native share rather than sending real shop data for verification.
 
 Open the Fixed Repairs new repair form and verify Diagnostic Hours shows 0 when unset. Cancel without creating a repair.
 
