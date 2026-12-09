@@ -1334,21 +1334,15 @@ test("PATH TO REPAIR is one component two pages draw, and it carries its own col
   const repeat = value.match(/repeat\((\d+),/);
   return repeat ? Number(repeat[1]) : value.trim().split(/\s+(?![^(]*\))/).filter(Boolean).length;
  };
- const row = fixed.slice(fixed.indexOf('className={"fixed-card-actions"'));
+ const row = fixed.slice(fixed.indexOf('className="fixed-card-actions"'));
  const buttons = (row.slice(0, row.indexOf("</div></footer>")).match(/<button /g) || []).length;
  assert.equal(buttons, 4, "the action row draws four buttons");
  const grid = fixedCss.match(/\.fixed-repairs-app \.fixed-card-actions\{[^}]*grid-template-columns:([^;}]*)/);
  assert.ok(grid, "the action row's column list must be findable");
  assert.equal(countColumns(grid[1]), buttons,
   "the row declares " + countColumns(grid[1]) + " columns for " + buttons + " buttons");
- /* AND THREE WHEN UNDO FIX IS ABSENT, which it is on a repair logged straight
-    onto this page. Pinning DELETE to column four instead left a 140px empty
-    column in the middle of a right-aligned row — measured, and it reads as a
-    button that failed to render. */
- assert.match(fixed, /className=\{"fixed-card-actions"\+\(record\.defect\.source==="fixed-log"\?" without-undo":""\)\}/);
- const thin = fixedCss.match(/\.fixed-repairs-app \.fixed-card-actions\.without-undo\{\s*grid-template-columns:([^;}]*)/);
- assert.ok(thin, "the three-button row's column list must be findable");
- assert.equal(countColumns(thin[1]), buttons - 1, "one fewer column when UNDO FIX is not drawn");
+ assert.match(row.slice(0,row.indexOf("</div></footer>")),/className="share-repair"/);
+ assert.doesNotMatch(row.slice(0,row.indexOf("</div></footer>")),/className="reopen-repair"/);
 
  /* THE PANEL'S PHONE LAYOUT IS PINNED, because nothing did: a cold read deleted
     both media blocks from the component's stylesheet and 196 tests passed,

@@ -34,6 +34,7 @@ import ShopCloudLive from "@/src/components/shared/shop-cloud-live";
 import {candidateBusNumbers,resolveBusNumber} from "@/src/lib/fleet/bus-number-resolver";
 import AppName from "@/src/components/shared/app-name";
 import WelcomeGate from "@/src/components/shared/welcome-gate";
+import RepairShareDialog from "./repair-share-dialog";
 
 /* How many completed repairs render at once.
 
@@ -183,6 +184,7 @@ export default function FixedRepairs(){
     how you come back tomorrow to a history that silently starts at TODAY. */
  const [fixedWindow,setFixedWindow]=useState<FeedWindowKey>("all");
  const [shareStatus,setShareStatus]=useState<ShareOutcome|"copied"|"error"|"">("");
+ const [repairShare,setRepairShare]=useState<{busId:string;busNumber:string;repairId:string}|null>(null);
  const [partsMemory,setPartsMemory]=useState<PartsMemory>(EMPTY_PARTS_MEMORY);
  useEffect(()=>setPartsMemory(readPartsMemory(localStorage)),[]);
  const forgetLearnedPart=(entry:PartMemoryEntry)=>setPartsMemory(current=>{const next=forgetPart(current,entry.scope,entry.category,entry.issue);writePartsMemory(localStorage,next);return next});
@@ -419,7 +421,7 @@ if(changeFleet(next,(isNewRecord?"Logged Bus ":"Edited Bus ")+record.bus.n+" fix
     measured 61 matches sharing 61 under a header reading "50 OF 61 SHOWN",
     with a comment above it claiming the share was "the list as it is on
     screen". The row below the buttons says it now; the claim is withdrawn. */
- const shareRepairs=():FixedShareRepair[]=>visible.map(({bus,defect})=>({
+ const toShareRepair=({bus,defect}:FixedRecord):FixedShareRepair=>({
   defect,busNumber:bus.n,location:defect.reportedLocation||bus.l,
   /* The card's own two dates, handed over formatted. A second date format in
      the share module would drift from the cards the moment either changed.
@@ -428,7 +430,8 @@ if(changeFleet(next,(isNewRecord?"Logged Bus ":"Edited Bus ")+record.bus.n+" fix
      "Logged Not recorded" in a shared list. */
   fixed:timeLabel(defect.completedAt||defect.updatedAt||""),
   logged:defect.createdAt?timeLabel(defect.createdAt):"",
- }));
+ });
+ const shareRepairs=():FixedShareRepair[]=>visible.map(toShareRepair);
 
  /* WHAT THE HEADING OF A SHARED LIST HAS TO ADMIT, which is every filter that
     narrowed it — not just the window.
@@ -566,17 +569,17 @@ function repairOrigin(source:string|undefined){
    {hiddenCount>0&&<small className="fixed-share-scope">SHARES ALL {visible.length} — {hiddenCount} NOT YET DRAWN</small>}
   </div>
   <section className="fixed-feed"><header><span><b>COMPLETED REPAIR HISTORY</b><small>{hiddenCount?windowed.length+" OF "+visible.length+" SHOWN":visible.length+" REPAIR"+(visible.length===1?"":"S")+" SHOWN"}</small></span><button className="log-repair-button" type="button" onClick={logRepair} disabled={!fleet.length} title="Record a repair that was done without a defect being logged first">+ LOG A REPAIR</button>{hiddenCount>0&&<div className="fixed-load-more"><button type="button" onClick={()=>setVisibleCount(current=>current+PAGE_SIZE)}>SHOW {Math.min(PAGE_SIZE,hiddenCount)} MORE</button><button type="button" onClick={()=>setVisibleCount(visible.length)}>SHOW ALL {visible.length}</button></div>}</header>{visible.length?<div className="fixed-list">{windowed.map(record=><article className={"fixed-card"+(!record.defect.actionTaken?.trim()?" needs-notes":"")} key={record.bus.id+"-"+record.defect.id}>
-   <div className="fixed-card-head"><span><small>BUS</small><strong>{record.bus.n}</strong></span><div><b>{repairCategoryLabel(record.defect.category)}</b><h2>{record.defect.issue}</h2></div><time>{timeLabel(record.defect.completedAt||record.defect.updatedAt||"")}</time></div>
+   <div className={"fixed-card-head"+(record.defect.source!=="fixed-log"?" has-repair-undo":"")}><span><small>BUS</small><strong>{record.bus.n}</strong></span><div><b>{repairCategoryLabel(record.defect.category)}</b><h2>{record.defect.issue}</h2></div><time>{timeLabel(record.defect.completedAt||record.defect.updatedAt||"")}</time>
+    {record.defect.source!=="fixed-log"&&<button type="button" className="reopen-repair" onClick={()=>reopenRepair(record)} aria-label={"Undo fix for Bus "+record.bus.n+": "+record.defect.issue} title="Undo fix"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2"/></svg></button>}
+   </div>
    {repairOrigin(record.defect.source)&&<p className={"fixed-origin "+repairOrigin(record.defect.source)!.className}><b>{repairOrigin(record.defect.source)!.label}</b></p>}
    <div className="fixed-card-body"><section><b>ORIGINAL REPORT</b><p>{defectLabel(record.defect)}</p><small>Logged {timeLabel(record.defect.createdAt||"")} · {locationLabel(record.defect.reportedLocation||record.bus.l)}{record.defect.reportedBy?" · By "+record.defect.reportedBy:""}</small>{record.defect.conditionNotDuplicated&&<em className="not-duplicated-note">DEFECT / CONDITION NOT DUPLICATED</em>}{record.defect.shopNotes&&<em>SHOP NOTES: {record.defect.shopNotes}</em>}</section><section className="repair-result"><b>FIX / STEPS TAKEN</b><p>{record.defect.actionTaken||"Fix details have not been entered yet."}</p>{record.defect.diagnosticNote&&<small><b>DIAG / VERIFY:</b> {record.defect.diagnosticNote}</small>}{/* EVERY PART, not just the first. This read `partNumber` alone, so a second part was stored and never shown anywhere in the app - which made the whole list pointless from a mechanic's side. `defectPartsText` was written for this and was not used. */}{defectPartsText(normalizeDefectParts(record.defect.parts,record.defect))&&<small><b>PART{normalizeDefectParts(record.defect.parts,record.defect).length>1?"S":""}:</b> {defectPartsText(normalizeDefectParts(record.defect.parts,record.defect))}</small>}{record.defect.completedBy&&<small><b>FIXED BY:</b> {record.defect.completedBy}</small>}</section></div>
-   <footer>{!record.defect.actionTaken?.trim()&&<b>NEEDS FIX DETAILS</b>}{/* OFF THE WHOLE LIST. `partNumberMissing` reads the first row only, so a name-only first part beside a numbered second one showed MISSING PART # with a number recorded. `defectPartsMissing` was added for exactly this. */}{defectPartsMissing(record.defect)&&<b className="missing-part-number" title="A part was used on this repair and its number has not been entered yet">MISSING PART #</b>}<div className={"fixed-card-actions"+(record.defect.source==="fixed-log"?" without-undo":"")}><button type="button" onClick={()=>setEditing(record)}>{record.defect.actionTaken?.trim()?"EDIT FULL RECORD":"ADD FIX DETAILS"}</button>{/* PTR, with the Defect Log's own "+" when nothing is written for this
+   <footer>{!record.defect.actionTaken?.trim()&&<b>NEEDS FIX DETAILS</b>}{/* OFF THE WHOLE LIST. `partNumberMissing` reads the first row only, so a name-only first part beside a numbered second one showed MISSING PART # with a number recorded. `defectPartsMissing` was added for exactly this. */}{defectPartsMissing(record.defect)&&<b className="missing-part-number" title="A part was used on this repair and its number has not been entered yet">MISSING PART #</b>}<div className="fixed-card-actions"><button type="button" onClick={()=>setEditing(record)}>{record.defect.actionTaken?.trim()?"EDIT FULL RECORD":"ADD FIX DETAILS"}</button>{/* PTR, with the Defect Log's own "+" when nothing is written for this
     repair yet — the same affordance on both screens, because it is the same
     library. Second rather than first: the record itself is what somebody came
     to this card for, and this is a note about the repair in general. */}
-   <button type="button" className="ptr-fixed-repair" onClick={()=>setPtrFor({category:record.defect.category,issue:record.defect.issue})} aria-label={"Path to repair for "+defectLabel(record.defect)}>PTR{findPathToRepair(pathToRepairs,record.defect.category,record.defect.issue)?"":" +"}</button>{/* Not offered on a repair logged straight onto this page. Those are created
-    completed — somebody writing down a job already done — so they were never
-    open anywhere and there is nothing to undo. DELETE covers a mistaken one. */}
-    {record.defect.source!=="fixed-log"&&<button type="button" className="reopen-repair" onClick={()=>reopenRepair(record)}>UNDO FIX</button>}<button type="button" className="delete-repair" onClick={()=>deleteRepair(record)}>DELETE</button></div></footer>
+   <button type="button" className="ptr-fixed-repair" onClick={()=>setPtrFor({category:record.defect.category,issue:record.defect.issue})} aria-label={"Path to repair for "+defectLabel(record.defect)}>PTR{findPathToRepair(pathToRepairs,record.defect.category,record.defect.issue)?"":" +"}</button>
+   <button type="button" className="share-repair" onClick={()=>setRepairShare({busId:record.bus.id,busNumber:record.bus.n,repairId:record.defect.id})} aria-label={"Share repair for Bus "+record.bus.n+": "+record.defect.issue}>SHARE</button><button type="button" className="delete-repair" onClick={()=>deleteRepair(record)}>DELETE</button></div></footer>
   </article>)}</div>:<div className="fixed-empty"><b>No fixed repairs match this view.</b><span>Completed repairs will flow here automatically from the Defect Log, Down Sheet, and Fleet Tracker.</span></div>}</section>
   {/* The `key` remounts the panel when the repair changes, which is what
       re-seeds its draft and its edit mode from the library. */}
@@ -585,6 +588,7 @@ function repairOrigin(source:string|undefined){
    pathToRepairs={pathToRepairs} repairHours={repairHours}
    onPathToRepairs={setPathToRepairs} onRepairHours={setRepairHours}
    onClose={()=>setPtrFor(null)}/>}
+  {repairShare&&<RepairShareDialog repairId={repairShare.repairId} busNumber={repairShare.busNumber} repairs={records.filter(({bus})=>bus.id===repairShare.busId).map(toShareRepair)} onClose={()=>setRepairShare(null)}/>}
   {editing&&<CompletionEditor record={editing} partsMemory={partsMemory} forgetPart={forgetLearnedPart} findingsMemory={findingsMemory} forgetFinding={forgetLearnedFinding} save={saveCompletion} close={()=>setEditing(null)}/>}
   {/* No key on the bus id: it would remount the editor on every bus change and
       reset the whole form, so a mechanic who picked the bus last lost the

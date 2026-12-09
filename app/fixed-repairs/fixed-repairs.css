@@ -50,17 +50,6 @@
    56px so it stays a target rather than a sliver. */
 .fixed-repairs-app .fixed-card-actions{width:min(100%,560px);display:grid;
  grid-template-columns:minmax(120px,1.5fr) minmax(56px,.55fr) minmax(84px,1fr) minmax(72px,.8fr)}
-/* THREE COLUMNS WHEN THERE ARE THREE BUTTONS. UNDO FIX is not offered on a
-   repair logged straight onto this page — those were never open anywhere, so
-   there is nothing to undo — and the row has to look right both ways.
-
-   Two wrong answers were measured before this one. Left to flow, DELETE took
-   column three and the row stopped 119px short of the right edge while the card
-   above it reached the edge. Pinned to column four, it left a 140px empty
-   column in the middle, which reads as a button that failed to render. The row
-   says how many it is drawing instead, so neither happens. */
-.fixed-repairs-app .fixed-card-actions.without-undo{
- grid-template-columns:minmax(120px,1.5fr) minmax(56px,.55fr) minmax(72px,.8fr)}
 .fixed-repairs-app .fixed-card-actions button{width:100%}
 /* FIVE CHILDREN, FIVE COLUMNS. The row carries search, category, the window,
    EXPORT and UNDO; declared at four, the fifth wrapped to a second line with
@@ -97,9 +86,6 @@
     x=-9, so the conclusion held and the numbers did not.) */
  .fixed-repairs-app .fixed-card-actions{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  .fixed-repairs-app .fixed-card-actions button:first-child{grid-column:auto}
- /* Two columns either way on a phone — the three-button row is then EDIT|PTR
-    with DELETE under it, which is the flow order and reads fine. */
- .fixed-repairs-app .fixed-card-actions.without-undo{grid-template-columns:repeat(2,minmax(0,1fr))}
  .fixed-repairs-app .fixed-card>footer button{min-height:48px;padding:0 4px;font-size:clamp(7px,2.25vw,9px);line-height:1.15}
  .fixed-repairs-app .fixed-editor>footer{position:sticky;left:auto;bottom:0;transform:none;width:auto}
 }
@@ -114,6 +100,33 @@
 .fixed-repairs-app{background:var(--fixed-page,#e8eef6);color:var(--fixed-ink,#172b4d);font-family:var(--fixed-font,Arial,Helvetica,sans-serif);font-size:calc(1em * var(--fixed-scale,1))}
 .fixed-header{background:var(--app-header-fill,var(--fixed-header,#061d45));color:var(--app-header-text,var(--fixed-header-text,#fff))}
 .fixed-header nav a{color:var(--fixed-header-text,#fff)}
+.fixed-card-head.has-repair-undo{grid-template-columns:72px minmax(0,1fr) auto 44px}
+.fixed-card-head .reopen-repair{display:grid;place-items:center;width:44px;height:44px;align-self:start;border:0;border-radius:8px;background:transparent;color:var(--fixed-accent,#0b4f94);cursor:pointer}
+.fixed-card-head .reopen-repair:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 10%,transparent)}
+.fixed-repairs-app .fixed-card>footer .share-repair{background:#1d5d95;color:#fff}
+.fixed-share-dialog{width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--fixed-border);border-radius:12px;padding:0;background:var(--fixed-surface,#fff);color:var(--fixed-ink,#172b4d);overflow:auto}
+.fixed-share-dialog::backdrop{background:#03132d99}
+.fixed-share-dialog-head,.fixed-share-dialog-actions{display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--fixed-surface,#fff)}
+.fixed-share-dialog-head{position:sticky;top:0;justify-content:space-between;border-bottom:1px solid var(--fixed-border)}
+.fixed-share-dialog-head h2{font-size:18px;margin:0}
+.fixed-share-dialog button{min-height:44px;border:1px solid var(--fixed-border);border-radius:8px;padding:0 12px;background:var(--fixed-surface,#fff);color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.fixed-share-dialog-head button{min-width:44px;font-size:22px}
+.fixed-share-dialog-body{padding:12px 14px;display:grid;gap:12px}
+.fixed-share-dialog-scope{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fixed-share-dialog button[aria-pressed=true],.fixed-share-dialog-actions button:last-child{background:#175184;color:#fff;border-color:#175184}
+.fixed-share-dialog-body fieldset{min-width:0;margin:0;padding:4px 8px;border:1px solid var(--fixed-border);border-radius:8px}
+.fixed-share-dialog-body fieldset label{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px;cursor:pointer;overflow-wrap:anywhere}
+.fixed-share-dialog-body fieldset small{display:block}
+.fixed-share-dialog-preview{display:grid;gap:4px}
+.fixed-share-dialog-preview textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--fixed-border);border-radius:8px;background:var(--fixed-page,#f6f8fb);color:inherit}
+.fixed-share-dialog-actions{position:sticky;bottom:0;flex-wrap:wrap;justify-content:flex-end;border-top:1px solid var(--fixed-border)}
+.fixed-share-dialog-actions [role=status]:not(:empty){flex:1 0 100%;font-size:13px}
+.fixed-share-dialog button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:760px){
+ .fixed-card-head.has-repair-undo{grid-template-columns:64px minmax(0,1fr) 44px}
+ .fixed-card-head.has-repair-undo time{grid-row:2}
+ .fixed-card-head.has-repair-undo .reopen-repair{grid-column:3;grid-row:1}
+}
 /* THE THEMED HALF OF THIS PAGE, and the four rules below are here because the
    base stylesheet paints a light-theme card and the theme section only ever
    re-painted the OUTSIDE of it.
