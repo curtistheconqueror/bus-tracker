@@ -4,8 +4,8 @@ Updated: 2026-12-09
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 219 (application release 233)
-Live feature checkpoint: commit 07932689aa475d1b63706b68fd9b3dde2c1ba6c9
+Live release: Sites Version 220 (application release 234)
+Live feature checkpoint: commit f467125e5ba29447f63a15f1a77bd87569804fac
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 220 / application 234 deployed 2026-12-09 22:47:58.440533 UTC from f467125e5ba29447f63a15f1a77bd87569804fac. Defect Log Quick Search lists up to ten frequently logged defects on first tap before category selection, while preserving typed results and category autofill. Fixed Repairs supports selected same-bus repair sharing as text, with recorded part numbers, and uses a compact header Undo button with the existing destination-aware confirmation. The share dialog restores focus to its opener. No schema, Shop Cloud settings, hosting-audience, or production record changes.
+
+[CI run 638](https://github.com/curtistheconqueror/bus-tracker/actions/runs/48422238306) passed. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/84#issuecomment-7567864886) covered the exact source and the keyboard/pointer focus thread is resolved. All 529 local tests passed, including 320/390 px Chromium checks. Facility Map, Down Sheet, Defect Log and Fixed Repairs returned HTTP 200; both changed assets matched the local build byte for byte. Physical iOS/Home Screen was not verified.
+
+Deployment appgdep_6b19da981d9c8191aa3a18f5b99622af; saved version appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_ecbbc0c77fe48191820411dc9d3b596e. Immediate rollback: Sites 219 / application 233 at 07932689aa475d1b63706b68fd9b3dde2c1ba6c9, saved version appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_4f533e6e41248191ae981bf2ed9b1ba2. Keep the existing map-aware Shop Cloud trigger. Scanner/tire staging and PR39 are excluded.
+
+### Previous publication - Sites 219 / application 233
 
 Sites Version 219 / application 233 deployed 2026-12-09 20:11:38.927082 UTC from 07932689aa475d1b63706b68fd9b3dde2c1ba6c9. Defect Log shows estimated hours on each collapsed and expanded bus card, in Compact, and in Focus. The multi-bus feed shows the average estimated time per displayed bus next to the total. All use the existing estimate rules and follow the visible defect filters; completed repairs add no work. No storage, sharing, migration, or production record edits.
 

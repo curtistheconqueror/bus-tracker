@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 233 is live as Sites Version 219,
-deployed 2026-12-09 20:11:38.927082 UTC from 07932689aa475d1b63706b68fd9b3dde2c1ba6c9.
+**STATUS: NONE PENDING.** Application release 234 is live as Sites Version 220,
+deployed 2026-12-09 22:47:58.440533 UTC from f467125e5ba29447f63a15f1a77bd87569804fac.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 218 / application 232 at 94557917f955307cb59d87fb52a053196d67eba7.
+Previous-live rollback: Sites 219 / application 233 at 07932689aa475d1b63706b68fd9b3dde2c1ba6c9.
 Keep the map-aware trigger when rolling back the app. PR39 remains held and excluded.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+In Defect Log, open a new defect without choosing a category. Tap Quick Search once for the scrollable favorites list; tap again or press Type to search and fill the category. In Fixed Repairs, open Share and switch between This repair and This bus, then uncheck a repair and verify the text preview. Cancel without sending, then tap the header Undo icon and cancel its confirmation. Do not change any real records for these checks.
 
 On a phone in Defect Log, expand a bus and verify estimated work beneath its defect count; Focus should show the same estimate. Check Compact and search for that bus to compare to the feed total. Clear search and confirm the average per bus appears beside the multi-bus total. No record edits are needed.
 
