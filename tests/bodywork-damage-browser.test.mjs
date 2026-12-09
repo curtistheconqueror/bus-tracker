@@ -536,13 +536,18 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    assert.equal(await evalPage(`document.querySelectorAll('.fixed-share-dialog fieldset input').length`),2);
    await click(".fixed-share-dialog fieldset input");
    await wait(`document.querySelector('.fixed-share-dialog textarea').value.includes('AA-778')`);
-   bus.n="99135";
+   // Preserve the formatted repair line while moving the place suffix into
+   // the bus number. A formatted-text-only comparison would let this through.
+   const originalHeading=(await preview()).split("\n").find(line=>line.startsWith("1. Bus "));
+   assert.match(originalHeading,/^1\. Bus 99132\s+·\s+/);
+   bus.n=originalHeading.slice("1. Bus ".length);
+   bus.l="unknown-location-fixture";
    await sync(JSON.stringify(synced));
    await wait(`document.querySelector('.fixed-share-dialog [role=status]').textContent.includes('changed')`);
    assert.equal(await preview(),"");
    assert.equal(await evalPage(`Array.from(document.querySelectorAll('.fixed-share-dialog-actions button')).every(button=>button.disabled)`),true);
    await sync(before);
-   await wait(`!Array.from(document.querySelectorAll('.fixed-card-head strong')).some(node=>node.textContent==='99135')`);
+   await wait(`!Array.from(document.querySelectorAll('.fixed-card-head strong')).some(node=>node.textContent===${q(bus.n)})`);
    assert.equal(await evalPage(`Array.from(document.querySelectorAll('.fixed-share-dialog-actions button')).every(button=>button.disabled)`),true,"restoring the same content does not silently re-arm an invalidated preview");
    assert.equal(await evalPage(`localStorage.getItem('pace-board-v1')`),before);
    await click(".fixed-share-dialog-head button");

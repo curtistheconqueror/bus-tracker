@@ -40,7 +40,7 @@ export default function RepairShareDialog({repairs,liveRepairs,repairId,busNumbe
  // export if a selected repair no longer produces the same visible payload.
  const stale=selected.some(before=>{
   const matches=liveById.get(before.defect.id);
-  return matches?.length!==1||fixedShareText([before],"","",true)!==fixedShareText(matches,"","",true);
+  return matches?.length!==1||matches[0].busNumber!==before.busNumber||fixedShareText([before],"","",true)!==fixedShareText(matches,"","",true);
  });
  if(stale&&!invalidated)setInvalidated(true);
  const blocked=stale||invalidated;
