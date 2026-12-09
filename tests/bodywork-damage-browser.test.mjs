@@ -491,7 +491,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    const repairB={...finished("repair-b","Test Mirror","fixed-log",undefined),partNumber:"LEGACY-880",partsUsed:true};
    const repairC=finished("repair-c","Other Bus Repair","fixed-log",[{id:"z",partNumber:"OTHER-000"}]);
    const payload=serializeFleetPayload([
-    {id:"fixed-share-bus",n:"99132",s:"cng",l:"cng-east",defects:[repairA,repairB]},
+    {id:"fixed-share-bus",n:"99132",s:"cng",l:"garage-12",defects:[repairA,repairB]},
     {id:"fixed-share-other",n:"99133",s:"cng",l:"cng-east",defects:[repairC]},
    ]);
    await evalPage(`{localStorage.setItem("pace-board-v1",${q(payload)});localStorage.removeItem("pace-down-sheet-v1")}`);
