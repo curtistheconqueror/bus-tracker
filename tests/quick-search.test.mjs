@@ -16,3 +16,9 @@ test("Quick Search ranks unique saved Defect Log records by category and issue",
  assert.deepEqual(frequentlyLoggedDefects([{id:"empty"}]),[]);
  assert.deepEqual(frequentlyLoggedDefects([{id:"one",defects:[asRecord(alternate,"1"),asRecord(alternate,"1"),asRecord(horn,"2"),asRecord(horn,"3")]}]),[horn,alternate]);
 });
+
+test("Quick Search defaults to the ten most used catalog defects",()=>{
+ const rows=CATALOG_OPTIONS.slice(0,12);
+ const defects=rows.flatMap((row,index)=>Array.from({length:index+1},(_,i)=>({id:`${index}-${i}`,category:row.category,issue:row.value,source:"defect-log"})));
+ assert.deepEqual(frequentlyLoggedDefects([{id:"bus",defects}]),rows.slice(2).reverse());
+});

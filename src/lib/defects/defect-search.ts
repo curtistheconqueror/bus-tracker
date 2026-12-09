@@ -85,7 +85,7 @@ export const CATALOG_OPTIONS:CatalogOption[]=buildIndex();
 
 // Saved Defect Log records are the source of truth, not a second counter.
 // A repaired or edited record still counts once; a discarded draft never counts.
-export function frequentlyLoggedDefects(fleet:readonly {id:string;defects?:unknown}[],limit=5):CatalogOption[]{
+export function frequentlyLoggedDefects(fleet:readonly {id:string;defects?:unknown}[],limit=10):CatalogOption[]{
  const optionKey=(category:string,issue:string)=>JSON.stringify([category,issue]);
  const counts=new Map<string,number>();
  const seen=new Set<string>();
