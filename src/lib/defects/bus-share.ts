@@ -91,8 +91,8 @@ function escapeHtml(value:string){
    nothing. It is a file rather than a link for the same reason the drawer's is:
    nobody has to be given an account, and it still reads a year from now.
 
-   Deliberately the drawer's stylesheet, down to the colours, so two shares that
-   arrive in the same message thread look like they came from the same app. */
+   Keep the drawer’s colors, but give the bus location its own line so it
+   can be spotted quickly in the phone’s share preview. */
 export function busShareHtml(bus:BusShareBus,defects:BusShareDefect[],stamp:string){
  const area=shareAreaLabel(bus.l);
  const cards=defects.length?defects.map((entry,index)=>{
@@ -110,7 +110,10 @@ export function busShareHtml(bus:BusShareBus,defects:BusShareDefect[],stamp:stri
   "h1{margin:0;font-size:30px;font-weight:800}"+
   "header.top{background:#0a326e;color:#fff;margin:-14px -14px 14px;padding:16px 14px}"+
   "header.top small{display:block;font-size:11px;letter-spacing:1px;opacity:.8}"+
-  "header.top b{display:block;margin-top:6px;font-size:12px;font-weight:400;opacity:.85}"+
+  ".bus-location{margin:8px 0 0;font-size:19px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}"+
+  ".bus-summary{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 0;font-size:16px;font-weight:600;line-height:1.35}"+
+  ".bus-summary span{max-width:100%;overflow-wrap:anywhere}"+
+  ".bus-shared-at{margin:6px 0 0;color:#e0e9f8;font-size:14px;line-height:1.4;overflow-wrap:anywhere}"+
   "article{background:#fff;border:1px solid #ccd7ea;border-left:5px solid #0867d5;border-radius:8px;"+
   "margin-bottom:11px;padding:11px 13px}"+
   "article header{display:flex;align-items:flex-start;gap:9px;margin-bottom:6px}"+
@@ -123,8 +126,10 @@ export function busShareHtml(bus:BusShareBus,defects:BusShareDefect[],stamp:stri
   "footer{margin-top:16px;font-size:11px;color:#5b6883;text-align:center}"+
   "</style></head><body><header class=\"top\"><small>"+SITE_ORGANIZATION_CAPS+" · DEFECT LOG</small>"+
   "<h1>Bus "+escapeHtml(bus.n)+"</h1>"+
-  "<b>"+escapeHtml([area,bus.status,countLine(defects)].filter(Boolean).join("  ·  "))+"</b>"+
-  "<b>"+escapeHtml(stamp)+"</b></header>"+cards+
+  (area?"<p class=\"bus-location\">"+escapeHtml(area)+"</p>":"")+
+  "<p class=\"bus-summary\">"+(bus.status?"<span>"+escapeHtml(bus.status)+"</span>":"")+
+  "<span>"+escapeHtml(countLine(defects))+"</span></p>"+
+  "<p class=\"bus-shared-at\">Shared "+escapeHtml(stamp)+"</p></header>"+cards+
   "<footer>Snapshot taken when this was shared. It does not update.</footer></body></html>";
 }
 
