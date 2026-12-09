@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 235 is live as Sites Version 221,
-deployed 2026-12-09 23:01:49.596657 UTC from c2508f9a4ba72707602b63d7cd060254e8057375.
+**STATUS: NONE PENDING.** Application release 236 is live as Sites Version 222,
+deployed 2026-12-09 23:38:08.542212 UTC from 11ed751fee5fe67e0a825c8add141111ae38abaa.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 220 / application 234 at f467125e5ba29447f63a15f1a77bd87569804fac.
-Keep the map-aware trigger when rolling back. Fixed Repairs share guard PR #85 remains separate.
+Previous-live rollback: Sites 221 / application 235 at c2508f9a4ba72707602b63d7cd060254e8057375.
+Keep the map-aware trigger when rolling back.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+Use isolated synthetic data to open Fixed Repairs, choose This bus, then simulate a new completed repair arriving. Verify it does not enter the open selection. If a selected repair changes, verify Copy and Share stay blocked until the dialog is reopened. Do not send or change actual shop records to verify.
 
 In Defect Log, open a new defect without choosing a category. Tap Quick Search once for the scrollable list of up to 15 saved favorites without the repeated frequency label; tap again or press Type to search and fill the category. In Fixed Repairs, open Share and switch between This repair and This bus, then uncheck a repair and verify the text preview. Cancel without sending, then tap the header Undo icon and cancel its confirmation. Do not change any real records for these checks.
 

@@ -4,8 +4,8 @@ Updated: 2026-12-09
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 221 (application release 235)
-Live feature checkpoint: commit c2508f9a4ba72707602b63d7cd060254e8057375
+Live release: Sites Version 222 (application release 236)
+Live feature checkpoint: commit 11ed751fee5fe67e0a825c8add141111ae38abaa
 
 ## Read this first
 
@@ -24,7 +24,15 @@ The project is an offline-capable fleet maintenance operations application with 
 
 ## Latest publication
 
-Sites Version 221 / application 235 deployed 2026-12-09 23:01:49.596657 UTC from c2508f9a4ba72707602b63d7cd060254e8057375. Quick Search shows up to fifteen catalog defects ranked by saved Defect Log frequency, removes the repeated Frequently logged wording, and retains category and subgroup hints and typed search. No migration or live record edits. Fixed Repairs is unchanged; share guard PR #85 remains separate.
+Sites Version 222 / application 236 deployed 2026-12-09 23:38:08.542212 UTC from 11ed751fee5fe67e0a825c8add141111ae38abaa. Fixed Repairs freezes the selection when Share opens so newly synced repairs do not join it. Copy and Share are blocked if a selected repair changes or disappears; reopen Share to refresh. Ambiguous duplicate repair records are excluded. No migration or shop record edits.
+
+[CI run 646](https://github.com/curtistheconqueror/bus-tracker/actions/runs/48428787117) passed. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/85#issuecomment-7568475606) covered the exact source with no actionable findings on the final revision. Lint, build, and all 529 local tests passed, including a synthetic browser exercise of sync and imported records. The live map, Down Sheet, Defect Log and Fixed Repairs returned HTTP 200, and the live Fixed Repairs asset matched the build. Physical iOS and actual two-device sync were not tested.
+
+Deployment appgdep_6b19e65a6ae08191ba0c564c7b96206e; saved version appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_64fffb2b95cc81919e1c0612f6a75750. Immediate rollback: Sites 221 / application 235 at c2508f9a4ba72707602b63d7cd060254e8057375, saved version appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_8eb6e16bdcb0819193cc551264817bf5. Keep the map-aware Shop Cloud trigger.
+
+### Previous publication - Sites 221 / application 235
+
+Sites Version 221 / application 235 deployed 2026-12-09 23:01:49.596657 UTC from c2508f9a4ba72707602b63d7cd060254e8057375. Quick Search shows up to fifteen catalog defects ranked by saved Defect Log frequency, removes the repeated Frequently logged wording, and retains category and subgroup hints and typed search. No migration or live record edits. Fixed Repairs was unchanged in this version.
 
 [CI run 642](https://github.com/curtistheconqueror/bus-tracker/actions/runs/48425426378) passed, and [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/86#issuecomment-7568622815) covered the exact source with no actionable findings. Local lint/build and 529 tests passed. Four live routes returned HTTP 200, and the live Defect Log asset matched the build; the old label is absent.
 
