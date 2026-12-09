@@ -57,7 +57,11 @@ export function shareOutcomeLabel(outcome:ShareOutcome,filename:string){
    a page served without TLS and throws rather than returning false when the
    document is not focused, which on a phone is most of the time the share sheet
    is open. */
-export async function copyText(text:string){
+export async function copyText(text:string,container:HTMLElement=document.body){
  if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(text);return}catch{/* Use the selection-based fallback below. */}}
- const field=document.createElement("textarea");field.value=text;field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.focus();field.select();const copied=document.execCommand("copy");field.remove();if(!copied)throw new Error("Copy failed");
+ const field=document.createElement("textarea");field.value=text;field.style.position="fixed";field.style.opacity="0";
+ const previous=document.activeElement;
+ container.appendChild(field);
+ try{field.focus();field.select();if(!document.execCommand("copy"))throw new Error("Copy failed")}
+ finally{field.remove();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true})}
 }
