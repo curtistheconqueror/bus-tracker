@@ -4,8 +4,8 @@ Updated: 2026-12-09
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 218 (application release 232)
-Live feature checkpoint: commit 94557917f955307cb59d87fb52a053196d67eba7
+Live release: Sites Version 219 (application release 233)
+Live feature checkpoint: commit 07932689aa475d1b63706b68fd9b3dde2c1ba6c9
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 219 / application 233 deployed 2026-12-09 20:11:38.927082 UTC from 07932689aa475d1b63706b68fd9b3dde2c1ba6c9. Defect Log shows estimated hours on each collapsed and expanded bus card, in Compact, and in Focus. The multi-bus feed shows the average estimated time per displayed bus next to the total. All use the existing estimate rules and follow the visible defect filters; completed repairs add no work. No storage, sharing, migration, or production record edits.
+
+[CI run 631](https://github.com/curtistheconqueror/bus-tracker/actions/runs/48393605206) passed. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/81#issuecomment-7564157474) reviewed the exact source with no actionable findings. Local build, lint, and all 525 tests passed with Chromium enabled, including two synthetic buses at 320 px. Live Facility Map, Down Sheet and Defect Log returned 200, and the Defect Log asset matched the build byte for byte. Physical iOS/Home Screen is not verified.
+
+Deployment appgdep_6b19b5f3eee081919e5c1f5e455d6a3f; saved version appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_4f533e6e41248191ae981bf2ed9b1ba2. Immediate rollback: Sites 218 / application 232 at 94557917f955307cb59d87fb52a053196d67eba7, saved version appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_a733e66bc4548191af869e575122b4b0. Keep the existing map-aware Shop Cloud trigger. Scanner/tire staging and PR39 are excluded.
+
+### Previous publication - Sites 218 / application 232
 
 Sites Version 218 / application 232 deployed 2026-12-09 04:25:12.017300 UTC from `94557917f955307cb59d87fb52a053196d67eba7`. Defect Log Focus → Share as Page puts the location on its own larger, bold line and enlarges the status, defect count, and share timestamp. The bus number, defect cards, plain-text share, and other exports are unchanged. No migration or production record edits.
 

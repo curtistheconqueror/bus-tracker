@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 232 is live as Sites Version 218,
-deployed 2026-12-09 04:25:12.017300 UTC from `94557917f955307cb59d87fb52a053196d67eba7`.
+**STATUS: NONE PENDING.** Application release 233 is live as Sites Version 219,
+deployed 2026-12-09 20:11:38.927082 UTC from 07932689aa475d1b63706b68fd9b3dde2c1ba6c9.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 217 / application 231 at `f648b95a0cccb8b4818607f99b8b8488de771e06`.
-Keep the map-aware trigger when rolling back the app. PR39 MCP remains held and excluded.
+Previous-live rollback: Sites 218 / application 232 at 94557917f955307cb59d87fb52a053196d67eba7.
+Keep the map-aware trigger when rolling back the app. PR39 remains held and excluded.
 
 Publication evidence is in [RELEASES.md](RELEASES.md).
 
 ## Remaining device checks
+
+On a phone in Defect Log, expand a bus and verify estimated work beneath its defect count; Focus should show the same estimate. Check Compact and search for that bus to compare to the feed total. Clear search and confirm the average per bus appears beside the multi-bus total. No record edits are needed.
 
 On a physical iPhone, open Defect Log → Focus → Share as Page. Verify the location gets its own larger line, the status/count and timestamp are easier to read, and the bus number stays largest. Cancel the native share rather than sending real shop data for verification.
 
