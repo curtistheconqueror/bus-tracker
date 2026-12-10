@@ -773,7 +773,7 @@ test("photo scan review validates fleet numbers and safely merges repeated rows"
   assert.ok(route.includes("OPENROUTER_API_KEY"));
   assert.ok(route.includes('import("cloudflare:workers")'));
   assert.ok(route.includes('"google/gemini-2.5-flash"'));
-  assert.ok(route.includes("https://openrouter.ai/api/v1/chat/completions"));
+  assert.match(route, /readHostedSheet\(\{/);
   assert.ok(route.includes('response_format:{type:"json_schema"'));
   assert.ok(route.includes('"Cache-Control":"no-store"'));
   assert.ok(route.includes("OpenRouter credits"));
@@ -1003,13 +1003,13 @@ test("the Down Sheet is the only thing that decides whether a bus is down",async
     normalize: hydration, and the storage event that fires when the Settings
     page writes. */
  assert.match(sheet,/restored=nextEntries\.map\(normalizeEntry\)/);
- assert.match(sheet,/if\(payload\.valid\)setEntries\(payload\.entries\.map\(normalizeEntry\)\)/);
+ assert.match(sheet,/const raw=localStorage\.getItem\(DOWN_KEY\);\s*const sheet=readDownSheetPayload<DownEntry>\(raw\);[\s\S]*const next=sheet\.entries\.map\(\(entry,index\)=>normalizeEntry\([\s\S]*?readOnlyEntries\.current\.add\(next\);\s*setEntries\(next\)/);
  /* And what the sheet used to do when its entries changed - mark the buses
     down - the import does itself, because the map draws its badges from that
     flag and nobody may have the sheet open. */
  const settings=await readFile(new URL("../app/settings/page.tsx",import.meta.url),"utf8");
  assert.match(settings,/const active=entries\.filter\(entry=>entry\.workflow!=="Completed"\)\.map\(entry=>entry\.busId\);/);
- assert.match(settings,/persist\(reconcileDownSheetMembership\(fleet,active\),entries\)/);
+ assert.match(settings,/const board=reconcileRoadCallsFromSheet\(reconcileDownSheetMembership\(fleet,active\),entries\)\.fleet;\s*if\(!persist\(board,entries\)\.ok\)/);
 });
 
 test("one repair on the sheet is one defect on the bus",async()=>{
@@ -2466,7 +2466,7 @@ test("the Down Sheet uses the Defect Log's bus picker, and adds to a bus already
     changing that entry's one FIXED BY, which re-credits every repair on it. */
  assert.match(editor,/Untick FINISHED to add the repair to that entry, or finish every repair here and save this as its own entry\./);
  assert.doesNotMatch(editor,/finish it on that entry/);
- assert.match(page,/const saveEntry=\(next:DownEntry\)=>\{if\(next\.workflow!=="Completed"&&entries\.some\(/);
+ assert.match(page,/const saveEntry=\(next:DownEntry,statusEdited:boolean\)=>\{if\(next\.workflow!=="Completed"&&entries\.some\(/);
  {
   const {finishedSignoffConflict,entrySignoff,blankRepairItem}=await import("../src/lib/down-sheet/down-sheet-repair-items.ts");
   const open={...blankRepairItem(),category:"Engine",repair:"Overheating"};
@@ -3168,7 +3168,7 @@ test("the Down Sheet's header is REFRESH, SCAN and SHARE, and SHARE's drawer wea
   /* ADD DOWN BUS and SEARCH sit together, and the recovery undos come up beside
      them only while there is something to undo. */
   const controls=page.slice(page.indexOf('<section className="down-controls">'),page.indexOf('{openTab==="shift"&&'));
-  for(const inside of ["down-primary-action","down-search","{(undoScanAvailable||undoClearAvailable)&&",'className="down-tabs"'])
+  for(const inside of ["down-primary-action","down-search","{(undoScanAvailable||undoClearAvailable||recoveryUndoAvailable)&&",'className="down-tabs"'])
    assert.ok(controls.includes(inside),inside+" is in the ADD DOWN BUS box");
   for(const gone of ["shift-filter","completed-toggle","scan-sheet-button","clear-downsheet","down-status-report-action"])
    assert.ok(!controls.includes(gone),gone+" is not in the ADD DOWN BUS box");
@@ -3824,9 +3824,9 @@ test("the Down Sheet mints through the one rule, and no longer caps on total ent
     refactor ARCHITECTURE.md asks for. A shape check cannot tell a rule from
     its spelling. */
  assert.match(page,/import \{addMintedEntries,mintSkippedMessage\} from "@\/src\/lib\/down-sheet\/sheet-mint"/);
- assert.equal((page.match(/addMintedEntries\(/g)||[]).length,2,"both mint paths go through it");
+ assert.equal((page.match(/addMintedEntries\(/g)||[]).length,1,"legacy minting runs at hydration, not on storage notifications");
  assert.ok(!/entriesFromFleet\(nextFleet\)\.filter\(/.test(page),
-  "neither path decides for itself which candidates to keep");
+  "hydration uses the shared rule to decide which candidates to keep");
 
  /* THE TOTAL-ENTRY SLICE IS GONE. `.slice(0,MAX_ENTRIES)` over the whole sheet
     is what destroyed stored repair records on a page load. */

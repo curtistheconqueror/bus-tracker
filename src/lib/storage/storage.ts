@@ -226,13 +226,14 @@ export function writeSetting(storage:StorageWriter,key:string,value:string):Stor
  catch(error){return {ok:false,reason:isQuotaError(error)?"storage-full":"failed"}}
 }
 
-export function writeDownSheetStorageResult<T>(storage:StorageWriter,entries:T[]):StorageWriteResult{
+export function writeDownSheetStorageResult<T>(storage:StorageWriter,entries:T[],options?:{expected:string|null;envelopeFields:JsonRecord}):StorageWriteResult{
  const raw=storage.getItem(DOWN_SHEET_STORAGE_KEY),current=readDownSheetPayload<T>(raw);
+ if(options&&options.expected!==raw)return {ok:false,reason:"failed"};
  if(raw!==null&&(!current.valid||!current.supported))return {ok:false,reason:"unreadable"};
  /* This setItem was not wrapped at all, which is worse than a silent failure: a
     full device threw out of the Down Sheet's save effect and took the render
     with it. */
- try{storage.setItem(DOWN_SHEET_STORAGE_KEY,serializeDownSheetPayload(entries,current.envelope));announceWrite(DOWN_SHEET_STORAGE_KEY);return OK}
+ try{storage.setItem(DOWN_SHEET_STORAGE_KEY,serializeDownSheetPayload(entries,options?{...current.envelope,...options.envelopeFields}:current.envelope));announceWrite(DOWN_SHEET_STORAGE_KEY);return OK}
  catch(error){return {ok:false,reason:isQuotaError(error)?"storage-full":"failed"}}
 }
 

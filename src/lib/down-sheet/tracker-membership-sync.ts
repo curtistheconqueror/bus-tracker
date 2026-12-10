@@ -1,3 +1,5 @@
+import { readDownSheetPayload } from "../storage/storage.ts";
+
 export type TrackerDownSheetBus={
  id:string;n:string;s:string;down:boolean;mechanic?:string;shift?:string;roadcall?:boolean;
  parkedAt?:string;pendingRepair?:string;
@@ -16,8 +18,8 @@ type StoredEntry={
 function shiftLabel(value?:string){return value==="Evening"?"2nd":value==="Night"?"3rd":"1st"}
 
 export function syncTrackerDownSheetSelection(raw:string|null,bus:TrackerDownSheetBus,now=new Date().toISOString(),updatedBy="",defectId=""){
- let payload:{version:number;entries:StoredEntry[]}={version:1,entries:[]};
- try{const parsed=raw?JSON.parse(raw):null,entries=Array.isArray(parsed)?parsed:parsed?.entries;if(Array.isArray(entries))payload={version:1,entries}}catch{}
+ const stored=readDownSheetPayload<StoredEntry>(raw);
+ const payload={...stored.envelope,version:1,entries:stored.entries.slice()};
  const active=payload.entries.find(entry=>entry.busId===bus.id&&entry.workflow!=="Completed");
  if(bus.down&&!active){
   /* ADDED VIA APP. Ticking ON DOWN SHEET in the map's bus editor, or telling

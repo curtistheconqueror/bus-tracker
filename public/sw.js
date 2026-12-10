@@ -95,7 +95,8 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  if (["script", "style", "image", "font"].includes(request.destination) || CORE_FILES.includes(url.pathname)) {
+  if (["script", "style", "image", "font"].includes(request.destination) || CORE_FILES.includes(url.pathname)
+      || url.pathname.startsWith("/offline-sheet-ocr-v1/")) {
     event.respondWith((async () => {
       const cached = await caches.match(request);
       if (cached) return cached;

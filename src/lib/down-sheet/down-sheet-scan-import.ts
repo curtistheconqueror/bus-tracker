@@ -44,6 +44,24 @@ export type ScanImportRecord={
 
 const SECTIONS=new Set(["Pending","Accident","Scheduled Repair","Inspection","Vendor Repair","Roadcall","Other"]);
 const STATUSES=new Set<ScanStatus>(["service","defect","shop","out","decommissioned","unknown"]);
+const SCAN_TEXT_FIELDS=["lineNumber","busNumber","reason","assignedTo","category","repair","section","shift","operationalStatus","reviewNote"] as const;
+
+export function usableScannedPage(value:unknown,pageNumber:number,fleet:ScanFleetBus[]):ScannedDownSheetRow[]|null{
+ if(!Array.isArray(value)||!value.length||!value.every((row):row is ScannedDownSheetRow=>
+  row&&SCAN_TEXT_FIELDS.every(field=>typeof row[field]==="string")&&/^\d{5}$/.test(row.busNumber)&&
+  Number.isFinite(row.confidence)&&row.confidence>=0&&row.confidence<=1
+ ))return null;
+
+ const fleetCounts=new Map<string,number>();
+ for(const bus of fleet){
+  const number=busDigits(bus.n);
+  fleetCounts.set(number,(fleetCounts.get(number)||0)+1);
+ }
+ // A page with no identifiable fleet bus cannot vouch for its omissions.
+ if(!value.some(row=>fleetCounts.get(row.busNumber)===1))return null;
+
+ return value.map(row=>({...row,pageNumber}));
+}
 
 function busDigits(value:string){return value.replace(/\D/g,"").slice(0,5)}
 function clean(value:unknown){return typeof value==="string"?value.trim():""}

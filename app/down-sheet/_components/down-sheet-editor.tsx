@@ -59,7 +59,7 @@ const ESTIMATE_FIELDS:{key:Exclude<keyof RepairTimeEstimate,"notes">;label:strin
 
 function hoursValue(minutes:number){return Number((minutes/60).toFixed(2))}
 
-export default function DownSheetEditor({entry,fleet,entries,defaultInitials,carriedInitials="",reopened=false,onClose,onSave,onOpenExisting}:{entry:DownSheetRecord;fleet:FleetBus[];entries:DownSheetRecord[];defaultInitials:string;onClose:()=>void;onSave:(entry:DownSheetRecord)=>void;carriedInitials?:string;reopened?:boolean;onOpenExisting?:(entryId:string,typedInitials:string,typedRepairs:DownSheetRepairItem[])=>void}){
+export default function DownSheetEditor({entry,fleet,entries,defaultInitials,carriedInitials="",reopened=false,onClose,onSave,onOpenExisting}:{entry:DownSheetRecord;fleet:FleetBus[];entries:DownSheetRecord[];defaultInitials:string;onClose:()=>void;onSave:(entry:DownSheetRecord,statusEdited:boolean)=>void;carriedInitials?:string;reopened?:boolean;onOpenExisting?:(entryId:string,typedInitials:string,typedRepairs:DownSheetRepairItem[])=>void}){
   const [draft,setDraft]=useState(()=>({...entry,repairItems:normalizeRepairItems(entry.repairItems,{category:entry.category,repair:entry.repair,details:entry.customReason,timeEstimate:entry.timeEstimate})}));
   /* Initials typed before ADD TO THAT ENTRY come across with it. That button
      opens a fresh editor on the existing entry, and seeding from that entry
@@ -169,6 +169,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
  const setWorkflow=(workflow:Workflow)=>setDraft(current=>({...current,workflow,
   repairItems:workflow==="Completed"?current.repairItems.map(item=>({...item,done:true})):current.repairItems}));
 
+ const statusEdited=useRef(false);
  const submit=(event:React.FormEvent)=>{
     event.preventDefault();
     const operator=initials.trim().toUpperCase(),bus=fleet.find(item=>item.id===draft.busId);
@@ -190,7 +191,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
       updatedBy:operator,
       completedAt:draft.workflow==="Completed"?(draft.completedAt||now):"",
       history:[...draft.history,{at:now,initials:operator,action}],
-    });
+    },statusEdited.current);
   };
 
   /* Hold the page still. Without this a scroll inside the form carried straight
@@ -283,7 +284,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
                      type "wiper motor", and Bus Accessories fills itself in. */
                   const category=row?.category||item.category;
                   updateItem(item.id,current=>({...current,category,repair,quantity:undefined,estimateEnabled:Boolean(repair||category),timeEstimate:resetCoreRepairEstimate(current.timeEstimate,category,repair)}));
-                  if(category==="Interior Cleaning"&&repair==="Cleaning Required")update("operationalStatus","shop");
+                  if(category==="Interior Cleaning"&&repair==="Cleaning Required"){statusEdited.current=true;update("operationalStatus","shop")}
                  }}/>
                 <label className="wide">DETAILS<textarea value={item.details} onChange={event=>updateItem(item.id,current=>({...current,details:event.target.value}))} placeholder="Optional notes for this repair"/></label>
                 {/* Sits with the repair, not inside the completion block: a fan
@@ -333,7 +334,7 @@ export default function DownSheetEditor({entry,fleet,entries,defaultInitials,car
         <label>{draft.assignmentType.toUpperCase()} ASSIGNED<input value={draft.assignedTo} onChange={event=>update("assignedTo",event.target.value)} placeholder={draft.assignmentType==="Vendor"?"Vendor or company":"Mechanic name or initials"}/></label>
         <label>SCHEDULED SHIFT<select value={draft.shift} onChange={event=>update("shift",event.target.value as Shift)}><option>1st</option><option>2nd</option><option>3rd</option></select></label>
         <label>REPAIR WORKFLOW<select value={draft.workflow} onChange={event=>setWorkflow(event.target.value as Workflow)}>{WORKFLOWS.map(value=><option key={value}>{value}</option>)}</select></label>
-        <label>BUS STATUS ON TRACKER<select value={draft.operationalStatus} onChange={event=>update("operationalStatus",event.target.value as FleetStatus)}>{STATUS_OPTIONS.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select><small>{draft.location?"Saving will also move this bus, and the status follows where it parks.":"A bus keeps the status its parking space implies. Move it below to change that."}</small></label>
+        <label>BUS STATUS ON TRACKER<select value={draft.operationalStatus} onChange={event=>{statusEdited.current=true;update("operationalStatus",event.target.value as FleetStatus)}}>{STATUS_OPTIONS.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select><small>{draft.location?"Saving will also move this bus, and the status follows where it parks.":"A bus keeps the status its parking space implies. Move it below to change that."}</small></label>
         <label>MOVE BUS TO<select value={draft.location||""} onChange={event=>update("location",event.target.value||undefined)}><option value="">Leave where it is{currentArea?" - "+currentArea:""}</option>{Object.keys(RELOCATION_AREAS).map(area=><option value={area} key={area}>{area}</option>)}</select><small>The CNG lots always read out of service and a shop bay always reads work in progress, so a bus going back in service has to leave the lot.</small></label>
         {repairItemsProgress(draft.repairItems).done>0&&<label className="wide completion-signoff">FIXED BY<input maxLength={12} autoCapitalize="characters" value={draft.completedBy||assignedMechanic} onChange={event=>update("completedBy",event.target.value.replace(/[^a-z0-9 .-]/gi,"").toUpperCase())} placeholder="Initials or name"/><small>{assignedMechanic?"Starts from the assigned mechanic. What was done goes on each repair above.":"Who closed this entry out. What was done goes on each repair above."}</small></label>}
         <label>PRIORITY<select value={draft.priority} onChange={event=>update("priority",event.target.value as DownSheetRecord["priority"])}><option>Routine</option><option>High</option><option>Critical</option></select></label>
