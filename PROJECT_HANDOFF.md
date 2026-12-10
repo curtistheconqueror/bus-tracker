@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-09
+Updated: 2026-12-10
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 222 (application release 236)
-Live feature checkpoint: commit 11ed751fee5fe67e0a825c8add141111ae38abaa
+Live release: Sites Version 224 (application release 237)
+Live feature checkpoint: commit 4741ffcd08186069aaa827c7c258f0bf4a296273
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 224 / application release 237 restored hosted Down Sheet photo scanning on 2026-12-10. Scan Sheet identifies both photos, and the Down Sheet reader processes each page for the existing review and Confirm workflow. Sites uses `HOSTED_DOWN_SHEET_MODE=haiku-5.5-vertex-global` in environment revision 13. OpenRouter is pinned to Claude Haiku 5.5 on `google-vertex/global` with zero data retention required and provider fallback disabled.
+
+[CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/48469318624) passed and [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/87#pullrequestreview-6273642467) reviewed the deployed commit. The authenticated synthetic probe and ordinary Identify plus both individual page reads passed on the existing public Site. Ordinary reads returned all four expected rows in order and excluded the crossed-out row. The local phone-size review test verified the unread-line warning, removal preview, Cancel, Confirm and a failed second page with synthetic data. Production verification made no fleet or Down Sheet writes.
+
+Deployment `appgdep_6b1a27e89fec8191a1136252cfc9f65f` succeeded at 04:17:50.246616 UTC. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_0652f59a2248819195713159b47d31ae`. Immediate rollback is `sites-v222` / application 236 at `11ed751fee5fe67e0a825c8add141111ae38abaa`, using the saved Sites 222 version and the original OpenRouter key as the only binding, with the old route and probe flags absent. The verified rollback deployment used environment revision 11. Keep the map-aware Shop Cloud trigger. See the [publication record](docs/RELEASES.md#sites-224--application-237---2026-12-10) and [scanner verification runbook](docs/HOSTED_SCAN_PROBE.md).
+
+### Previous publication - Sites 222 / application 236
 
 Sites Version 222 / application 236 deployed 2026-12-09 23:38:08.542212 UTC from 11ed751fee5fe67e0a825c8add141111ae38abaa. Fixed Repairs freezes the selection when Share opens so newly synced repairs do not join it. Copy and Share are blocked if a selected repair changes or disappears; reopen Share to refresh. Ambiguous duplicate repair records are excluded. No migration or shop record edits.
 

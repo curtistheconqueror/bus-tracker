@@ -1,14 +1,14 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 236 is live as Sites Version 222,
-deployed 2026-12-09 23:38:08.542212 UTC from 11ed751fee5fe67e0a825c8add141111ae38abaa.
+**STATUS: NONE PENDING.** Application release 237 is live as Sites Version 224,
+deployed 2026-12-10 04:17:50.246616 UTC from 4741ffcd08186069aaa827c7c258f0bf4a296273.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback: Sites 221 / application 235 at c2508f9a4ba72707602b63d7cd060254e8057375.
-Keep the map-aware trigger when rolling back.
+Previous-live rollback is `sites-v222` / application 236 at `11ed751fee5fe67e0a825c8add141111ae38abaa`.
+Use the key-only environment verified on the rollback deployment at revision 11, with both old scanner flags absent. Keep the map-aware trigger when rolling back.
 
-Publication evidence is in [RELEASES.md](RELEASES.md).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-224--application-237---2026-12-10).
 
 ## Remaining device checks
 
