@@ -1,6 +1,6 @@
 import {REPAIR_OPTIONS} from "@/src/lib/defects/repair-catalog";
 import {cleanScanNotes,scanNotesPrompt} from "@/src/lib/defects/scan-notes";
-import {hostedDownSheetRouting,probeProviderEvidence,scanConfidenceSchema} from "@/src/lib/scan/hosted-down-sheet-routing";
+import {hostedDownSheetRouting,hostedScanJson,hostedProviderEvidence,readHostedDownSheetMode,scanConfidenceSchema,type HostedProviderMetadata} from "@/src/lib/scan/hosted-down-sheet-routing";
 import {PROBE_HEADER,authorizedProbe,readProbeFixtures} from "@/src/lib/scan/hosted-down-sheet-probe";
 
 export const runtime="edge";
@@ -8,8 +8,6 @@ export const runtime="edge";
 const MAX_FILES=6;
 const MAX_BYTES=8*1024*1024;
 const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/webp"]);
-
-function json(body:unknown,status=200){return Response.json(body,{status,headers:{"Cache-Control":"no-store"}})}
 
 function arrayBufferToBase64(buffer:ArrayBuffer){
  const bytes=new Uint8Array(buffer);let binary="";
@@ -40,9 +38,11 @@ function validHostedRows(rows:unknown):rows is unknown[]{
 export async function POST(request:Request){
  const {env}=await import("cloudflare:workers");
  const runtimeEnv=env as unknown as Record<string,string|undefined>;
+ const mode=readHostedDownSheetMode(runtimeEnv.HOSTED_DOWN_SHEET_MODE);
  const probeToken=request.headers.get(PROBE_HEADER);
  const probe=probeToken!==null;
- if(probe&&!await authorizedProbe(runtimeEnv.HOSTED_DOWN_SHEET_PROBE,probeToken))return json({error:"Not found."},404);
+ if(probe&&(mode.kind!=="probe"||!await authorizedProbe(mode.credential,probeToken)))return hostedScanJson(mode)({error:"Not found."},404);
+ const json=hostedScanJson(mode,probe);
  const key=runtimeEnv.OPENROUTER_API_KEY;
  if(!key)return json({error:"Photo processing is not configured yet."},503);
  let form:FormData;
@@ -72,7 +72,7 @@ The sheet may be divided into banded sections under headings. A heading is never
 
 For a margin row, leave assignedTo empty unless a name is written beside that row specifically - a name on the bay-assignment line at the bottom belongs to that line, not to the margin rows near it. Read a handwritten five-digit bus number one digit at a time and set confidence below 0.7 for any row you had to interpret rather than read cleanly, so a person checks it. Use the marked sheet shift when visible; otherwise 1st. Most active down-sheet buses should be out; use shop only when the wording clearly says work is in progress, defect only when it is expressly service-capable, and unknown when illegible. Put uncertainty or handwriting concerns in reviewNote and lower confidence. Never invent a bus or repair.${scanNotesPrompt(notes)}\n\nREPAIR CATALOG\n${catalog}`}];
  for(const image of images){content.push({type:"text",text:`PAGE ${image.page}`});content.push({type:"image_url",image_url:{url:image.imageUrl,detail:"high"}})}
- const routing=hostedDownSheetRouting(runtimeEnv,runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash",probe);
+ const routing=hostedDownSheetRouting(runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash",probe||mode.kind==="live");
  const schema={...rowSchema,properties:{...rowSchema.properties,confidence:scanConfidenceSchema(routing)}};
  const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json","HTTP-Referer":"https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site","X-Title":"Fleet Maintenance Bus Tracker"},body:JSON.stringify({...routing,...(probe?{max_tokens:2400}:{}),messages:[{role:"user",content}],response_format:{type:"json_schema",json_schema:{name:"down_sheet_scan",strict:true,schema:{type:"object",additionalProperties:false,properties:{rows:{type:"array",items:schema}},required:["rows"]}}}})});
  if(!response.ok){
@@ -82,15 +82,15 @@ For a margin row, leave assignedTo empty unless a name is written beside that ro
   const error=response.status===401?"OpenRouter authorization was rejected.":response.status===402?"Photo processing needs OpenRouter credits.":response.status===429?"Photo processing is temporarily rate limited. Try again shortly.":response.status===400?"The photo-processing request was rejected. Please try a clearer JPG photo.":"The photos could not be processed. Please try again.";
   return json({error,upstreamStatus:response.status,upstreamCode},502);
  }
- const payload=await response.json() as {id?:string;model?:string;provider?:string;choices?:Array<{finish_reason?:string;message?:{content?:string|Array<{type?:string;text?:string}>}}>};
- const evidence=probe?probeProviderEvidence(payload):null;
- if(probe&&!evidence)return json({error:"The verification response did not confirm the expected provider and model."},502);
+ const payload=await response.json() as HostedProviderMetadata & {choices?:Array<{finish_reason?:string;message?:{content?:string|Array<{type?:string;text?:string}>}}>};
+ const evidence=routing.provider?hostedProviderEvidence(payload):null;
+ if(routing.provider&&!evidence)return json({error:"The photo-processing response did not confirm the expected provider and model.",upstreamCode:"provider_mismatch"},502);
  const choice=payload.choices?.[0],messageContent=choice?.message?.content,outputText=typeof messageContent==="string"?messageContent:messageContent?.find(item=>item.type==="text")?.text;
  if(routing.provider&&choice?.finish_reason!=="stop")return json({error:"The photo read did not finish. Try again before replacing the sheet."},422);
  if(!outputText)return json({error:"No readable rows were returned."},422);
  try{
   const parsed=JSON.parse(outputText) as {rows?:unknown[]};
   if(routing.provider&&!validHostedRows(parsed.rows))return json({error:"A photo returned no usable rows. Check the photos before trying again."},422);
-  return json({rows:Array.isArray(parsed.rows)?parsed.rows:[],...(evidence?{probe:evidence}:{})});
+  return json({rows:Array.isArray(parsed.rows)?parsed.rows:[],...(probe?{probe:evidence}:{})});
  }catch{return json({error:"The scan result could not be reviewed."},502)}
 }

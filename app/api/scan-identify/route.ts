@@ -1,6 +1,6 @@
 import {PAPER_MAX_PHOTOS} from "@/src/lib/scan/paper-kinds";
 import {PAPER_DOCUMENT_VALUES,paperIdentifyPrompt,validatedPaperIdentification} from "@/src/lib/scan/paper-identify";
-import {hostedDownSheetRouting,scanConfidenceSchema} from "@/src/lib/scan/hosted-down-sheet-routing";
+import {hostedDownSheetRouting,hostedScanJson,hostedProviderEvidence,readHostedDownSheetMode,scanConfidenceSchema,type HostedProviderMetadata} from "@/src/lib/scan/hosted-down-sheet-routing";
 
 export const runtime="edge";
 
@@ -28,8 +28,6 @@ export const runtime="edge";
 const MAX_BYTES=2*1024*1024;
 const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/webp"]);
 
-function json(body:unknown,status=200){return Response.json(body,{status,headers:{"Cache-Control":"no-store"}})}
-
 function arrayBufferToBase64(buffer:ArrayBuffer){
  const bytes=new Uint8Array(buffer);let binary="";
  for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));
@@ -48,6 +46,8 @@ const pageSchema={
 export async function POST(request:Request){
  const {env}=await import("cloudflare:workers");
  const runtimeEnv=env as unknown as Record<string,string|undefined>;
+ const mode=readHostedDownSheetMode(runtimeEnv.HOSTED_DOWN_SHEET_MODE);
+ const json=hostedScanJson(mode);
  const key=runtimeEnv.OPENROUTER_API_KEY;
  if(!key)return json({error:"Photo processing is not configured yet."},503);
  let form:FormData;
@@ -64,7 +64,7 @@ export async function POST(request:Request){
  const images=await Promise.all(files.map(async(file,index)=>({imageUrl:`data:${file.type};base64,${arrayBufferToBase64(await file.arrayBuffer())}`,page:index+1})));
  const content:Record<string,unknown>[]=[{type:"text",text:paperIdentifyPrompt()}];
  for(const image of images){content.push({type:"text",text:`PAGE ${image.page}`});content.push({type:"image_url",image_url:{url:image.imageUrl}})}
- const routing=hostedDownSheetRouting(runtimeEnv,runtimeEnv.SCAN_IDENTIFY_MODEL||runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash");
+ const routing=hostedDownSheetRouting(runtimeEnv.SCAN_IDENTIFY_MODEL||runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash",mode.kind==="live");
  const schema={...pageSchema,properties:{...pageSchema.properties,confidence:scanConfidenceSchema(routing)}};
  const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json","HTTP-Referer":"https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site","X-Title":"Fleet Maintenance Bus Tracker"},body:JSON.stringify({...routing,messages:[{role:"user",content}],response_format:{type:"json_schema",json_schema:{name:"paper_identify",strict:true,schema:{type:"object",additionalProperties:false,properties:{pages:{type:"array",items:schema}},required:["pages"]}}}})});
  if(!response.ok){
@@ -74,7 +74,9 @@ export async function POST(request:Request){
   const error=response.status===401?"OpenRouter authorization was rejected.":response.status===402?"Photo processing needs OpenRouter credits.":response.status===429?"Photo processing is temporarily rate limited.":"The first look failed.";
   return json({error,upstreamStatus:response.status,upstreamCode},502);
  }
- const payload=await response.json() as {choices?:Array<{message?:{content?:string|Array<{type?:string;text?:string}>}}>},messageContent=payload.choices?.[0]?.message?.content,outputText=typeof messageContent==="string"?messageContent:Array.isArray(messageContent)?messageContent.map(part=>part.text||"").join(""):"";
+ const payload=await response.json() as HostedProviderMetadata & {choices?:Array<{message?:{content?:string|Array<{type?:string;text?:string}>}}>};
+ if(routing.provider&&!hostedProviderEvidence(payload))return json({error:"The photo-processing response did not confirm the expected provider and model.",upstreamCode:"provider_mismatch"},502);
+ const messageContent=payload.choices?.[0]?.message?.content,outputText=typeof messageContent==="string"?messageContent:Array.isArray(messageContent)?messageContent.map(part=>part.text||"").join(""):"";
  if(!outputText)return json({error:"The first look returned nothing."},422);
  try{
   const parsed=JSON.parse(outputText) as {pages?:unknown[]};

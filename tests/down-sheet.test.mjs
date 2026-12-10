@@ -775,7 +775,6 @@ test("photo scan review validates fleet numbers and safely merges repeated rows"
   assert.ok(route.includes('"google/gemini-2.5-flash"'));
   assert.ok(route.includes("https://openrouter.ai/api/v1/chat/completions"));
   assert.ok(route.includes('response_format:{type:"json_schema"'));
-  assert.ok(route.includes('"Cache-Control":"no-store"'));
   assert.ok(route.includes("OpenRouter credits"));
   assert.ok(route.includes("OpenRouter authorization was rejected"));
 });

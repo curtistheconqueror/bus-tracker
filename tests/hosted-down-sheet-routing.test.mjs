@@ -2,30 +2,33 @@ import assert from "node:assert/strict";
 import {register} from "node:module";
 import test from "node:test";
 import {createHash} from "node:crypto";
-import {hostedDownSheetRouting,scanConfidenceSchema} from "../src/lib/scan/hosted-down-sheet-routing.ts";
+import {hostedDownSheetRouting,readHostedDownSheetMode,scanConfidenceSchema} from "../src/lib/scan/hosted-down-sheet-routing.ts";
 import {fixturePng} from "../scripts/hosted-scan-probe-fixtures.mjs";
 import {checkProbeResult} from "../scripts/hosted-scan-probe.mjs";
 import {reviewScannedRows,scannedLineGaps} from "../src/lib/down-sheet/down-sheet-scan-import.ts";
 import {normalizePaperPages,paperVerdict} from "../src/lib/scan/paper-identify.ts";
 
-const haikuRoute={HOSTED_DOWN_SHEET_ROUTE:"haiku-5.5-vertex-global"};
+const haikuMode="haiku-5.5-vertex-global";
 const haikuProvider={only:["google-vertex/global"],allow_fallbacks:false,require_parameters:true,data_collection:"deny",zdr:true};
 const mockEnvSymbol=Symbol.for("fleetstep.test.scan.env");
 
 test("the Haiku route is explicit and strictly pinned",()=>{
-  for(const env of [{},{HOSTED_DOWN_SHEET_ROUTE:"haiku-5.5"},{HOSTED_DOWN_SHEET_ROUTE:"off"}]){
-    const routing=hostedDownSheetRouting(env,"operator-model");
+  for(const [binding,kind] of [[undefined,"off"],[null,"off"],["","off"],["off","off"],["null","invalid"],["undefined","invalid"],[{},"invalid"],[" ","invalid"],["probe:expired","invalid"],[haikuMode+" ","invalid"]]){
+    const mode=readHostedDownSheetMode(binding);
+    assert.equal(mode.kind,kind);
+    const routing=hostedDownSheetRouting("operator-model",mode.kind==="live");
     assert.deepEqual(routing,{model:"operator-model"});
     assert.deepEqual(scanConfidenceSchema(routing),{type:"number",minimum:0,maximum:1});
   }
-  const routing=hostedDownSheetRouting(haikuRoute,"operator-model");
+  assert.equal(readHostedDownSheetMode(haikuMode).kind,"live");
+  const routing=hostedDownSheetRouting("operator-model",true);
   assert.deepEqual(routing,{model:"anthropic/claude-haiku-5.5",provider:haikuProvider});
   assert.deepEqual(scanConfidenceSchema(routing),{type:"number",description:"Confidence from 0 to 1, inclusive."});
 });
 
 test("the original scan routes use the pinned strict schemas and reject unusable or truncated pages",async()=>{
   register("./fixtures/hosted-scan-loader.mjs",import.meta.url);
-  const env={OPENROUTER_API_KEY:"fixture-only",...haikuRoute};
+  const env={OPENROUTER_API_KEY:"fixture-only",HOSTED_DOWN_SHEET_MODE:haikuMode};
   globalThis[mockEnvSymbol]=env;
   const originalFetch=globalThis.fetch;
   let reply, calls=[];
@@ -43,10 +46,25 @@ test("the original scan routes use the pinned strict schemas and reject unusable
       for(let index=1;index<=files;index++)form.append("photos",new File([String(index)],"page-"+index+".jpg",{type:"image/jpeg"}));
       return new Request("http://127.0.0.1/fixture",{method:"POST",body:form});
     };
-    assert.equal((await scan(request(0))).status,400);
+    const checkRoute=(response,status,mode,reader)=>{
+      assert.equal(response.status,status);
+      assert.equal(response.headers.get("X-FleetStep-Scan-Mode"),mode);
+      assert.equal(response.headers.get("X-FleetStep-Scan-Route"),reader);
+      assert.equal(response.headers.get("Cache-Control"),"no-store");
+    };
+    for(const route of [identify,scan]){
+      for(const [binding,mode,reader] of [[undefined,"off","legacy"],[null,"off","legacy"],["","off","legacy"],["off","off","legacy"],["null","invalid","legacy"],[haikuMode,"live",haikuMode]]){
+        env.HOSTED_DOWN_SHEET_MODE=binding;
+        env.HOSTED_DOWN_SHEET_ROUTE=haikuMode;
+        for(const staleProbe of [undefined,null,"","null",`0000000000000:${"a".repeat(64)}`,`${Date.now()+60000}:${"a".repeat(64)}`]){
+          env.HOSTED_DOWN_SHEET_PROBE=staleProbe;
+          checkRoute(await route(request(0)),400,mode,reader);
+        }
+      }
+    }
     assert.equal(calls.length,0);
     const pages=[{page:1,document:"down-sheet",confidence:.98},{page:2,document:"down-sheet",confidence:.97}];
-    const respond=(content,finish_reason="stop")=>{reply={choices:[{finish_reason,message:{content:JSON.stringify(content)}}]}};
+    const respond=(content,finish_reason="stop")=>{reply={id:"gen-fixture",model:"anthropic/claude-haiku-5.5",provider:"Google",choices:[{finish_reason,message:{content:JSON.stringify(content)}}]}};
     respond({pages});
     assert.deepEqual(await (await identify(request(2))).json(),{pages});
     for(const confidence of [-.01,1.01,"0.99",null,undefined]){
@@ -80,19 +98,35 @@ test("the original scan routes use the pinned strict schemas and reject unusable
     }
     respond({rows:[row]},"length");
     assert.equal((await scan(request())).status,422);
+    for(const [route,content] of [[identify,{pages}],[scan,{rows:[row]}]]){
+      for(const metadata of [{provider:"Anthropic"},{model:"unexpected-model"},{id:undefined},null]){
+        respond(content);
+        reply=metadata===null?null:{...reply,...metadata};
+        const mismatch=await route(request());
+        checkRoute(mismatch,502,"live",haikuMode);
+        assert.equal((await mismatch.json()).upstreamCode,"provider_mismatch");
+      }
+    }
     const before=calls.length;
-    globalThis.fetch=async(...args)=>{
-      calls.push(args);
+    globalThis.fetch=async(_url,options)=>{
+      calls.push(JSON.parse(options.body));
       return Response.json({error:{code:404}},{status:404});
     };
-    assert.equal((await scan(request())).status,502);
-    assert.equal(calls.length,before+1,"the pinned route is attempted once");
+    for(const [binding,mode,reader,model] of [[haikuMode,"live",haikuMode,"anthropic/claude-haiku-5.5"],["off","off","legacy","google/gemini-2.5-flash"]]){
+      env.HOSTED_DOWN_SHEET_MODE=binding;
+      for(const route of [identify,scan]){
+        const failure=await route(request());
+        checkRoute(failure,502,mode,reader);
+        assert.equal((await failure.json()).upstreamStatus,404);
+        assert.equal(calls.at(-1).model,model);
+      }
+    }
+    assert.equal(calls.length,before+4,"each request is attempted once");
 
     globalThis.fetch=async(_url,options)=>{
       calls=JSON.parse(options.body);
       return Response.json(reply);
     };
-    delete env.HOSTED_DOWN_SHEET_ROUTE;
     env.DOWN_SHEET_SCAN_MODEL="keep-existing-model";
     respond({rows:[row]});
     assert.equal((await scan(request())).status,200);
@@ -128,11 +162,12 @@ test("the original scan routes use the pinned strict schemas and reject unusable
       return Response.json(reply);
     };
     assert.equal((await scan(probeRequest())).status,404,"default off");
-    env.HOSTED_DOWN_SHEET_PROBE=`${Date.now()-10000}:${digest}`;
+    env.HOSTED_DOWN_SHEET_MODE=`probe:${Date.now()-10000}:${digest}`;
     assert.equal((await scan(probeRequest())).status,404,"expired credential");
-    env.HOSTED_DOWN_SHEET_PROBE=`${Date.now()+86400000}:${digest}`;
+    env.HOSTED_DOWN_SHEET_MODE=`probe:${Date.now()+86400000}:${digest}`;
     assert.equal((await scan(probeRequest())).status,404,"long-lived credential");
-    env.HOSTED_DOWN_SHEET_PROBE=`${Date.now()+60000}:${digest}`;
+    env.HOSTED_DOWN_SHEET_MODE=`probe:${Date.now()+60000}:${digest}`;
+    for(const route of [identify,scan])checkRoute(await route(request(0)),400,"probe","legacy");
     assert.equal((await scan(probeRequest([first,second],"b".repeat(64)))).status,404);
     const changed=Buffer.from(second);changed[80]^=1;
     for(const images of [[first,changed],[second,first],[first],[first,first],[first,second,first]]){
@@ -141,9 +176,8 @@ test("the original scan routes use the pinned strict schemas and reject unusable
     assert.equal((await scan(probeRequest([first,second],token,"reject arbitrary text"))).status,400);
     assert.equal(probeCalls,0);
     respond({rows:fixtureRows});
-    Object.assign(reply,{id:"gen-fixture",model:"anthropic/claude-haiku-5.5",provider:"Google"});
     const result=await scan(probeRequest());
-    assert.equal(result.status,200);
+    checkRoute(result,200,"probe","synthetic-probe");
     const payload=await result.json();
     assert.equal(checkProbeResult(payload).rows,4);
     assert.throws(()=>checkProbeResult({...payload,rows:payload.rows.toReversed()}));
@@ -163,11 +197,18 @@ test("the original scan routes use the pinned strict schemas and reject unusable
     const untouched=await scan(probeRequest([changed],null));
     assert.equal(calls.model,"keep-existing-model","ordinary uploads still use the original reader");
     assert.equal(Object.hasOwn(await untouched.json(),"probe"),false);
+    respond({pages});
+    checkRoute(await identify(request(2)),200,"probe","legacy");
+    assert.equal(calls.model,"keep-identify-model");
 
-    Object.assign(env,haikuRoute);
-    assert.equal((await scan(probeRequest([changed],null))).status,200);
-    assert.equal(calls.model,"keep-existing-model","the probe binding takes precedence over a simultaneous live switch");
-    delete env.HOSTED_DOWN_SHEET_PROBE;
+    env.HOSTED_DOWN_SHEET_MODE=haikuMode;
+    env.HOSTED_DOWN_SHEET_PROBE=`${Date.now()+60000}:${digest}`;
+    const beforeDisabledProbe=probeCalls;
+    assert.equal((await scan(probeRequest())).status,404,"live mode rejects the old probe even if its binding remains");
+    assert.equal(probeCalls,beforeDisabledProbe);
+    respond({rows:fixtureRows});
+    checkRoute(await scan(probeRequest([changed],null)),200,"live",haikuMode);
+    assert.deepEqual(calls.provider,haikuProvider);
     const heat=(await import("../app/api/heat-sheet-scan/route.ts")).POST;
     const sweep=(await import("../app/api/sweep-scan/route.ts")).POST;
     for(const [route,document] of [[heat,"heat"],[sweep,"ventra"]]){
