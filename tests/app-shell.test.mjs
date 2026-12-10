@@ -106,7 +106,7 @@ test("installs and caches an offline app shell", async () => {
   assert.match(worker, /cacheAppShell/);
   assert.match(worker, /html\.matchAll/);
   assert.match(worker, /request\.mode === "navigate"/);
-  assert.match(worker, /caches\.match\("\/"\)/);
+  assert.match(worker, /cache\.match\(cacheKey\("\/"\)\)/);
   assert.match(worker, /\/fixed-repairs/);
 });
 
@@ -1086,12 +1086,18 @@ test("the offline shell install is all-or-nothing", async () => {
     network-first and caches each page as somebody visits it online, so the
     hole closes for pages they walk to and never for the ones they do not —
     and the ones they do not are the entire reason this file exists. */
- const install=async(failing,notOk=[])=>{
-  const listeners={},store=new Map();
+ const install=async(failing,notOk=[],failWrite=false)=>{
+  const previousName="pace-bus-tracker-shell-previous";
+  const previousPages=new Map([["/",{label:"old home"}],["/incidents",{label:"old incidents"}]]);
+  const listeners={},store=new Map([[previousName,previousPages]]);
   const cacheApi={
    open:async name=>{if(!store.has(name))store.set(name,new Map());const held=store.get(name);
-    return {put:async(key,value)=>held.set(typeof key==="string"?key:key.url,value),keys:async()=>[...held.keys()]}},
-   keys:async()=>[...store.keys()],delete:async name=>store.delete(name),match:async()=>undefined,
+    return {put:async(key,value)=>{
+     if(failWrite&&key.endsWith("/incidents"))throw new DOMException("Injected cache write failure","QuotaExceededError");
+     held.set(key,value);
+    },match:async key=>held.get(key)}},
+   keys:async()=>[...store.keys()],delete:async name=>store.delete(name),
+   match:async key=>[...store.values()].find(cache=>cache.has(key))?.get(key),
   };
   let activated=false;
   const worker={addEventListener:(type,fn)=>{listeners[type]=fn},skipWaiting:async()=>{activated=true},
@@ -1100,7 +1106,7 @@ test("the offline shell install is all-or-nothing", async () => {
   const fetchStub=async target=>{
    const url=typeof target==="string"?target:target.url;
    if(failing.includes(url))throw new TypeError("Failed to fetch");
-   if(notOk.includes(url))return {ok:false,clone(){return this},async text(){return ""}};
+   if(notOk.includes(url))return {ok:false,status:503,clone(){return this},async text(){return ""}};
    /* A real Response body reads ONCE, so the stub has to refuse a second read
       or it protects nothing: an earlier version returned a fresh object from
       clone() and a mutant that dropped the .clone() call entirely still
@@ -1114,10 +1120,15 @@ test("the offline shell install is all-or-nothing", async () => {
   new Function("self","caches","fetch","Request",src)(worker,cacheApi,fetchStub,FakeRequest);
   let waited=null;
   listeners.install({waitUntil:promise=>{waited=promise}});
-  let failed=false;
-  try{await waited}catch{failed=true}
+  let error;
+  try{await waited}catch(reason){error=reason}
   const held=store.get(cacheName);
-  return {failed,activated,pages:held?[...held.keys()].filter(key=>!key.startsWith("/assets")&&!key.includes(".")):[]};
+  const pages=held?[...held.keys()].map(key=>key.replace(/^\/\.fleetstep-cache\/[^/]+/,""))
+   .filter(key=>!key.startsWith("/assets")&&!key.includes(".")):[];
+  // The v7 worker's navigation fallback searched all caches by request path.
+  const legacyShopTalk=await cacheApi.match("/shop-talk")||await cacheApi.match("/");
+  return {failed:Boolean(error),error,activated,pages,legacyShopTalk,
+   previousPages:[...(store.get(previousName)?.keys()??[])]};
  };
 
  /* Same harness, but the named pages answer with ok:false instead of throwing. */
@@ -1134,19 +1145,64 @@ test("the offline shell install is all-or-nothing", async () => {
   const partial=await install(failing);
   assert.equal(partial.failed,true,failing.length+" unreachable page(s) fails the install, so the browser retries");
   assert.equal(partial.activated,false,"and no worker activates holding a partial shell");
+  assert.deepEqual(partial.pages,[],"the existing worker cannot see staged pages from a failed install");
  }
 
- /* A NON-OK RESPONSE IS NOT A THROWN FETCH, and this file does not treat it
-    like one: `if(!page.ok)return` skips the page and the install still
-    resolves. So the all-or-nothing property above holds for a connection that
-    drops and NOT for a 503, a 404 mid-deploy, or a captive portal. Pinned
-    here as the behaviour that is actually in the file, rather than asserted
-    away — and raised in docs/PUBLISH_NEXT.md, because a portal answering 200
-    with a login page would have that page cached AS a core page, which is a
-    worse outcome than a gap and is Curtis's call to fix. */
- const notOk=await installNotOk(["/shop-talk"]);
- assert.equal(notOk.failed,false,"a non-ok page does NOT fail the install today");
- assert.equal(notOk.pages.length,7,"and the worker activates holding seven of eight");
+ for(const path of ["/shop-talk","/incidents"]){
+  const notOk=await installNotOk([path]);
+  assert.equal(notOk.failed,true,"a non-OK required page fails the installation");
+  assert.equal(notOk.error?.message,"Could not cache required page "+path+" (HTTP 503)");
+  assert.equal(notOk.activated,false,"the incomplete shell cannot replace the previous one");
+  assert.deepEqual(notOk.pages,[],"a rejected HTTP response must leave no new pages in Cache Storage");
+  assert.deepEqual(notOk.previousPages,["/","/incidents"]);
+ }
+ const writeFailure=await install([],[],true);
+ assert.equal(writeFailure.error?.name,"QuotaExceededError");
+ assert.equal(writeFailure.activated,false);
+ assert.ok(writeFailure.pages.includes("/shop-talk"),"the staged page was actually written");
+ assert.equal(writeFailure.legacyShopTalk?.label,"old home","v7 cannot read the staged page");
+ assert.deepEqual(writeFailure.previousPages,["/","/incidents"]);
+ const optional=await installNotOk(["/favicon.svg"]);
+ assert.equal(optional.failed,false,"an optional asset can be fetched when the page needs it");
+ assert.equal(optional.activated,true);
+ assert.equal(optional.pages.length,8);
+});
+
+test("online responses do not wait for runtime cache writes", async () => {
+ const source=await readFile(new URL("../public/sw.js",import.meta.url),"utf8");
+ for(const [path,mode,destination] of [
+  ["/down-sheet","navigate","document"],
+  ["/offline-sheet-ocr-v1/worker.min.js","same-origin","script"],
+ ]){
+  let fetchEvent,finishWrite,markStarted,cacheKey;
+  const cacheWrite=new Promise(resolve=>{finishWrite=resolve});
+  const started=new Promise(resolve=>{markStarted=resolve});
+  const cache={match:async()=>undefined,put:async key=>{
+   cacheKey=key;
+   markStarted();
+   await cacheWrite;
+  }};
+  const self={location:{origin:"https://example.test"},addEventListener:(name,fn)=>{if(name==="fetch")fetchEvent=fn}};
+  new Function("self","caches","fetch",source)(self,{open:async()=>cache},async()=>new Response("online"));
+  let response,background,delivered=false,written=false;
+  fetchEvent({
+   request:{url:self.location.origin+path,method:"GET",mode,destination},
+   respondWith:task=>{response=task;task.then(()=>{delivered=true})},
+   waitUntil:task=>{background=task;task.then(()=>{written=true})},
+  });
+  try {
+   await started;
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(delivered,true,"a pending Cache Storage write cannot delay the online response");
+   assert.equal(written,false,"the worker remains alive until the cache write finishes");
+   assert.equal(await (await response).text(),"online");
+   assert.equal(cacheKey,"/.fleetstep-cache/pace-bus-tracker-shell-v9"+path);
+  } finally {
+   finishWrite();
+   await background;
+  }
+  assert.equal(written,true);
+ }
 });
 
 test("Escape closes the map layer that locked the page behind it", async () => {

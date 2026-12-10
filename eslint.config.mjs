@@ -31,6 +31,7 @@ const eslintConfig = defineConfig([
     "dist/**",
     "out/**",
     "build/**",
+    "public/offline-sheet-ocr-v1/**",
     "next-env.d.ts",
   ]),
 ]);

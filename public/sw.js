@@ -9,7 +9,13 @@
    cache-first and keep their NAMES across releases, unlike the hashed chunks.
    A new icon or a changed manifest under an unbumped name is a file the phone
    already holds and will never ask for again. */
-const CACHE_NAME = "pace-bus-tracker-shell-v7";
+const CACHE_NAME = "pace-bus-tracker-shell-v9";
+/* The previous worker uses CacheStorage.match across cache names. Give the
+   staged responses private keys so it cannot serve one before activation. */
+function cacheKey(input) {
+  const url = new URL(input, self.location.origin);
+  return "/.fleetstep-cache/" + CACHE_NAME + url.pathname + url.search;
+}
 /* The icons are here so a phone that first opens the app in a bay with no
    signal still has them, and because the fetch handler below serves anything
    in this list cache-first. */
@@ -30,7 +36,7 @@ const CORE_PAGES = ["/", "/down-sheet", "/defect-log", "/fixed-repairs", "/lists
 /* THE PAGE LOOP IS ALL-OR-NOTHING ON PURPOSE, and the asset loop below is not.
    That asymmetry reads like an oversight and is the thing holding this file up.
 
-   A rejected page fetch rejects this whole function, which rejects the install:
+   A rejected page fetch or non-OK status rejects the install:
    skipWaiting never runs, the worker never activates, and the browser tries
    again on the next load, because register() runs on every map load. So the
    worker only ever activates holding a COMPLETE shell. Soften it -- catch per
@@ -50,18 +56,19 @@ const CORE_PAGES = ["/", "/down-sheet", "/defect-log", "/fixed-repairs", "/lists
    pages was a bug. It is the price of atomicity, and atomicity is what makes
    an offline shell trustworthy. Reverted. */
 async function cacheAppShell() {
-  const cache = await caches.open(CACHE_NAME);
   const assets = new Set(CORE_FILES);
-  await Promise.all(CORE_PAGES.map(async path => {
+  const pages = await Promise.all(CORE_PAGES.map(async path => {
     const page = await fetch(new Request(path, { cache: "reload" }));
-    if (!page.ok) return;
-    await cache.put(path, page.clone());
-    const html = await page.text();
+    if (!page.ok) throw new Error("Could not cache required page " + path + " (HTTP " + page.status + ")");
+    const html = await page.clone().text();
     for (const match of html.matchAll(/(?:href|src)="(\/assets\/[^"?#]+(?:\?[^"#]*)?)"/g)) assets.add(match[1]);
+    return [path, page];
   }));
+  const cache = await caches.open(CACHE_NAME);
+  await Promise.all(pages.map(([path, page]) => cache.put(cacheKey(path), page)));
   await Promise.allSettled([...assets].map(async url => {
     const response = await fetch(url, { cache: "reload" });
-    if (response.ok) await cache.put(url, response);
+    if (response.ok) await cache.put(cacheKey(url), response);
   }));
 }
 self.addEventListener("install", event => {
@@ -83,25 +90,40 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    event.respondWith((async () => {
+    respondAndCache(event, async cacheOnline => {
       try {
         const response = await fetch(request);
-        if (response.ok) (await caches.open(CACHE_NAME)).put(url.pathname, response.clone());
+        cacheOnline(url.pathname, response);
         return response;
       } catch {
-        return (await caches.match(url.pathname)) || (await caches.match("/")) || Response.error();
+        const cache = await caches.open(CACHE_NAME);
+        return (await cache.match(cacheKey(url.pathname))) || (await cache.match(cacheKey("/"))) || Response.error();
       }
-    })());
+    });
     return;
   }
 
-  if (["script", "style", "image", "font"].includes(request.destination) || CORE_FILES.includes(url.pathname)) {
-    event.respondWith((async () => {
-      const cached = await caches.match(request);
+  if (["script", "style", "image", "font"].includes(request.destination) || CORE_FILES.includes(url.pathname)
+      || url.pathname.startsWith("/offline-sheet-ocr-v1/")) {
+    respondAndCache(event, async cacheOnline => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(cacheKey(request.url));
       if (cached) return cached;
       const response = await fetch(request);
-      if (response.ok) (await caches.open(CACHE_NAME)).put(request, response.clone());
+      cacheOnline(request.url, response);
       return response;
-    })());
+    });
   }
 });
+
+function respondAndCache(event, read) {
+  let write;
+  const response = read((url, online) => {
+    if (!online.ok) return;
+    const copy = online.clone();
+    write = caches.open(CACHE_NAME).then(cache => cache.put(cacheKey(url), copy)).catch(() => {});
+  });
+  event.respondWith(response);
+  // Let online delivery proceed while keeping the worker alive for the cache write.
+  event.waitUntil(response.then(() => write, () => {}));
+}
