@@ -38,6 +38,17 @@ function confidenceOf(value:unknown):number{
  return typeof value==="number"&&Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;
 }
 
+export function validatedPaperIdentification(payload:unknown,count:number){
+ const pages=(payload as {pages?:unknown[]}|null)?.pages;
+ const checked=Array.isArray(pages)?pages.map(item=>{
+  const record=item as {page?:unknown;confidence?:unknown}|null;
+  const confidence=record?.confidence;
+  return typeof confidence==="number"&&Number.isFinite(confidence)&&confidence>=0&&confidence<=1
+   ?item:{page:record?.page,document:"other",confidence:0};
+ }):[];
+ return normalizePaperPages({pages:checked},count).map(({page,kind,confidence})=>({page,document:kind,confidence}));
+}
+
 /* One entry per photo that was SENT, in order, whatever came back. A page the
    answer skipped is "other" at zero; an answer for a page that was never sent
    is dropped; if a page is answered twice the first answer stands. */

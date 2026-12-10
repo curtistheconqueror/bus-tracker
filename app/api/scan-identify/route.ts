@@ -1,5 +1,5 @@
 import {PAPER_MAX_PHOTOS} from "@/src/lib/scan/paper-kinds";
-import {PAPER_DOCUMENT_VALUES,paperIdentifyPrompt} from "@/src/lib/scan/paper-identify";
+import {PAPER_DOCUMENT_VALUES,paperIdentifyPrompt,validatedPaperIdentification} from "@/src/lib/scan/paper-identify";
 import {hostedDownSheetRouting,scanConfidenceSchema} from "@/src/lib/scan/hosted-down-sheet-routing";
 
 export const runtime="edge";
@@ -76,5 +76,8 @@ export async function POST(request:Request){
  }
  const payload=await response.json() as {choices?:Array<{message?:{content?:string|Array<{type?:string;text?:string}>}}>},messageContent=payload.choices?.[0]?.message?.content,outputText=typeof messageContent==="string"?messageContent:Array.isArray(messageContent)?messageContent.map(part=>part.text||"").join(""):"";
  if(!outputText)return json({error:"The first look returned nothing."},422);
- try{const parsed=JSON.parse(outputText) as {pages?:unknown[]};return json({pages:Array.isArray(parsed.pages)?parsed.pages:[]})}catch{return json({error:"The first look could not be understood."},502)}
+ try{
+  const parsed=JSON.parse(outputText) as {pages?:unknown[]};
+  return json({pages:routing.provider?validatedPaperIdentification(parsed,files.length):Array.isArray(parsed.pages)?parsed.pages:[]});
+ }catch{return json({error:"The first look could not be understood."},502)}
 }

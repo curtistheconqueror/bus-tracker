@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import {registerHooks} from "node:module";
+import {register} from "node:module";
 import test from "node:test";
 import {createHash} from "node:crypto";
 import {hostedDownSheetRouting,scanConfidenceSchema} from "../src/lib/scan/hosted-down-sheet-routing.ts";
 import {fixturePng} from "../scripts/hosted-scan-probe-fixtures.mjs";
 import {checkProbeResult} from "../scripts/hosted-scan-probe.mjs";
 import {reviewScannedRows,scannedLineGaps} from "../src/lib/down-sheet/down-sheet-scan-import.ts";
+import {normalizePaperPages,paperVerdict} from "../src/lib/scan/paper-identify.ts";
 
 const haikuRoute={HOSTED_DOWN_SHEET_ROUTE:"haiku-5.5-vertex-global"};
 const haikuProvider={only:["google-vertex/global"],allow_fallbacks:false,require_parameters:true,data_collection:"deny",zdr:true};
 const mockEnvSymbol=Symbol.for("fleetstep.test.scan.env");
-const envModule="data:text/javascript,export const env=globalThis[Symbol.for('fleetstep.test.scan.env')]";
 
 test("the Haiku route is explicit and strictly pinned",()=>{
   for(const env of [{},{HOSTED_DOWN_SHEET_ROUTE:"haiku-5.5"},{HOSTED_DOWN_SHEET_ROUTE:"off"}]){
@@ -24,11 +24,7 @@ test("the Haiku route is explicit and strictly pinned",()=>{
 });
 
 test("the original scan routes use the pinned strict schemas and reject unusable or truncated pages",async()=>{
-  const hooks=registerHooks({resolve(specifier,context,next){
-    if(specifier==="cloudflare:workers")return {url:envModule,shortCircuit:true};
-    if(specifier.startsWith("@/"))return next(new URL("../"+specifier.slice(2)+".ts",import.meta.url).href,context);
-    return next(specifier,context);
-  }});
+  register("./fixtures/hosted-scan-loader.mjs",import.meta.url);
   const env={OPENROUTER_API_KEY:"fixture-only",...haikuRoute};
   globalThis[mockEnvSymbol]=env;
   const originalFetch=globalThis.fetch;
@@ -53,11 +49,23 @@ test("the original scan routes use the pinned strict schemas and reject unusable
     const respond=(content,finish_reason="stop")=>{reply={choices:[{finish_reason,message:{content:JSON.stringify(content)}}]}};
     respond({pages});
     assert.deepEqual(await (await identify(request(2))).json(),{pages});
+    for(const confidence of [-.01,1.01,"0.99",null,undefined]){
+      respond({pages:[pages[0],{...pages[1],confidence}]});
+      const identified=await (await identify(request(2))).json();
+      assert.deepEqual(identified.pages,[pages[0],{page:2,document:"other",confidence:0}]);
+      const verdict=paperVerdict(normalizePaperPages(identified,2));
+      assert.equal(verdict.why,"unplaced");
+      assert.deepEqual(verdict.choices.find(choice=>choice.kind==="down-sheet").send,[1,2]);
+    }
+    respond({pages:[{...pages[0],confidence:0},{...pages[1],confidence:1}]});
+    assert.deepEqual((await (await identify(request(2))).json()).pages.map(page=>page.confidence),[0,1]);
+    respond({pages:[pages[0]]});
+    assert.deepEqual((await (await identify(request(2))).json()).pages[1],{page:2,document:"other",confidence:0});
     const row={pageNumber:1,lineNumber:"05",busNumber:"90011",reason:"ABS warning",assignedTo:"",
       category:"Brakes",repair:"ABS warning",section:"Pending",shift:"1st",operationalStatus:"out",confidence:.95,reviewNote:""};
     respond({rows:[row]});
     assert.deepEqual(await (await scan(request())).json(),{rows:[row]});
-    for(const [call,name,imageCount] of [[calls[0],"paper_identify",2],[calls[1],"down_sheet_scan",1]]){
+    for(const [call,name,imageCount] of [[calls[0],"paper_identify",2],[calls.at(-1),"down_sheet_scan",1]]){
       assert.equal(call.model,"anthropic/claude-haiku-5.5");
       assert.deepEqual(call.provider,haikuProvider);
       assert.equal(call.messages[0].content.filter(part=>part.type==="image_url").length,imageCount);
@@ -171,6 +179,5 @@ test("the original scan routes use the pinned strict schemas and reject unusable
   } finally {
     globalThis.fetch=originalFetch;
     delete globalThis[mockEnvSymbol];
-    hooks.deregister();
   }
 });
