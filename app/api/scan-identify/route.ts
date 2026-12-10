@@ -1,5 +1,6 @@
 import {PAPER_MAX_PHOTOS} from "@/src/lib/scan/paper-kinds";
 import {PAPER_DOCUMENT_VALUES,paperIdentifyPrompt} from "@/src/lib/scan/paper-identify";
+import {hostedDownSheetRouting,scanConfidenceSchema} from "@/src/lib/scan/hosted-down-sheet-routing";
 
 export const runtime="edge";
 
@@ -40,7 +41,6 @@ const pageSchema={
  properties:{
   page:{type:"integer"},
   document:{type:"string",enum:[...PAPER_DOCUMENT_VALUES]},
-  confidence:{type:"number",minimum:0,maximum:1},
  },
  required:["page","document","confidence"],
 };
@@ -64,7 +64,9 @@ export async function POST(request:Request){
  const images=await Promise.all(files.map(async(file,index)=>({imageUrl:`data:${file.type};base64,${arrayBufferToBase64(await file.arrayBuffer())}`,page:index+1})));
  const content:Record<string,unknown>[]=[{type:"text",text:paperIdentifyPrompt()}];
  for(const image of images){content.push({type:"text",text:`PAGE ${image.page}`});content.push({type:"image_url",image_url:{url:image.imageUrl}})}
- const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json","HTTP-Referer":"https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site","X-Title":"Fleet Maintenance Bus Tracker"},body:JSON.stringify({model:runtimeEnv.SCAN_IDENTIFY_MODEL||runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash",messages:[{role:"user",content}],response_format:{type:"json_schema",json_schema:{name:"paper_identify",strict:true,schema:{type:"object",additionalProperties:false,properties:{pages:{type:"array",items:pageSchema}},required:["pages"]}}}})});
+ const routing=hostedDownSheetRouting(runtimeEnv,runtimeEnv.SCAN_IDENTIFY_MODEL||runtimeEnv.DOWN_SHEET_SCAN_MODEL||"google/gemini-2.5-flash");
+ const schema={...pageSchema,properties:{...pageSchema.properties,confidence:scanConfidenceSchema(routing)}};
+ const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json","HTTP-Referer":"https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site","X-Title":"Fleet Maintenance Bus Tracker"},body:JSON.stringify({...routing,messages:[{role:"user",content}],response_format:{type:"json_schema",json_schema:{name:"paper_identify",strict:true,schema:{type:"object",additionalProperties:false,properties:{pages:{type:"array",items:schema}},required:["pages"]}}}})});
  if(!response.ok){
   const detail=await response.text();let upstreamCode="";
   try{const parsed=JSON.parse(detail) as {error?:{code?:string|number;type?:string}};upstreamCode=String(parsed.error?.code||parsed.error?.type||"")}catch{}
