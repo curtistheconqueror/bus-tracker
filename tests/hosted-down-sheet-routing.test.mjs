@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 import test from "node:test";
+import {createHash} from "node:crypto";
 import {hostedDownSheetRouting,scanConfidenceSchema} from "../src/lib/scan/hosted-down-sheet-routing.ts";
+import {fixturePng} from "../scripts/hosted-scan-probe-fixtures.mjs";
+import {checkProbeResult} from "../scripts/hosted-scan-probe.mjs";
+import {reviewScannedRows,scannedLineGaps} from "../src/lib/down-sheet/down-sheet-scan-import.ts";
 
 const haikuRoute={HOSTED_DOWN_SHEET_ROUTE:"haiku-5.5-vertex-global"};
 const haikuProvider={only:["google-vertex/global"],allow_fallbacks:false,require_parameters:true,data_collection:"deny",zdr:true};
@@ -93,7 +97,69 @@ test("the original scan routes use the pinned strict schemas and reject unusable
     assert.equal(calls.model,"keep-identify-model");
     assert.equal(Object.hasOwn(calls,"provider"),false);
 
+    const token="a".repeat(64);
+    const digest=createHash("sha256").update(token).digest("hex");
+    const first=fixturePng(0),second=fixturePng(1);
+    const fixtureRows=[
+      {...row,pageNumber:1,lineNumber:"01",busNumber:"99011",reason:"Brake warning"},
+      {...row,pageNumber:1,lineNumber:"02",busNumber:"99012",reason:"Door stuck"},
+      {...row,pageNumber:2,lineNumber:"04",busNumber:"99023",reason:"A-21"},
+      {...row,pageNumber:2,lineNumber:"05",busNumber:"99024",reason:"ABS warning"},
+    ];
+    const probeRequest=(images=[first,second],header=token,notes="")=>{
+      const form=new FormData();
+      for(const image of images)form.append("photos",new File([image],"page.png",{type:"image/png"}));
+      if(notes)form.append("notes",notes);
+      return new Request("http://127.0.0.1/fixture",{method:"POST",body:form,
+        headers:header===null?{}:{"X-FleetStep-Scan-Probe":header}});
+    };
+    let probeCalls=0;
+    globalThis.fetch=async(_url,options)=>{
+      probeCalls++;
+      calls=JSON.parse(options.body);
+      return Response.json(reply);
+    };
+    assert.equal((await scan(probeRequest())).status,404,"default off");
+    env.HOSTED_DOWN_SHEET_PROBE=`${Date.now()-10000}:${digest}`;
+    assert.equal((await scan(probeRequest())).status,404,"expired credential");
+    env.HOSTED_DOWN_SHEET_PROBE=`${Date.now()+86400000}:${digest}`;
+    assert.equal((await scan(probeRequest())).status,404,"long-lived credential");
+    env.HOSTED_DOWN_SHEET_PROBE=`${Date.now()+60000}:${digest}`;
+    assert.equal((await scan(probeRequest([first,second],"b".repeat(64)))).status,404);
+    const changed=Buffer.from(second);changed[80]^=1;
+    for(const images of [[first,changed],[second,first],[first],[first,first],[first,second,first]]){
+      assert.equal((await scan(probeRequest(images))).status,400);
+    }
+    assert.equal((await scan(probeRequest([first,second],token,"reject arbitrary text"))).status,400);
+    assert.equal(probeCalls,0);
+    respond({rows:fixtureRows});
+    Object.assign(reply,{id:"gen-fixture",model:"anthropic/claude-haiku-5.5",provider:"Google"});
+    const result=await scan(probeRequest());
+    assert.equal(result.status,200);
+    const payload=await result.json();
+    assert.equal(checkProbeResult(payload).rows,4);
+    assert.throws(()=>checkProbeResult({...payload,rows:payload.rows.toReversed()}));
+    assert.throws(()=>checkProbeResult({...payload,rows:[...payload.rows,{...row,busNumber:"99018"}]}));
+    assert.throws(()=>checkProbeResult({...payload,rows:[{...payload.rows[0],reason:"Different reason"},...payload.rows.slice(1)]}));
+    assert.deepEqual(calls.provider,haikuProvider);
+    assert.equal(calls.max_tokens,2400);
+    assert.deepEqual(calls.messages[0].content.filter(part=>part.type==="image_url")
+      .map(part=>Buffer.from(part.image_url.url.split(",")[1],"base64")),[first,second]);
+    const fleet=fixtureRows.map(({busNumber})=>({id:"b"+busNumber,n:busNumber}));
+    const reviewed=reviewScannedRows(payload.rows,fleet);
+    assert.deepEqual(reviewed.map(({pageNumber,busNumber,selected})=>[pageNumber,busNumber,selected]),
+      fixtureRows.map(({pageNumber,busNumber})=>[pageNumber,busNumber,true]));
+    assert.deepEqual(scannedLineGaps(payload.rows),[3]);
+    reply.provider="Anthropic";
+    assert.equal((await scan(probeRequest())).status,502,"wrong provider cannot pass");
+    const untouched=await scan(probeRequest([changed],null));
+    assert.equal(calls.model,"keep-existing-model","ordinary uploads still use the original reader");
+    assert.equal(Object.hasOwn(await untouched.json(),"probe"),false);
+
     Object.assign(env,haikuRoute);
+    assert.equal((await scan(probeRequest([changed],null))).status,200);
+    assert.equal(calls.model,"keep-existing-model","the probe binding takes precedence over a simultaneous live switch");
+    delete env.HOSTED_DOWN_SHEET_PROBE;
     const heat=(await import("../app/api/heat-sheet-scan/route.ts")).POST;
     const sweep=(await import("../app/api/sweep-scan/route.ts")).POST;
     for(const [route,document] of [[heat,"heat"],[sweep,"ventra"]]){
