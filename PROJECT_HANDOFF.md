@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-10
+Updated: 2026-12-23
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 224 (application release 237)
-Live feature checkpoint: commit 4741ffcd08186069aaa827c7c258f0bf4a296273
+Live release: Sites Version 225 (application release 238)
+Live feature checkpoint: commit 754b21e11deca87ebbfd3f3d417c05bc9f39f23f
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 225 / application release 238 adds an icon-only, borderless circular arrow beside Live Defect Feed. One tap clears search and date filtering, restores all buses, and preserves Detailed/Compact, saved records, and the existing Undo behavior. It does not reload the page or contact the backend. No schema or environment change.
+
+Local lint, build and all 531 tests passed on the exact source tree, including synthetic Chromium checks at 320 and 390 px with Undo visible. The production Defect Log route and its changed JS asset returned HTTP 200, and that asset matched the local build byte for byte. Down Sheet and Fixed Repairs also returned 200. Physical iPhone behavior was not verified; no production records were changed.
+
+Deployment `appgdep_6b2c3ad0f5908191b8fd4976251f5e95` succeeded at 2026-12-23 21:19:18.940722 UTC. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_d4ce44fe516c819193493ef894224cd4`, environment revision 13. Immediate rollback is Sites 224 / application 237 at `4741ffcd08186069aaa827c7c258f0bf4a296273`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_0652f59a2248819195713159b47d31ae` (keep revision 13 and the map-aware Shop Cloud trigger). See [release record](docs/RELEASES.md#sites-225--application-238---2026-12-23).
+
+### Previous publication — Sites 224 / application 237
 
 Sites Version 224 / application release 237 restored hosted Down Sheet photo scanning on 2026-12-10. Scan Sheet identifies both photos, and the Down Sheet reader processes each page for the existing review and Confirm workflow. Sites uses `HOSTED_DOWN_SHEET_MODE=haiku-5.5-vertex-global` in environment revision 13. OpenRouter is pinned to Claude Haiku 5.5 on `google-vertex/global` with zero data retention required and provider fallback disabled.
 

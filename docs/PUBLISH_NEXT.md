@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 237 is live as Sites Version 224,
-deployed 2026-12-10 04:17:50.246616 UTC from 4741ffcd08186069aaa827c7c258f0bf4a296273.
+**STATUS: NONE PENDING.** Application release 238 is live as Sites Version 225,
+deployed 2026-12-23 21:19:18.940722 UTC from 754b21e11deca87ebbfd3f3d417c05bc9f39f23f.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is `sites-v222` / application 236 at `11ed751fee5fe67e0a825c8add141111ae38abaa`.
-Use the key-only environment verified on the rollback deployment at revision 11, with both old scanner flags absent. Keep the map-aware trigger when rolling back.
+Previous-live rollback is `sites-v224` / application 237 at `4741ffcd08186069aaa827c7c258f0bf4a296273`.
+Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-224--application-237---2026-12-10).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-225--application-238---2026-12-23).
 
 ## Remaining device checks
+
+On a physical phone, search for a bus, then tap the new circular arrow beside Live Defect Feed. Verify all buses return, the view preference remains and the page does not reload. Do not edit live records.
 
 Use isolated synthetic data to open Fixed Repairs, choose This bus, then simulate a new completed repair arriving. Verify it does not enter the open selection. If a selected repair changes, verify Copy and Share stay blocked until the dialog is reopened. Do not send or change actual shop records to verify.
 

@@ -4,9 +4,10 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 224 / application release 237 | Live | 4741ffcd08186069aaa827c7c258f0bf4a296273 | Restores hosted Down Sheet photo scanning through the pinned Claude Haiku 5.5 route. |
+| 225 / application release 238 | Live | 754b21e11deca87ebbfd3f3d417c05bc9f39f23f | Icon-only reset restores all buses in Live Defect Feed without a reload. |
+| 224 / application release 237 | Previous live; immediate rollback | 4741ffcd08186069aaa827c7c258f0bf4a296273 | Restores hosted Down Sheet photo scanning through the pinned Claude Haiku 5.5 route. |
 | 223 / scanner verification | Superseded | cb9661de185b5aafff5ae674105a42d3352adca9 | The gated synthetic probe passed. Ordinary routing was unsuccessful and Sites 222 was restored. |
-| 222 / application release 236 | Previous live; immediate rollback | 11ed751fee5fe67e0a825c8add141111ae38abaa | Fixed Repairs share selection stays stable during sync and blocks export of changed entries. |
+| 222 / application release 236 | Previous live; rollback | 11ed751fee5fe67e0a825c8add141111ae38abaa | Fixed Repairs share selection stays stable during sync and blocks export of changed entries. |
 | 221 / application release 235 | Previous live; rollback | c2508f9a4ba72707602b63d7cd060254e8057375 | Top-fifteen Quick Search without repeated frequency wording. |
 | 220 / application release 234 | Previous live; rollback | f467125e5ba29447f63a15f1a77bd87569804fac | Top-ten Quick Search; selected Fixed Repairs sharing with part numbers and compact Undo. |
 | 219 / application release 233 | Previous live; rollback | 07932689aa475d1b63706b68fd9b3dde2c1ba6c9 | Per-bus estimated work on Defect Log cards and Focus; average estimated work per displayed bus at the top. |
@@ -522,3 +523,11 @@ Native deployment `appgdep_6b11e961dad081918f0d71caef03eda9` succeeded; saved ve
 - [Exact-head CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/48469318624) passed. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/87#pullrequestreview-6273642467) completed its review. Its private-Worker CLI follow-up remains open. The review also called out the interval between public activation and the ordinary synthetic smoke test. That smoke test completed successfully for this deployment.
 - The live retry used the authenticated two-image probe, then ordinary Identify and two individual page reads in live mode. The ordinary path returned all four expected synthetic rows, reasons and page order, and excluded the crossed-out row. Local build and lint passed with 531 tests, including Chrome. The separate phone-size browser test used synthetic photos and mocked provider results to verify the existing review, removal preview, Cancel and Confirm, and a failed second page. Production verification used synthetic photos only and made no record writes. No migration.
 - Immediate rollback is `sites-v222`, Sites 222 / application 236 at `11ed751fee5fe67e0a825c8add141111ae38abaa`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_64fffb2b95cc81919e1c0612f6a75750`. Rollback deployment `appgdep_6b1a231e80d48191a0b67a42befdab14` succeeded with the key-only environment at revision 11. Use the original `OPENROUTER_API_KEY` with all scanner mode/flag bindings absent. This restores the prior app baseline, whose retired Gemini reader remains unavailable. Keep the map-aware Shop Cloud trigger.
+
+
+## Sites 225 / application 238 - 2026-12-23
+
+- Source `754b21e11deca87ebbfd3f3d417c05bc9f39f23f`. The Live Defect Feed circular arrow is a borderless 44 px tap target; it clears search and date selection, restores all buses, and preserves view preference and Undo. No data writes, schema migration, hosting change, or full-page reload.
+- Deployment `appgdep_6b2c3ad0f5908191b8fd4976251f5e95` succeeded at 2026-12-23 21:19:18.940722 UTC. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_d4ce44fe516c819193493ef894224cd4`, unchanged environment revision 13. Archive SHA-256 `482f15194314433b6d614ae9bfa2335c44eb88aea7ba262ca9e787512ec4da47`.
+- Exact source tree passed lint, build, all 531 tests, including Chromium at 320/390 px with Undo, and diff checks. Production Defect Log, Down Sheet and Fixed Repairs returned 200; served Defect Log JS matches build byte-for-byte. Physical iPhone untested; no real shop records edited.
+- Immediate rollback: `sites-v224` / Sites 224 / application 237 at `4741ffcd08186069aaa827c7c258f0bf4a296273`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_0652f59a2248819195713159b47d31ae`. Preserve environment revision 13 and map-aware Shop Cloud trigger.
