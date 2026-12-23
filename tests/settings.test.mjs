@@ -190,7 +190,8 @@ test("Fixed Repairs is a fourth offline workflow with carried defect data and ed
      absolute there, it covered that box (review, release 210). On a phone it
      takes the title's corner and the title keeps clear of it. */
   assert.match(defectCss,/\.feed-title button\.feed-undo\{position:static;order:1/);
-  assert.match(defectCss,/@media\(max-width:760px\)\{\.feed-title button\.feed-undo\{position:absolute;top:4px;right:12px;margin:0\}\.feed-title\.with-undo>span>b:first-child\{max-width:calc\(100% - 128px\)\}\}/);
+  assert.match(defectCss,/\.feed-title\.with-undo>span\{grid-template-columns:minmax\(0,1fr\) 116px 44px\}/);
+  assert.match(defectCss,/\.feed-title button\.feed-undo\{position:absolute;top:14px;right:61px;margin:0\}/);
   assert.match(defectCss,/@media\(max-width:760px\)\{\.log-controls\{grid-template-columns:minmax\(0,1fr\) 82px 48px/);
   assert.match(fixedCss,/\.fixed-header nav\{[^}]*grid-template-columns:repeat\(auto-fit/,
     "the column count must not encode how many pages exist — repeat(6) hid the gear when an eighth page arrived");

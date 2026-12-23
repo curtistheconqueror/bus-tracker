@@ -1801,7 +1801,21 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
 .feed-title{position:relative}
 .feed-title button.feed-undo{position:static;order:1;flex:none;width:auto;height:34px;min-height:34px;display:inline-flex;align-items:center;gap:5px;margin:0 12px 0 auto;padding:0 10px;border:1px solid var(--log-accent,#0b64bd);border-radius:7px;background:var(--log-surface,#fff);color:var(--log-accent,#0b64bd);font-size:11px;font-weight:900;letter-spacing:.4px;box-shadow:none}
 .feed-title button.feed-undo .feed-icon{width:16px;height:16px}
-@media(max-width:760px){.feed-title button.feed-undo{position:absolute;top:4px;right:12px;margin:0}.feed-title.with-undo>span>b:first-child{max-width:calc(100% - 128px)}}
+
+/* Restore the full feed without reloading the app or changing saved settings.
+   The icon is visually unboxed, with a full 44px touch target. The title
+   and counts retain separate rows, including with the transient Undo action. */
+.feed-title>span{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;column-gap:4px;row-gap:0;min-width:0}
+.feed-title>span>b:first-child{grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere}
+.feed-title>span>small{grid-column:1/-1;grid-row:2}
+.feed-title button.feed-refresh{grid-column:-2/-1;grid-row:1;display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;min-height:44px;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--log-accent,#0b64bd);box-shadow:none;touch-action:manipulation}
+.feed-title button.feed-refresh .feed-icon{width:24px;height:24px;stroke:currentColor}
+.feed-title button.feed-refresh:focus-visible{outline:2px solid var(--log-accent,#0b64bd);outline-offset:-3px;border-radius:5px}
+@media(max-width:760px){
+ .feed-title>span{align-items:center}
+ .feed-title.with-undo>span{grid-template-columns:minmax(0,1fr) 116px 44px}
+ .feed-title button.feed-undo{position:absolute;top:14px;right:61px;margin:0}
+}
 @media(max-width:460px){.feed-title .feed-view-row button,.feed-title .feed-view-row .feed-window-pick{font-size:11px;letter-spacing:0}}
 /* Narrow phones: the worded buttons' side padding comes down to 2px. With two
    icons in the row DETAILED overran its edge by 2px at 360 - measured - and

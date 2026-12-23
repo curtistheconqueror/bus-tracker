@@ -203,7 +203,29 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   }`);
   await wait(label(".feed-estimate:not(.feed-estimate-average)","3h ESTIMATED"));
   assert.equal(await evalPage(exists(".feed-estimate-average")),false,"one bus is not given a duplicate average");
+  // The unboxed feed refresh is an ALL shortcut, not an app reload. Its real
+  // click must restore both cards without writing the board or preferences.
+  const beforeFeedRefresh=await evalPage('({board:localStorage.getItem("pace-board-v1"),time:performance.timeOrigin})');
+  const refreshSelector='.feed-title button.feed-refresh';
+  const checkRefreshGeometry=async()=>{
+   assert.ok(await evalPage(`{
+    const button=document.querySelector(${q(refreshSelector)}),rect=button.getBoundingClientRect(),style=getComputedStyle(button);
+    const title=document.querySelector(".feed-title>span>b").getBoundingClientRect();
+    const count=document.querySelector(".feed-title>span>small").getBoundingClientRect();
+    const undo=document.querySelector(".feed-undo")?.getBoundingClientRect();
+    rect.width>=44&&rect.height>=44&&style.backgroundColor==="rgba(0, 0, 0, 0)"&&style.borderTopWidth==="0px"&&
+    rect.left>=title.right&&rect.bottom<=count.top&&(!undo||undo.right<=rect.left)&&document.documentElement.scrollWidth<=innerWidth;
+   }`),"refresh must be icon-only and clear of the title, counts, and Undo");
+  };
+  await checkRefreshGeometry();
+  await click(refreshSelector);
+  await wait(label(".feed-estimate:not(.feed-estimate-average)","5h ESTIMATED"));
+  assert.equal(await evalPage('document.querySelector(".log-search input").value'),"");
+  assert.ok(await evalPage(exists(".log-card-group:has(button[title='Focus bus 99002'])")));
+  assert.equal(await evalPage('document.querySelector("button[aria-label=\'Compact cards\']").getAttribute("aria-pressed")'),"true");
+  assert.deepEqual(await evalPage('({board:localStorage.getItem("pace-board-v1"),time:performance.timeOrigin})'),beforeFeedRefresh);
   await viewport(390,844,true);
+  await checkRefreshGeometry();
   await seed(fleet);
   await pick(".feed-view-row button","DETAILED");
   const seededAt=await evalPage("performance.timeOrigin");
@@ -298,6 +320,10 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    before!==value
   }`);
   await setNote("Synthetic notes-only save");
+  await checkRefreshGeometry();
+  await viewport(320,844,true);
+  await checkRefreshGeometry();
+  await viewport(390,844,true);
   assert.equal(await storedNote(),"Synthetic notes-only save");
   assert.equal(await roundTrip(null),true);
   await evalPage("window.alert=message=>{window.testUndoAlert=message}");
