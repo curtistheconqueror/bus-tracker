@@ -4,8 +4,9 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 226 / application release 239 | Live | 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27 | Custom multi-bus Defects Logged sharing with an independent quality-gate recheck. |
-| 225 / application release 238 | Previous live; immediate rollback | 754b21e11deca87ebbfd3f3d417c05bc9f39f23f | Icon-only reset restores all buses in Live Defect Feed without a reload. |
+| 227 / application release 239 (incremental) | Live | e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f | Common relocation destinations first; clearer shared location picker. No new app version. |
+| 226 / application release 239 | Previous live; immediate rollback | 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27 | Custom multi-bus Defects Logged sharing with an independent quality-gate recheck. |
+| 225 / application release 238 | Previous live; rollback | 754b21e11deca87ebbfd3f3d417c05bc9f39f23f | Icon-only reset restores all buses in Live Defect Feed without a reload. |
 | 224 / application release 237 | Previous live; rollback | 4741ffcd08186069aaa827c7c258f0bf4a296273 | Restores hosted Down Sheet photo scanning through the pinned Claude Haiku 5.5 route. |
 | 223 / scanner verification | Superseded | cb9661de185b5aafff5ae674105a42d3352adca9 | The gated synthetic probe passed. Ordinary routing was unsuccessful and Sites 222 was restored. |
 | 222 / application release 236 | Previous live; rollback | 11ed751fee5fe67e0a825c8add141111ae38abaa | Fixed Repairs share selection stays stable during sync and blocks export of changed entries. |
@@ -542,3 +543,13 @@ Native deployment `appgdep_6b11e961dad081918f0d71caef03eda9` succeeded; saved ve
 - Deployment `appgdep_6b2d82af9a2c8191a85a09f1e448c246` succeeded at 2026-12-24 20:38:13.439436 UTC; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_1c35348642088191963cf52298e10cff`, environment revision 13 preserved. Local package SHA-256 `9ee718fdefd02ca1aba0d46a4a5e03c9d721d856b724a7220232fb1fbab7a8`.
 - Live Facility Map, Down Sheet, Defect Log, and Fixed Repairs returned HTTP 200. Defect Log asset `page-CHJcfuc6.js` matched local build SHA-256 `880718f3d229616e8598b624aed5026f4f290cbc6290a904e4572fdbd3f84fb1`. No live records modified.
 - Immediate rollback Sites 225 / application 238, commit `754b21e11deca87ebbfd3f3d417c05bc9f39f23f`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_d4ce44fe516c819193493ef894224cd4`. Preserve revision 13 and the map-aware Shop Cloud trigger.
+
+
+## Sites 227 / application 239 incremental — 2026-12-24
+
+- Source `e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f`; [PR #89](https://github.com/curtistheconqueror/bus-tracker/pull/89). User requested immediate publication as a small update without incrementing application release 239.
+- Shared location selector shows the six user-specified common destinations first, with 15px labels, separate availability and 46px radio rows; other destinations accessible under Other locations. Optional deferred location shares the same choices. No move on selection, existing explicit confirmation, capacity and storage safeguards retained. No production record edits or schema changes.
+- Local lint/build/diff and 536 tests passed (zero skips/failures), plus [GitHub CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51677418794). Synthetic Chromium verified phone and short landscape geometry, cancellation, full/current destination guards, accurate Bay 12 move, and unchanged repair/Down Sheet records. CodeRabbit auto-review skipped; physical iOS unverified.
+- Deployment `appgdep_6b2d9b8f4cb08191b073adda33ce0314` succeeded 2026-12-24 22:24:20.492022 UTC; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_f09d42f529b08191a121cb5d72f20ee1`, environment revision 13 preserved. Local package SHA-256 `29d417c21d48bbd13b4fa47a28884df04a3597e8b791e076c55ed97b3149b8a5`.
+- Four live routes returned HTTP 200. Exact JS `deferred-watch-b85K-b4c.js` SHA-256 `062afdca5c303cf08eff14698b09e70dcc17ce6e75e02eedfc948bae5eae5487`; CSS `index-DB5l3cpP.css` SHA-256 `91cbcae6329137e2bf09878f4d1bafd97db32eb0ca9a16dc766d473e54e04e0a` both byte-match local build.
+- Immediate rollback Sites 226 / application 239, source `22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_1c35348642088191963cf52298e10cff`. Retain environment revision 13 and the map-aware Shop Cloud trigger.

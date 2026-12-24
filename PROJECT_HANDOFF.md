@@ -4,8 +4,8 @@ Updated: 2026-12-24
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 226 (application release 239)
-Live feature checkpoint: commit 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27
+Live release: Sites Version 227 (application release 239, incremental update)
+Live feature checkpoint: commit e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f
 
 ## Read this first
 
@@ -23,6 +23,12 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 227 is an incremental update to application release 239 (the user explicitly requested no new application version). The shared location editor prioritizes CNG West, Trouble Bay 12, Trouble Bay 11, Main Garage bays 1–10, Tow/Staging and Brake Test, based on the user's stated common destinations. Larger, separate radio rows show available spaces and keep the other destinations accessible. Defect Log movement entry points and the shared Down Sheet mystery editor use the same picker; the optional deferred review uses the same order. Selecting a destination does not move the bus until confirmed. Current/full destinations are unavailable, and map slots, move rules, records, and environment are retained.
+
+[PR #89](https://github.com/curtistheconqueror/bus-tracker/pull/89), [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51677418794) and local lint/build/diff checks passed; all 536 tests passed (zero skips/failures). Synthetic Chromium checked 320×568, 390×844 and 667×375, cancellation, selected destination and unchanged repair/Down Sheet records. CodeRabbit auto-review skipped; physical iPhone behavior remains unverified. Live JS and CSS byte-match the tested build, and four live routes returned HTTP 200. Deployment `appgdep_6b2d9b8f4cb08191b073adda33ce0314` succeeded at 2026-12-24 22:24:20.492022 UTC. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_f09d42f529b08191a121cb5d72f20ee1`, unchanged environment revision 13. Immediate rollback is Sites 226 / application 239 at `22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_1c35348642088191963cf52298e10cff`; preserve revision 13 and the map-aware Shop Cloud trigger. See [release record](docs/RELEASES.md#sites-227--application-239-incremental---2026-12-24).
+
+### Previous publication — Sites 226 / application 239
 
 Sites Version 226 / application release 239 adds a searchable multi-bus picker to Defect Log → Share. Time filters seed the selection; eligible hand-logged buses from other dates can be added, left out, restored, or chosen from an empty list. Added buses explicitly include their eligible all-date defects, while ordinary time-filtered buses stay scoped. Reporter and unresolved/hand-logged restrictions remain. All three share formats use the displayed selection and one render timestamp. No record, schema, or environment change.
 
