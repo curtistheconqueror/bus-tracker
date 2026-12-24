@@ -237,7 +237,7 @@ test("the Mystery list is reached from the Down Sheet's quick filters, and the D
   assert.match(page,/aria-label="Share filtered bus list as text"/);
   /* The drawer's own cards read the same window the share does, so what is on
      screen and what gets pasted cannot disagree. */
-  assert.match(page,/quickFilterDefects\(bus,quickFilter,new Date\(\)\.toISOString\(\),quickFilterOptionsForBus\(bus\.id,quickFilterShareOptions\)\)/);
+  assert.match(page,/quickFilterDefects\(bus,quickFilter,quickFilterNowIso,quickFilterOptionsForBus\(bus\.id,quickFilterShareOptions\)\)/);
   assert.match(page,/current\.includes\(bus\.id\)\?\[\]:\[bus\.id\]/);
   assert.match(css,/\.quick-filter-defects\{/);
   assert.match(css,/\.quick-filter-share-actions button\{min-height:36px/);
@@ -7394,7 +7394,7 @@ test("the drawer resolves the shift itself, and only offers the chip when it did
  /* The boundary comes from the one clock the Down Sheet and the forecast use,
     so SHIFT means the same thing on all three — including the handover rule
     that gives 14:00 onward to the incoming crew. */
- assert.match(page,/const shiftNow=activeShift\(new Date\(\),shiftSettings\)/);
+ assert.match(page,/const shiftNow=activeShift\(quickFilterNow,shiftSettings\)/);
  assert.match(page,/readShiftSettings\(localStorage\)/,"the device's own edited hours, not just the defaults");
  assert.match(page,/shiftWindowText=shiftNow\?shiftLabel\(shiftNow\.key\)\+" · SINCE "\+shiftNow\.start/);
  /* The chip is offered only where a shift resolved. Both halves asserted: the
@@ -7483,8 +7483,8 @@ test("the drawer names whose list it is, and admits when it is not filtering by 
  assert.match(page,/myInitials=\(settings\.defaultInitials\|\|""\)\.trim\(\)\.toUpperCase\(\)/);
  assert.match(page,/loggedNarrow=\{initials:myInitials\}/);
  /* It reaches the counts, the ages, the drawn list and the share. */
- assert.match(page,/quickFilterBusIds\(fleet,key,new Date\(\)\.toISOString\(\),key==="logged"\?loggedNarrow:\{\}\)/);
- assert.match(page,/quickFilterDefects\(bus,"logged",new Date\(\)\.toISOString\(\),loggedNarrow\)/);
+ assert.match(page,/quickFilterBusIds\(fleet,key,quickFilterNowIso,key==="logged"\?loggedNarrow:\{\}\)/);
+ assert.match(page,/quickFilterDefects\(bus,"logged",quickFilterNowIso,loggedNarrow\)/);
  assert.match(page,/initials:quickFilter==="logged"\?myInitials:""/);
  /* THE HEADING NAMES THE PERSON, and drops the name when there is none —
     never claim a narrowing that is not being applied. */
@@ -8182,7 +8182,7 @@ test("DEFECTS LOGGED counts over a span somebody picks, and no other menu row ch
     already paid for five copies of one table. */
  assert.match(page,/const loggedAgeMinutes=\(bus:DefectLogFleetBus\)=>\{/);
  assert.match(page,/if\(quickFilter==="logged"\)return loggedAgeMinutes\(bus\);/);
- assert.equal(page.split("busLoggedMinutes(defects)").length-1,1,
+ assert.equal(page.split("busLoggedMinutes(defects,quickFilterNow)").length-1,1,
   "only one place reduces a bus to its newest report");
 
  /* THE TWO CONTROLS CANNOT DISAGREE. The drop-down sets the drawer's window
@@ -10589,4 +10589,23 @@ test("custom bus share combines a time window with explicit IDs without widening
  assert.deepEqual(quickFilterShareRows([base],eligible,["manual2"],true).map(bus=>bus.n),["18508"]);
  assert.deepEqual(quickFilterShareRows([base],eligible.filter(bus=>bus.id!=="manual"),["manual","manual2"]).map(bus=>bus.n),["20502","18508"],"stale or no longer eligible extras are not sent");
  assert.equal(JSON.stringify(fleet),snapshot,"no mutations to the board");
+});
+
+test("the share drawer uses the displayed clock even if a report crosses the filter cutoff before copy",async()=>{
+ const {quickFilterDefects,busLoggedMinutes}=await import("../src/lib/defects/quick-filters.ts");
+ const {withinTimeWindow}=await import("../src/lib/shared/time-window.ts");
+ const {quickFilterShareText,quickFilterShareHtml}=await import("../src/lib/defects/quick-filter-share.ts");
+ const renderTime=new Date("2026-12-24T20:00:00Z"),clickTime=new Date(renderTime.getTime()+2000);
+ const bus={id:"boundary",n:"99200",defects:[{id:"fresh",category:"Brakes",issue:"Boundary brake pull",state:"open",source:"defect-log",createdAt:new Date(renderTime.getTime()-3599000).toISOString()}]};
+ const options={now:renderTime.toISOString(),maxAgeMinutes:60};
+ const displayed=quickFilterDefects(bus,"logged",options.now,options);
+ assert.equal(withinTimeWindow(busLoggedMinutes(displayed,renderTime),"1h",null),true);
+ assert.match(quickFilterShareText("Defects Logged",[bus],"logged",options),/Boundary brake pull/);
+ assert.match(quickFilterShareHtml("Defects Logged",[bus],"logged",clickTime.toISOString(),options),/Boundary brake pull/);
+ assert.doesNotMatch(quickFilterShareText("Defects Logged",[bus],"logged",{...options,now:clickTime.toISOString()}),/Boundary brake pull/,"negative control proves the report crosses the cutoff");
+ const page=await readFile(new URL("../app/defect-log/page.tsx",import.meta.url),"utf8");
+ assert.match(page,/const quickFilterNow=new Date\(\),quickFilterNowIso=quickFilterNow\.toISOString\(\)/);
+ assert.match(page,/quickFilterShareOptions=\{now:quickFilterNowIso,maxAgeMinutes:quickFilterLineMaxAge/);
+ assert.match(page,/busLoggedMinutes\(defects,quickFilterNow\)/);
+ assert.match(page,/activeShift\(quickFilterNow,shiftSettings\)/);
 });

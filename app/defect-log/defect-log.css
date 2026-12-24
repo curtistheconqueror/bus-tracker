@@ -1942,3 +1942,11 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
 
 .share-bus-picker-title{display:block;min-width:0}
 @media(max-width:760px){.quick-filter-drawer[data-custom-share] .quick-filter-bus>span:nth-child(2) strong{font-size:11px}.quick-filter-drawer[data-custom-share] .quick-filter-bus>span:nth-child(2) small{font-size:10px}.quick-filter-drawer[data-custom-share] .quick-filter-bus>i{font-size:8px}}
+/* Short phone viewports cannot reserve a useful inner scroller after the
+   controls. Let the entire share drawer scroll in landscape/short screens,
+   rather than trapping bus rows in a 19px tall viewport. */
+@media(max-height:560px){
+ .quick-filter-drawer[data-custom-share]{overflow-y:auto;overscroll-behavior:contain}
+ .quick-filter-drawer[data-custom-share]>.quick-filter-head{flex:none}
+ .quick-filter-drawer[data-custom-share]>.quick-filter-results{flex:none;overflow:visible;min-height:44px}
+}

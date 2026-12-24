@@ -533,6 +533,22 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await pick(drawer+" .time-window-chip","1H");
    await click(drawer+" .quick-filter-add-row button:first-child");
    await wait(exists(picker+"[open]"));
+   await wait(`document.activeElement.matches("${picker} .share-bus-picker-head button")`);
+   await setSearch("99002");
+   await click(picker+' input[aria-label="Select bus 99002"]');
+   // Real native keyboard Escape cancels a draft, returning focus to the opener.
+   await call("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+   await call("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+   await wait(`!document.querySelector("${picker}")&&document.activeElement===document.querySelector("${drawer} .quick-filter-add-row button:first-child")`);
+   assert.equal(await evalPage(`document.querySelectorAll("${drawer} .quick-filter-bus-card").length`),1,"cancel must not add a bus");
+   await click(drawer+" .quick-filter-add-row button:first-child");
+   await wait(exists(picker+"[open]"));
+   assert.equal(await evalPage(`document.querySelectorAll("${picker} input:checked").length`),0,"cancelled draft must not leak into the next picker");
+   for(let i=0;i<8;i++){
+    await call("Input.dispatchKeyEvent",{type:"keyDown",key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+    await call("Input.dispatchKeyEvent",{type:"keyUp",key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+    assert.equal(await evalPage(`document.activeElement===document.body||document.querySelector("${picker}").contains(document.activeElement)`),true,"keyboard focus must not reach a background control");
+   }
    await setSearch("99002");
    await click(picker+' input[aria-label="Select bus 99002"]');
    await setSearch("9910");
@@ -542,6 +558,24 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await wait(label(drawer+" .quick-filter-head strong","3"));
    assert.equal(await evalPage(`document.querySelectorAll("${drawer} .quick-filter-bus-card:not(.left-out)").length`),3);
    assert.ok(await evalPage(`{const r=document.querySelector("${drawer} .quick-filter-results");r.scrollWidth<=r.clientWidth&&document.documentElement.scrollWidth<=innerWidth}`),"phone drawer fits");
+   // Actual hit-testing, not just DOM presence: the last row and share
+   // controls must be reachable at short mobile viewports and landscape.
+   for(const [width,height] of [[667,375],[320,480]]){
+    await viewport(width,height,true);
+    const sizes=await evalPage(`{const d=document.querySelector("${drawer}"),r=d.querySelector(".quick-filter-results");({drawerClient:d.clientHeight,drawerScroll:d.scrollHeight,drawerOverflow:getComputedStyle(d).overflowY,resultsClient:r.clientHeight,resultsScroll:r.scrollHeight,resultsOverflow:getComputedStyle(r).overflowY})}`);
+    assert.ok(sizes.resultsClient>=44||["auto","scroll"].includes(sizes.drawerOverflow),"the bus list must be usable by touch at "+width+"x"+height+": "+JSON.stringify(sizes));
+    for(const selector of [drawer+' [data-leave-out="share-extra2"]',drawer+' button[aria-label="Share filtered bus list as a page"]',drawer+" .quick-filter-add-row button:first-child"]){
+     const hit=await evalPage(`{const button=document.querySelector(${q(selector)});button.scrollIntoView({block:"center"});const r=button.getBoundingClientRect();const point=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);({reachable:!!point&&button.contains(point),x:r.left,y:r.top,w:r.width,h:r.height,screen:innerHeight})}`);
+     assert.ok(hit.reachable,selector+" must be reachable at "+width+"x"+height+": "+JSON.stringify(hit));
+    }
+    await click(drawer+" .quick-filter-add-row button:first-child");
+    await wait(exists(picker+"[open]"));
+    const modalSizes=await evalPage(`{const d=document.querySelector("${picker}"),r=d.querySelector(".share-bus-choices"),b=d.querySelector(".share-bus-picker-actions button");({choiceHeight:r.clientHeight,buttonBottom:b.getBoundingClientRect().bottom,screen:innerHeight})}`);
+    assert.ok(modalSizes.choiceHeight>=44&&modalSizes.buttonBottom<=modalSizes.screen,"picker list and action must fit at "+width+"x"+height+": "+JSON.stringify(modalSizes));
+    await click(picker+" .share-bus-picker-head button");
+    await wait(`!document.querySelector("${picker}")`);
+   }
+   await viewport(320,844,true);
    await evalPage(`Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.customCopy=text}}});Object.defineProperty(navigator,"share",{configurable:true,value:async value=>{if(value.text)window.customText=value.text;if(value.files)window.customPage=await value.files[0].text()}});Object.defineProperty(navigator,"canShare",{configurable:true,value:()=>true})`);
    await click(drawer+' button[aria-label="Copy filtered bus list"]');
    await wait("!!window.customCopy");
@@ -573,6 +607,32 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await click('button[aria-label="Share defects logged"]');
    assert.equal(await evalPage(`document.querySelectorAll("${drawer} .quick-filter-added-tag").length`),0);
    assert.equal(await evalPage(`localStorage.getItem("pace-board-v1")`),before,"sharing does not edit bus records");
+
+   /* When no native file sharing is available, the HTML is downloaded, not
+      copied. Guard the receipt, and ensure the clipboard remains untouched. */
+   await evalPage(`{window.customDownload=null;window.customCopy="untouched";Object.defineProperty(navigator,"canShare",{configurable:true,value:()=>false});const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download){window.customDownload=this.download;return}return click.call(this)};window.restoreAnchorClick=()=>{HTMLAnchorElement.prototype.click=click}}`);
+   await click(drawer+' button[aria-label="Share filtered bus list as a page"]');
+   await wait(`window.customDownload?.endsWith(".html")&&document.querySelector(".quick-filter-share-actions").textContent.includes("PAGE SAVED")`);
+   assert.equal(await evalPage("window.customCopy"),"untouched");
+   assert.equal(await evalPage(`document.querySelector(".quick-filter-share-actions").textContent.includes("COPIED!")`),false);
+   await evalPage("window.restoreAnchorClick()");
+
+   /* A row already displayed just inside the 1H cutoff must be exported with
+      its displayed defect even if the wall clock advances before clicking.
+      Freeze the test clock only after reload; changing it triggers no render. */
+   const boundary=Date.now()+60000;
+   const boundaryFleet=serializeFleetPayload([{id:"boundary-bus",n:"99200",s:"cng",l:"garage-12",defects:[{...item("boundary-defect","Boundary brake pull",5),createdAt:new Date(boundary-3599000).toISOString()}]}]);
+   await seed(boundaryFleet);
+   await wait(exists('.log-card-group:has(button[title="Focus bus 99200"])'));
+   await evalPage(`{const RealDate=Date;let at=${boundary};window.Date=new Proxy(RealDate,{construct:(target,args)=>Reflect.construct(target,args.length?args:[at]),apply:()=>new RealDate(at).toString(),get:(target,key)=>key==="now"?()=>at:Reflect.get(target,key)});window.advanceShareClock=ms=>at+=ms;window.restoreShareClock=()=>window.Date=RealDate;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.customCopy=text}}})}`);
+   await click('button[aria-label="Share defects logged"]');
+   await pick(drawer+" .time-window-chip","1H");
+   await wait(`document.querySelector(".quick-filter-results").textContent.includes("Boundary brake pull")`);
+   await evalPage("window.advanceShareClock(2000)");
+   await click(drawer+' button[aria-label="Copy filtered bus list"]');
+   await wait("!!window.customCopy");
+   assert.match(await evalPage("window.customCopy"),/99200[\s\S]*Boundary brake pull/,"rendered selection and copied content must use one timestamp");
+   await evalPage("window.restoreShareClock()");
    await evalPage(`{const settings=${q(settingsBefore)};if(settings===null)localStorage.removeItem("pace-defect-log-settings-v1");else localStorage.setItem("pace-defect-log-settings-v1",settings)}`);
   });
 
