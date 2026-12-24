@@ -4,8 +4,9 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 225 / application release 238 | Live | 754b21e11deca87ebbfd3f3d417c05bc9f39f23f | Icon-only reset restores all buses in Live Defect Feed without a reload. |
-| 224 / application release 237 | Previous live; immediate rollback | 4741ffcd08186069aaa827c7c258f0bf4a296273 | Restores hosted Down Sheet photo scanning through the pinned Claude Haiku 5.5 route. |
+| 226 / application release 239 | Live | 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27 | Custom multi-bus Defects Logged sharing with an independent quality-gate recheck. |
+| 225 / application release 238 | Previous live; immediate rollback | 754b21e11deca87ebbfd3f3d417c05bc9f39f23f | Icon-only reset restores all buses in Live Defect Feed without a reload. |
+| 224 / application release 237 | Previous live; rollback | 4741ffcd08186069aaa827c7c258f0bf4a296273 | Restores hosted Down Sheet photo scanning through the pinned Claude Haiku 5.5 route. |
 | 223 / scanner verification | Superseded | cb9661de185b5aafff5ae674105a42d3352adca9 | The gated synthetic probe passed. Ordinary routing was unsuccessful and Sites 222 was restored. |
 | 222 / application release 236 | Previous live; rollback | 11ed751fee5fe67e0a825c8add141111ae38abaa | Fixed Repairs share selection stays stable during sync and blocks export of changed entries. |
 | 221 / application release 235 | Previous live; rollback | c2508f9a4ba72707602b63d7cd060254e8057375 | Top-fifteen Quick Search without repeated frequency wording. |
@@ -531,3 +532,13 @@ Native deployment `appgdep_6b11e961dad081918f0d71caef03eda9` succeeded; saved ve
 - Deployment `appgdep_6b2c3ad0f5908191b8fd4976251f5e95` succeeded at 2026-12-23 21:19:18.940722 UTC. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_d4ce44fe516c819193493ef894224cd4`, unchanged environment revision 13. Archive SHA-256 `482f15194314433b6d614ae9bfa2335c44eb88aea7ba262ca9e787512ec4da47`.
 - Exact source tree passed lint, build, all 531 tests, including Chromium at 320/390 px with Undo, and diff checks. Production Defect Log, Down Sheet and Fixed Repairs returned 200; served Defect Log JS matches build byte-for-byte. Physical iPhone untested; no real shop records edited.
 - Immediate rollback: `sites-v224` / Sites 224 / application 237 at `4741ffcd08186069aaa827c7c258f0bf4a296273`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_0652f59a2248819195713159b47d31ae`. Preserve environment revision 13 and map-aware Shop Cloud trigger.
+
+
+## Sites 226 / application 239 — 2026-12-24
+
+- Source `22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27`; [PR #88](https://github.com/curtistheconqueror/bus-tracker/pull/88).
+- Defect Log → Share adds a searchable multi-bus picker, Clear list, and explicit added-bus all-date defects while preserving reporter/hand-logged/unresolved scope, time presets, Leave Out / Put Back, and all three export formats. No fleet writes, schema, or hosting changes.
+- Independent reviewers found three issues: aging between preview/export, falsely reporting an HTML download as Copied, and short landscape clipping. All corrected and re-gated. Local lint/build/diff and 534 tests passed (zero failures/skips), including synthetic browser checks of export consistency, untouched storage, native Escape/focus, 320×480 short and 667×375 landscape reachability. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51662517501) passed. CodeRabbit auto-review skipped; physical iPhone acceptance remains open.
+- Deployment `appgdep_6b2d82af9a2c8191a85a09f1e448c246` succeeded at 2026-12-24 20:38:13.439436 UTC; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_1c35348642088191963cf52298e10cff`, environment revision 13 preserved. Local package SHA-256 `9ee718fdefd02ca1aba0d46a4a5e03c9d721d856b724a7220232fb1fbab7a8`.
+- Live Facility Map, Down Sheet, Defect Log, and Fixed Repairs returned HTTP 200. Defect Log asset `page-CHJcfuc6.js` matched local build SHA-256 `880718f3d229616e8598b624aed5026f4f290cbc6290a904e4572fdbd3f84fb1`. No live records modified.
+- Immediate rollback Sites 225 / application 238, commit `754b21e11deca87ebbfd3f3d417c05bc9f39f23f`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_d4ce44fe516c819193493ef894224cd4`. Preserve revision 13 and the map-aware Shop Cloud trigger.

@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 225 (application release 238)
-Live feature checkpoint: commit 754b21e11deca87ebbfd3f3d417c05bc9f39f23f
+Live release: Sites Version 226 (application release 239)
+Live feature checkpoint: commit 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 226 / application release 239 adds a searchable multi-bus picker to Defect Log → Share. Time filters seed the selection; eligible hand-logged buses from other dates can be added, left out, restored, or chosen from an empty list. Added buses explicitly include their eligible all-date defects, while ordinary time-filtered buses stay scoped. Reporter and unresolved/hand-logged restrictions remain. All three share formats use the displayed selection and one render timestamp. No record, schema, or environment change.
+
+[PR #88](https://github.com/curtistheconqueror/bus-tracker/pull/88) received independent data and UI quality-gate review. Three reproduced findings (clock boundary mismatch, download falsely marked Copied, short landscape drawer clipping) were corrected and re-gated. Local lint, build, all 534 tests (zero skips/failures), and [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51662517501) passed. Synthetic browser checks verified exact share formats, untouched records, keyboard dismissal and focus restoration, and short/landscape control reachability. CodeRabbit automatic review skipped; physical iPhone keyboard/native share sheet remain unverified.
+
+Deployment `appgdep_6b2d82af9a2c8191a85a09f1e448c246` succeeded at 2026-12-24 20:38:13.439436 UTC. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_1c35348642088191963cf52298e10cff`, unchanged environment revision 13. Four live routes returned HTTP 200 and the changed Defect Log JS matched local build byte for byte. Immediate rollback is Sites 225 / application 238 at `754b21e11deca87ebbfd3f3d417c05bc9f39f23f`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_d4ce44fe516c819193493ef894224cd4`; keep revision 13 and the map-aware Shop Cloud trigger. See [release record](docs/RELEASES.md#sites-226--application-239---2026-12-24).
+
+### Previous publication — Sites 225 / application 238
 
 Sites Version 225 / application release 238 adds an icon-only, borderless circular arrow beside Live Defect Feed. One tap clears search and date filtering, restores all buses, and preserves Detailed/Compact, saved records, and the existing Undo behavior. It does not reload the page or contact the backend. No schema or environment change.
 

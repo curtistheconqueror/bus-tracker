@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 238 is live as Sites Version 225,
-deployed 2026-12-23 21:19:18.940722 UTC from 754b21e11deca87ebbfd3f3d417c05bc9f39f23f.
+**STATUS: NONE PENDING.** Application release 239 is live as Sites Version 226,
+deployed 2026-12-24 20:38:13.439436 UTC from 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is `sites-v224` / application 237 at `4741ffcd08186069aaa827c7c258f0bf4a296273`.
+Previous-live rollback is Sites 225 / application 238 at `754b21e11deca87ebbfd3f3d417c05bc9f39f23f`.
 Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-225--application-238---2026-12-23).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-226--application-239---2026-12-24).
 
 ## Remaining device checks
+
+On a physical iPhone, open Defect Log → Share, select Shift and Add buses, search/select multiple eligible bus numbers, leave one out and restore it, and clear the list. Verify preview/readability in portrait and landscape; cancel the native share sheet without sending production information. Actual iOS share-sheet and keyboard behavior remain unverified. Do not change live records.
 
 On a physical phone, search for a bus, then tap the new circular arrow beside Live Defect Feed. Verify all buses return, the view preference remains and the page does not reload. Do not edit live records.
 
