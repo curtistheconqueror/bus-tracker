@@ -511,6 +511,49 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   });
 
 
+  await t.test("Defect Log: common relocation choices are readable, safe and reachable",async()=>{
+   const {RELOCATION_AREAS}=await import("../src/lib/fleet/facility-areas.ts");
+   const initial=RELOCATION_AREAS["CNG EAST LOT"][0],target=RELOCATION_AREAS["TROUBLE BAY 12"][0];
+   const payload=serializeFleetPayload([{id:"move-test",n:"99130",s:"cng",l:initial,defects:[{...fixture,id:"move-test-defect",issue:"Synthetic relocation check"}]},
+    ...RELOCATION_AREAS["BRAKE TEST"].map((l,index)=>({id:"move-full-"+index,n:"9970"+index,s:"out",l,defects:[]}))
+   ]);
+   await viewport(320,568,true);
+   await seed(payload);
+   const opener='button[aria-label^="Facility location for bus 99130:"]';
+   await wait(`[...document.querySelectorAll(${q(opener)})].some(el=>el.getClientRects().length)`);
+   const original=await evalPage(`localStorage.getItem("pace-board-v1")`),downBefore=await evalPage(`localStorage.getItem("pace-down-sheet-v1")`);
+   const open=async()=>{await evalPage(`[...document.querySelectorAll(${q(opener)})].find(el=>el.getClientRects().length).click()`);await wait(exists(".mystery-move-modal"))};
+   const modal=".mystery-move-modal";
+   await open();
+   assert.deepEqual(await evalPage(`[...document.querySelectorAll("${modal} .relocation-picker > .relocation-group input")].map(el=>el.value)`),["CNG WEST LOT","TROUBLE BAY 12","TROUBLE BAY 11","MAIN GARAGE (BAYS 1-10)","TOW / STAGING","BRAKE TEST"]);
+   assert.ok(await evalPage(`document.querySelector("${modal} input[value='BRAKE TEST']").disabled`),"full destinations cannot be selected");
+   assert.equal(await evalPage(`document.querySelector("${modal} button[type=submit]").disabled`),true);
+   await click(modal+" .relocation-other summary");
+   await wait(`document.querySelector("${modal} .relocation-other").open`);
+   assert.equal(await evalPage(`document.querySelector("${modal} input[value='CNG EAST LOT']").disabled`),true,"current location cannot move the bus");
+   await click(modal+" input[value='BODY SHOP']");
+   assert.equal(await evalPage(`localStorage.getItem("pace-board-v1")`),original,"a destination tap does not move the bus");
+   await click(modal+" .mystery-move-actions button:first-child");
+   await wait(`!document.querySelector("${modal}")`);
+   assert.equal(await evalPage(`localStorage.getItem("pace-board-v1")`),original,"Cancel does not move the bus");
+   await open();
+   for(const [width,height] of [[320,568],[390,844],[667,375]]){
+    await viewport(width,height,true);
+    const geometry=await evalPage(`{const form=document.querySelector("${modal}"),body=form.querySelector(":scope > div"),row=form.querySelector(".relocation-option"),btn=form.querySelector("button[type=submit]");({bottom:btn.getBoundingClientRect().bottom,viewport:innerHeight,bodyHeight:body.clientHeight,font:parseFloat(getComputedStyle(row.querySelector(".relocation-option-name")).fontSize),rowHeight:row.getBoundingClientRect().height,overflow:body.scrollWidth>body.clientWidth})}`);
+    assert.ok(geometry.bottom<=geometry.viewport&&geometry.bodyHeight>44&&geometry.font>=15&&geometry.rowHeight>=44&&!geometry.overflow,JSON.stringify(geometry));
+   }
+   await viewport(390,844,true);
+   await click(modal+" input[value='TROUBLE BAY 12']");
+   assert.equal(await evalPage(`localStorage.getItem("pace-board-v1")`),original);
+   await click(modal+" button[type=submit]");
+   await wait(`!document.querySelector("${modal}")`);
+   const moved=await evalPage(`JSON.parse(localStorage.getItem("pace-board-v1")).buses.find(bus=>bus.id==="move-test")`);
+   assert.equal(moved.l,target);
+   assert.equal(moved.defects[0].id,"move-test-defect");
+   assert.equal(await evalPage(`localStorage.getItem("pace-down-sheet-v1")`),downBefore,"moving does not mutate the Down Sheet");
+   await wait(`[...document.querySelectorAll(${q(opener)})].some(el=>el.getAttribute("aria-label").includes("Trouble Bay 12"))`);
+  });
+
   await t.test("Defects Logged: add multiple buses across dates and share exactly the visible selection",async()=>{
    const at=minutes=>new Date(Date.now()-minutes*60000).toISOString();
    const item=(id,description,minutes,extra={})=>({...fixture,id,category:"Brakes",issue:description,details:"",createdAt:at(minutes),updatedAt:at(minutes),...extra});

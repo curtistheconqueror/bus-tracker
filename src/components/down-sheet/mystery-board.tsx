@@ -14,9 +14,11 @@
    The panel's styles live in `globals.css` for the same reason: it is the one
    stylesheet both pages load. */
 
-import {useEffect,useMemo,useState,type FormEvent} from "react";
+import {useEffect,useMemo,useRef,useState,type FormEvent,type KeyboardEvent} from "react";
 import {defectLabel,type StructuredDefect} from "@/src/lib/defects/repair-catalog";
-import {moveBusToArea,RELOCATION_AREAS,sectionForLocation} from "@/src/lib/fleet/facility-areas";
+import {moveBusToArea,sectionForLocation} from "@/src/lib/fleet/facility-areas";
+import {relocationChoices} from "@/src/lib/fleet/relocation-choices";
+import RelocationPicker from "@/src/components/shared/relocation-picker";
 import {lockPageScroll} from "@/src/lib/shared/scroll-lock";
 import {bay12AwarenessBusIds,mysteryBusIds} from "@/src/lib/fleet/mystery-buses";
 
@@ -50,10 +52,26 @@ export {mysteryLocationLabel};
    Defect Log's own bus cards open it for any bus and still say MYSTERY BUS;
    that predates the kicker.) */
 export function MysteryMoveModal<T extends {id:string;n:string;l:string}>({bus,fleet,move,close,kicker="MYSTERY BUS"}:{bus:T;fleet:T[];move:(area:string)=>boolean;close:()=>void;kicker?:string}){
- const [area,setArea]=useState(""),currentArea=sectionForLocation(bus.l),choices=Object.entries(RELOCATION_AREAS).map(([name,slots])=>({name,current:slots.includes(bus.l),open:slots.filter(slot=>!fleet.some(item=>item.l===slot)).length}));
- useEffect(()=>lockPageScroll("mystery-location-open"),[]);
- const submit=(event:FormEvent)=>{event.preventDefault();if(area&&move(area))close()};
- return <div className="shade mystery-move-shade" onMouseDown={event=>{if(event.target===event.currentTarget)close()}}><form className="mystery-move-modal" onSubmit={submit}><header className="mystery-move-head"><span><small>{kicker}</small><h2>Move Bus {bus.n}</h2></span><button type="button" onClick={close} aria-label="Close location editor">×</button></header><div><p><b>CURRENT LOCATION</b><span>{mysteryLocationLabel(bus.l)}</span></p><label>NEW FACILITY LOCATION<select autoFocus required value={area} onChange={event=>setArea(event.target.value)}><option value="">Choose a section</option>{choices.map(choice=><option value={choice.name} disabled={!choice.current&&!choice.open} key={choice.name}>{choice.name+(choice.current?" — CURRENT":choice.open?" — "+choice.open+" OPEN":" — FULL")}</option>)}</select></label><small>The bus moves to the first open space in that section. Its defects and Down Sheet membership are not changed.</small></div><footer className="mystery-move-actions"><button type="button" onClick={close}>CANCEL</button><button type="submit" disabled={!area||area===currentArea}>MOVE BUS</button></footer></form></div>;
+ const [area,setArea]=useState(""),currentArea=sectionForLocation(bus.l),choices=relocationChoices(fleet,bus.l);
+ const destination=[...choices.common,...choices.other].find(choice=>choice.name===area);
+ const canMove=Boolean(destination&&!destination.current&&destination.open>0&&area!==currentArea);
+ const formRef=useRef<HTMLFormElement>(null);
+ useEffect(()=>{
+  const previous=document.activeElement;
+  const unlock=lockPageScroll("mystery-location-open");
+  formRef.current?.querySelector<HTMLButtonElement>(".mystery-move-head button")?.focus({preventScroll:true});
+  return ()=>{unlock();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true})};
+ },[]);
+ const keyDown=(event:KeyboardEvent<HTMLFormElement>)=>{
+  if(event.key==="Escape"){event.preventDefault();event.stopPropagation();close();return}
+  if(event.key!=="Tab")return;
+  const focusable=Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled),input:not(:disabled),summary")).filter(item=>item.getClientRects().length>0);
+  const first=focusable[0],last=focusable[focusable.length-1];
+  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
+  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
+ };
+ const submit=(event:FormEvent)=>{event.preventDefault();if(canMove&&move(area))close()};
+ return <div className="shade mystery-move-shade" onMouseDown={event=>{if(event.target===event.currentTarget)close()}}><form ref={formRef} className="mystery-move-modal" onSubmit={submit} onKeyDown={keyDown} role="dialog" aria-modal="true" aria-label={"Move Bus "+bus.n}><header className="mystery-move-head"><span><small>{kicker}</small><h2>Move Bus {bus.n}</h2></span><button type="button" onClick={close} aria-label="Close location editor">×</button></header><div><p><b>CURRENT LOCATION</b><span>{mysteryLocationLabel(bus.l)}</span></p><RelocationPicker choices={choices} value={area} onChange={setArea}/><small>The bus moves to the first open space in that section. Its defects and Down Sheet membership are not changed.</small></div><footer className="mystery-move-actions"><button type="button" onClick={close}>CANCEL</button><button type="submit" disabled={!canMove}>MOVE BUS</button></footer></form></div>;
 }
 
 function unresolved(bus:MysteryBoardBus){return (bus.defects||[]).filter(defect=>defect.state!=="completed")}

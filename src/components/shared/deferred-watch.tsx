@@ -32,7 +32,9 @@ import {useEffect,useMemo,useState} from "react";
 import {DOWN_SHEET_STORAGE_KEY as DOWN_KEY,FLEET_STORAGE_KEY as FLEET_KEY,RECORDS_WRITTEN_EVENT,readDownSheetStorage,readFleetStorage,writeDownSheetStorageResult,writeFleetStorageResult} from "@/src/lib/storage/storage";
 import {defectLabel,deferredMinutesElapsed,normalizeDefects,repairCategoryLabel,type StructuredDefect} from "@/src/lib/defects/repair-catalog";
 import type {DefectLogDownEntry,DefectLogFleetBus} from "@/src/lib/defects/defect-log-sync";
-import {moveBusToArea,RELOCATION_AREAS,sectionForLocation} from "@/src/lib/fleet/facility-areas";
+import {moveBusToArea,RELOCATION_AREAS} from "@/src/lib/fleet/facility-areas";
+import {relocationChoices} from "@/src/lib/fleet/relocation-choices";
+import RelocationPicker from "@/src/components/shared/relocation-picker";
 import {locationLabel} from "@/src/lib/fleet/location-label";
 import {QUICK_FILTER_EVENT,quickFilterHref} from "@/src/lib/defects/quick-filters";
 import {deferredBadgeCounts,heldDeferredBuses} from "@/src/lib/defects/deferred-counts";
@@ -137,10 +139,10 @@ function DeferredReviewModal({bus,defect,alsoHeld,fleet,minutes,submit,dismiss}:
  const [action,setAction]=useState<ReviewAction>("keep");
  const [keepUntil,setKeepUntil]=useState("");
  const [location,setLocation]=useState("");
- const currentArea=sectionForLocation(bus.l);
- const choices=Object.entries(RELOCATION_AREAS).map(([name,slots])=>({name,current:slots.includes(bus.l),open:slots.filter(slot=>!fleet.some(item=>item.l===slot)).length}));
+ const choices=relocationChoices(fleet,bus.l);
  const submitForm=(event:React.FormEvent)=>{
   event.preventDefault();
+  if(location&&!([...choices.common,...choices.other].some(choice=>choice.name===location&&!choice.current&&choice.open>0))){alert("That destination is no longer open. Choose another location or leave the bus where it is.");return}
   if(action==="keep"){
    const iso=nextOccurrenceISO(keepUntil,new Date());
    if(!iso){alert("Choose a time to keep this bus deferred until.");return}
@@ -160,7 +162,7 @@ function DeferredReviewModal({bus,defect,alsoHeld,fleet,minutes,submit,dismiss}:
      <label className={action==="downsheet"?"selected":""}><input type="radio" name="deferred-review-action" checked={action==="downsheet"} onChange={()=>setAction("downsheet")}/><span><b>PUT ON DOWN SHEET</b><small>Escalates it — no longer held back quietly</small></span></label>
      <label className={action==="return"?"selected":""}><input type="radio" name="deferred-review-action" checked={action==="return"} onChange={()=>setAction("return")}/><span><b>RETURN TO SERVICE WITH DEFECTS</b><small>Bus goes back out, every repair on it stays open</small></span></label>
     </div>
-    <label className="deferred-review-location">LOCATION (OPTIONAL)<select value={location} onChange={event=>setLocation(event.target.value)}><option value="">Leave at {locationLabel(bus.l)}</option>{choices.map(choice=><option value={choice.name} disabled={!choice.current&&!choice.open} key={choice.name}>{choice.name+(choice.name===currentArea?" — CURRENT":choice.open?" — "+choice.open+" OPEN":" — FULL")}</option>)}</select></label>
+    <RelocationPicker choices={choices} value={location} onChange={setLocation} optional currentLabel={locationLabel(bus.l)}/>
    </div>
    <footer className="actions deferred-review-actions"><button type="button" onClick={dismiss}>ASK ME LATER</button><span/><button type="submit" className="save">CONFIRM</button></footer>
   </form>

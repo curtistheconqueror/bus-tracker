@@ -2747,3 +2747,24 @@ test("the quick view is placed by arithmetic, and the arithmetic keeps it on scr
  assert.match(page, /\},\[quick,position\.placed,bus\.defects,bus\.pendingRepair\]\);/,
   "a fresh request to measure must re-run the effect, which is what onFocus needs");
 });
+
+test("relocation picker prioritizes common destinations without changing the facility inventory",async()=>{
+ const {relocationChoices,COMMON_RELOCATION_AREAS}=await import("../src/lib/fleet/relocation-choices.ts");
+ const {RELOCATION_AREAS}=await import("../src/lib/fleet/facility-areas.ts");
+ const priority=["CNG WEST LOT","TROUBLE BAY 12","TROUBLE BAY 11","MAIN GARAGE (BAYS 1-10)","TOW / STAGING","BRAKE TEST"];
+ const b11=RELOCATION_AREAS["TROUBLE BAY 11"][0],b12=RELOCATION_AREAS["TROUBLE BAY 12"][0];
+ const fleet=[{id:"moving",l:b11},...RELOCATION_AREAS["BRAKE TEST"].map((l,index)=>({id:"full"+index,l})),{id:"occupying",l:b12}];
+ const before=JSON.stringify(fleet);
+ const choices=relocationChoices(fleet,b11),all=[...choices.common,...choices.other];
+ assert.deepEqual([...COMMON_RELOCATION_AREAS],priority);
+ assert.deepEqual(choices.common.map(item=>item.name),priority);
+ assert.equal(all.length,Object.keys(RELOCATION_AREAS).length);
+ assert.equal(new Set(all.map(item=>item.name)).size,all.length);
+ assert.deepEqual(all.map(item=>item.name).sort(),Object.keys(RELOCATION_AREAS).sort());
+ assert.equal(choices.common[2].current,true);
+ assert.equal(choices.common[1].current,false);
+ assert.equal(choices.common[1].open,RELOCATION_AREAS["TROUBLE BAY 12"].length-1);
+ assert.equal(choices.common[5].open,0);
+ assert.match(choices.common[3].label,/Bays 1–10/);
+ assert.equal(JSON.stringify(fleet),before);
+});
