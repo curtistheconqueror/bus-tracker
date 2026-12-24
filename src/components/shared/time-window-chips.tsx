@@ -26,8 +26,10 @@ export type TimeWindowChoice={key:TimeWindowKey;label:string;minutes:number};
    being wrong costs a scroll. These two lists are buses nobody has ruled on
    yet, and a window silently restored from yesterday would open the board
    already hiding them. It resets to ALL every time the page loads. */
-export default function TimeWindowChips({value,onChange,hidden,label,windows=TIME_WINDOWS}:{
- value:TimeWindowKey;
+export default function TimeWindowChips({value,onChange,hidden,label,windows=TIME_WINDOWS,caption="SHOW",showHidden=true}:{
+ value:TimeWindowKey|null;
+ caption?:string;
+ showHidden?:boolean;
  onChange:(value:TimeWindowKey)=>void;
  /* How many rows the window is holding back right now. */
  hidden:number;
@@ -39,7 +41,7 @@ export default function TimeWindowChips({value,onChange,hidden,label,windows=TIM
  windows?:readonly TimeWindowChoice[];
 }){
  return <div className="time-window-chips" role="group" aria-label={"Filter "+label+" by how recent"}>
-  <small>SHOW</small>
+  <small>{caption}</small>
   {/* `item`, not `window`: the two boards that draw this both carry a comment
       saying the global must not be shadowed, and a rule that holds in two
       files and not the third is not a rule. */}
@@ -56,7 +58,7 @@ export default function TimeWindowChips({value,onChange,hidden,label,windows=TIM
       there. A row with no stamp at all is held back by every narrowed window
       too, and it is not older than anything; it has no age. Calling it old
       would be a small lie on the one line whose job is to be trusted. */}
-  {hidden>0&&<button type="button" className="time-window-hidden" onClick={()=>onChange("all")}
+  {showHidden&&hidden>0&&<button type="button" className="time-window-hidden" onClick={()=>onChange("all")}
    aria-label={"Show all — "+hidden+" hidden by this window"}>{hidden} HIDDEN · SHOW ALL</button>}
  </div>;
 }

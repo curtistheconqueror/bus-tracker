@@ -53,6 +53,7 @@ import {defectEstimateMinutes,openDefectsEstimateMinutes} from "@/src/lib/defect
 import {formatRepairTime} from "@/src/lib/down-sheet/repair-time-estimates";
 import HoldBoard,{HoldBadge} from "@/src/components/fleet/hold-board";
 import {heldBusCount,isHeld,setBusHold} from "@/src/lib/fleet/bus-hold";
+import AddShareBuses from "./_components/add-share-buses";
 import TimeWindowChips from "@/src/components/shared/time-window-chips";
 import {TIME_WINDOWS,TIME_WINDOWS_WITH_SHIFT,timeWindowLabel,timeWindowMinutes,withinTimeWindow,type TimeWindowKey} from "@/src/lib/shared/time-window";
 import {FEED_WINDOWS,defectWithinFeedWindow,feedWindowRange,feedWindowUnresolved,feedWindowUnresolvedNote,type FeedWindowKey} from "@/src/lib/defects/feed-window";
@@ -64,7 +65,7 @@ import {lockPageScroll} from "@/src/lib/shared/scroll-lock";
    deferred quick-filter drawer, and two copies of that form would drift. */
 import {MysteryMoveModal} from "@/src/components/down-sheet/mystery-board";
 import {candidateBusNumbers,resolveBusNumberList} from "@/src/lib/fleet/bus-number-resolver";
-import {quickFilterCanLeaveOut,quickFilterShareFilename,quickFilterShareHtml,quickFilterShareIsEmpty,quickFilterShareScope,quickFilterShareText,restoreLeftOutBus,focusShareRow,type FocusRowWindow} from "@/src/lib/defects/quick-filter-share";
+import {quickFilterCanLeaveOut,quickFilterShareRows,quickFilterOptionsForBus,quickFilterShareFilename,quickFilterShareHtml,quickFilterShareIsEmpty,quickFilterShareScope,quickFilterShareText,restoreLeftOutBus,focusShareRow,type FocusRowWindow} from "@/src/lib/defects/quick-filter-share";
 import {EMPTY_PARTS_MEMORY,forgetPart,learnPart,readPartsMemory,recallPart,writePartsMemory,type PartMemoryEntry,type PartMemoryScope,type PartsMemory} from "@/src/lib/defects/parts-memory";
 import {defectPartsText,normalizeDefectParts,partToLearn,withDefectParts,type DefectPart} from "@/src/lib/defects/defect-parts";
 import PartsUsedList from "@/src/components/defects/parts-used-list";
@@ -963,12 +964,15 @@ export default function DefectLog(){
     when the filter changes or the drawer closes: a bus left out of one list
     is not left out of the next one somebody opens. */
  const [quickFilterLeftOut,setQuickFilterLeftOut]=useState<string[]>([]);
+ const [quickFilterAdded,setQuickFilterAdded]=useState<string[]>([]);
+ const [quickFilterManualOnly,setQuickFilterManualOnly]=useState(false);
+ const [quickFilterPickerOpen,setQuickFilterPickerOpen]=useState(false);
+ const quickFilterAddRef=useRef<HTMLButtonElement>(null);
  /* What a LEAVE OUT or a PUT BACK did, read out for somebody who cannot see
     the row change. Its own region rather than the share status beside it,
     because the two say different things: this one names a bus. (Unlike the
     FOCUS panel's hide, a leave-out DOES clear COPIED - see the handler.) */
  const [quickFilterLeaveNote,setQuickFilterLeaveNote]=useState("");
- useEffect(()=>{setQuickFilterLeftOut([]);setQuickFilterLeaveNote("")},[quickFilter]);
  /* AFTER A PRESS, FOCUS GOES TO THE OTHER BUTTON IN THE SAME ROW - PUT BACK
     after LEAVE OUT, LEAVE OUT after PUT BACK - because the pressed one is
     replaced by its row's other state. Found by a data attribute, after the
@@ -980,6 +984,8 @@ export default function DefectLog(){
     down again (SDET review, BT52-LS-F1). Written by every LEAVE OUT before
     the row is drawn, so a height from another list is never the one used. */
  const [quickFilterLeftOutHeights,setQuickFilterLeftOutHeights]=useState<Record<string,number>>({});
+ const resetQuickFilterSelection=useCallback(()=>{setQuickFilterLeftOut([]);setQuickFilterAdded([]);setQuickFilterManualOnly(false);setQuickFilterPickerOpen(false);setQuickFilterLeaveNote("");setQuickFilterLeftOutHeights({});setQuickFilterShareStatus("")},[]);
+ useEffect(()=>resetQuickFilterSelection(),[quickFilter,resetQuickFilterSelection]);
  /* WHICH LIST A SHARE WAS STARTED FOR. A copy still in flight when a bus is
     left out finished afterwards and put COPIED! over the new list, about a
     clipboard holding the old one (CodeRabbit on PR 52). The list is named by
@@ -1000,7 +1006,7 @@ export default function DefectLog(){
     the drawer and reloading does not silently reopen it. */
  useEffect(()=>{
   const open=(key:QuickFilterKey)=>{
-   setQuickFilter(key);setQuickFilterExpandedBusIds([]);setQuickFilterShareStatus("");setQuickFilterWindow("all");
+   resetQuickFilterSelection();setQuickFilter(key);setQuickFilterExpandedBusIds([]);setQuickFilterShareStatus("");setQuickFilterWindow("all");
    setTimeout(()=>document.querySelector(".quick-filter-drawer")?.scrollIntoView({behavior:"smooth",block:"start"}),0);
   };
   const requested=quickFilterFromValue(new URLSearchParams(window.location.search).get(QUICK_FILTER_PARAM));
@@ -1012,7 +1018,7 @@ export default function DefectLog(){
   const receive=(event:Event)=>{const key=quickFilterFromValue((event as CustomEvent).detail);if(key)open(key)};
   window.addEventListener(QUICK_FILTER_EVENT,receive);
   return ()=>window.removeEventListener(QUICK_FILTER_EVENT,receive);
- },[]);
+ },[resetQuickFilterSelection]);
  const [editing,setEditing]=useState<LogDraft|null>(null);
  useEffect(()=>{
   const url=new URL(window.location.href);
@@ -1071,7 +1077,7 @@ export default function DefectLog(){
  /* Whether the move window was opened from the Log Defect form's bus box
     rather than a mystery card, so it does not call the bus a mystery bus. */
  const [movingFromEditor,setMovingFromEditor]=useState(false);
- const moveFromEditor=useCallback((busId:string)=>{setMovingFromEditor(true);setMovingMysteryBusId(busId)},[]);
+ const moveFromEditor=useCallback((busId:string)=>{setMovingFromEditor(true);setMovingMysteryBusId(busId)},[setMovingFromEditor,setMovingMysteryBusId]);
  /* Open from any HOLD badge on the page — Curtis: "pressing it on one bus, I
     wanted to show all the buses that are being held, and a time." */
  const [holdBoardOpen,setHoldBoardOpen]=useState(false);
@@ -1475,7 +1481,7 @@ export default function DefectLog(){
     drawer's own default, THIS SHIFT (`shareWindowForFeed`).
     Scrolled to for the reason the quick filter's own opener scrolls: a drawer
     that opens off screen has shown nobody anything. */
- const openLoggedShare=()=>{setQuickFilter("logged");setQuickFilterExpandedBusIds([]);setQuickFilterShareStatus("");setQuickFilterWindow(shareWindowForFeed(feedWindow,quickFilterWindowChoices.some(item=>item.key==="shift"))??loggedCountWindow);setTimeout(()=>document.querySelector(".quick-filter-drawer")?.scrollIntoView({behavior:"smooth",block:"start"}),0)};
+ const openLoggedShare=()=>{resetQuickFilterSelection();setQuickFilter("logged");setQuickFilterExpandedBusIds([]);setQuickFilterShareStatus("");setQuickFilterWindow(shareWindowForFeed(feedWindow,quickFilterWindowChoices.some(item=>item.key==="shift"))??loggedCountWindow);setTimeout(()=>document.querySelector(".quick-filter-drawer")?.scrollIntoView({behavior:"smooth",block:"start"}),0)};
  /* UNDO LAST is drawn only while there is something to undo (release 210).
     `undoTools` is the LITE rule written for exactly this button. */
  const showFeedUndo=Boolean(undoSnapshot)&&!hiddenInLite(appMode,"undoTools");
@@ -1525,17 +1531,22 @@ export default function DefectLog(){
     filter and the window found, and the window's own "N outside this window"
     is still counted from it. */
  const quickFilterLeaveOutOffered=quickFilterCanLeaveOut(quickFilter);
- const quickFilterScope=quickFilterShareScope(quickFilterBuses,quickFilterLeaveOutOffered?quickFilterLeftOut:[]);
- const quickFilterShareListKey=(quickFilter||"")+"|"+quickFilterScope.buses.map(bus=>bus.id).join(",");
- useEffect(()=>{quickFilterShareKey.current=quickFilterShareListKey},[quickFilterShareListKey]);
- const quickFilterShareEmpty=quickFilterShareIsEmpty(quickFilterScope);
+ const quickFilterRows=quickFilterLeaveOutOffered?quickFilterShareRows(quickFilterBuses,quickFilterAllBuses,quickFilterAdded,quickFilterManualOnly):quickFilterBuses;
+ const quickFilterScope=quickFilterShareScope(quickFilterRows,quickFilterLeaveOutOffered?quickFilterLeftOut:[]);
+ const quickFilterShareEmpty=quickFilterShareIsEmpty(quickFilterScope)||(quickFilterLeaveOutOffered&&quickFilterManualOnly&&!quickFilterScope.buses.length);
+ const quickFilterSelectedIds=new Set(quickFilterScope.buses.map(bus=>bus.id));
+ const addedBusIds=new Set(quickFilterLeaveOutOffered?quickFilterAdded:[]);
+ const selectedAddedCount=quickFilterScope.buses.filter(bus=>addedBusIds.has(bus.id)).length;
+ const quickFilterPickerChoices=quickFilterPickerOpen?quickFilterAllBuses.filter(bus=>!quickFilterSelectedIds.has(bus.id)).map(bus=>({
+  id:bus.id,number:bus.n,detail:quickFilterDefects(bus,"logged",new Date().toISOString(),loggedNarrow).slice(0,1).map(defectLabel).join("")
+ })):[];
  /* HOW FAR BACK THE PRINTED LINES MAY REACH, for `logged` alone. The window
     picked the buses; this stops a bus that qualified on a 14:20 defect from
     printing Monday's underneath it in a list headed 2ND SHIFT. The other
     filters pass null — their lines answer "what is true now", where the age of
     the record is not the question. */
  const quickFilterLineMaxAge=quickFilter!=="logged"||quickFilterWindow==="all"?null:quickFilterWindow==="shift"?shiftWindowMinutes:timeWindowMinutes(quickFilterWindow);
- const quickFilterShareOptions={maxAgeMinutes:quickFilterLineMaxAge,initials:quickFilter==="logged"?myInitials:""};
+ const quickFilterShareOptions={maxAgeMinutes:quickFilterLineMaxAge,initials:quickFilter==="logged"?myInitials:"",addedBusIds};
  /* The window travels with the shared list. A heading that says only
     "Deferred — 6 buses" to somebody who cannot see the screen it came off is
     the failure this whole control could otherwise cause. */
@@ -1544,7 +1555,29 @@ export default function DefectLog(){
     name — the same rule as the window: never claim a narrowing that is not
     being applied. */
  const quickFilterOwnedLabel=quickFilter==="logged"&&myInitials?quickFilterLabel+" by "+myInitials:quickFilterLabel;
- const quickFilterShareLabel=quickFilterOwnedLabel+(quickFilterWindowed&&timeWindowLabel(quickFilterWindow,shiftWindowText)?" ("+timeWindowLabel(quickFilterWindow,shiftWindowText)+")":"");
+ const quickFilterShareLabel=quickFilterOwnedLabel+(quickFilterLeaveOutOffered&&quickFilterManualOnly?" (Selected buses · all dates)":quickFilterWindowed&&timeWindowLabel(quickFilterWindow,shiftWindowText)?" ("+timeWindowLabel(quickFilterWindow,shiftWindowText)+(selectedAddedCount?" + manually added buses":"")+")":selectedAddedCount?" (Includes manually added buses)":"");
+ /* Key the result to both selection and content; changing the window can
+    change the report even when the bus numbers are identical. */
+ const quickFilterShareListKey=JSON.stringify([quickFilter,quickFilterScope.buses.map(bus=>bus.id),quickFilter?quickFilterShareText(quickFilterShareLabel,quickFilterScope.buses,quickFilter,quickFilterShareOptions):""]);
+ useEffect(()=>{quickFilterShareKey.current=quickFilterShareListKey;setQuickFilterShareStatus("")},[quickFilterShareListKey]);
+ const closeQuickFilterPicker=()=>{setQuickFilterPickerOpen(false);window.requestAnimationFrame(()=>quickFilterAddRef.current?.focus())};
+ const addQuickFilterBuses=(ids:string[])=>{
+  const allowed=new Set(quickFilterAllBuses.map(bus=>bus.id));
+  const confirmed=ids.filter(id=>allowed.has(id)&&!quickFilterSelectedIds.has(id));
+  const base=new Set(quickFilterManualOnly?[]:quickFilterBuses.map(bus=>bus.id));
+  setQuickFilterAdded(current=>[...new Set([...current,...confirmed.filter(id=>!base.has(id))])]);
+  setQuickFilterLeftOut(current=>current.filter(id=>!confirmed.includes(id)));
+  setQuickFilterShareStatus("");setQuickFilterLeaveNote(confirmed.length+" bus"+(confirmed.length===1?"":"es")+" added");
+  closeQuickFilterPicker();
+ };
+ const clearQuickFilterList=()=>{
+  setQuickFilterManualOnly(true);setQuickFilterAdded([]);setQuickFilterLeftOut([]);setQuickFilterLeftOutHeights({});
+  setQuickFilterExpandedBusIds([]);setQuickFilterShareStatus("");setQuickFilterLeaveNote("Share list cleared");
+ };
+ const pickQuickFilterWindow=(value:TimeWindowKey)=>{
+  setQuickFilterWindow(value);setQuickFilterShareStatus("");
+  if(quickFilter==="logged"){setQuickFilterManualOnly(false);setLoggedCountWindow(value)}
+ };
 
  /* Reports why nothing was kept instead of returning in silence. The state is
     not advanced on a refusal, on purpose — the screen keeps showing what is
@@ -2223,7 +2256,7 @@ export default function DefectLog(){
     decoration, so it carries its name and is shaped like the buttons beside it. */}
    
   </section>
-  {quickFilter&&<aside className="quick-filter-drawer" aria-label={quickFilterLabel+" buses"}><header className="quick-filter-head"><span><small>QUICK FILTER</small><b>{quickFilterOwnedLabel}</b></span><strong className={quickFilterLeaveOutOffered?"leave-out-offered":undefined} aria-label={quickFilterScope.buses.length+" buses"+(quickFilterScope.leftOut?" to share, "+quickFilterScope.leftOut+" left out":"")}>{quickFilterScope.buses.length}{quickFilterScope.leftOut>0&&<small> OF {quickFilterScope.total}</small>}</strong><button className="quick-filter-close" onClick={()=>setQuickFilter(null)} aria-label="Close quick filter">×</button></header>{quickFilterWindowed&&quickFilterAllBuses.length>0&&<TimeWindowChips value={quickFilterWindow} onChange={value=>{setQuickFilterWindow(value);if(quickFilter==="logged")setLoggedCountWindow(value)}} hidden={quickFilterAllBuses.length-quickFilterBuses.length} label={quickFilterLabel.toLowerCase()+" buses"} windows={quickFilterWindowChoices}/>}{quickFilter==="logged"&&!myInitials&&<p className="quick-filter-initials-note">NO INITIALS SET — SHOWING EVERYONE'S REPORTS. ADD YOUR INITIALS IN DEFECT LOG SETTINGS TO SEE ONLY YOURS.</p>}{quickFilter==="logged"&&<p className="quick-filter-initials-note quick-filter-source-note">LOGGED BY HAND ONLY — BUSES READ OFF A SCANNED DOWN SHEET ARE NOT LISTED HERE. THE DOWN SHEET PAGE SHARES ITS OWN LIST.</p>}<div className="quick-filter-share-actions"><button type="button" onClick={copyQuickFilterList} disabled={quickFilterShareEmpty} aria-label="Copy filtered bus list">{quickFilterShareStatus==="copied"?"COPIED!":"COPY LIST"}</button><button type="button" onClick={shareQuickFilterList} disabled={quickFilterShareEmpty} aria-label="Share filtered bus list as text">SHARE</button><button type="button" onClick={shareQuickFilterPage} disabled={quickFilterShareEmpty} aria-label="Share filtered bus list as a page">SHARE PAGE</button>{quickFilterLeaveOutOffered&&<small className="quick-filter-leave-live" role="status" aria-live="polite">{quickFilterLeaveNote}</small>}{quickFilterShareStatus==="shared"&&<small>SHARED</small>}{quickFilterShareStatus==="error"&&<small>COULD NOT SHARE — TRY COPY LIST</small>}</div><div className="quick-filter-results">{quickFilterBuses.length?quickFilterBuses.map(bus=>{/* A BUS LEFT OUT KEEPS ITS PLACE, as a slim row that names it and puts it back - see quick-filter-share.ts. Same height as a bus row, so nothing below it moves. */if(quickFilterScope.out.includes(bus))return <article className="quick-filter-bus-card left-out" key={bus.id} style={quickFilterLeftOutHeights[bus.id]?{minHeight:quickFilterLeftOutHeights[bus.id]+"px"}:undefined}><span className="quick-filter-left-out-bus"><small>BUS</small><b>{bus.n}</b></span><span className="quick-filter-left-out-note">LEFT OUT OF THIS SHARE</span><button type="button" className="quick-filter-put-back" data-put-back={bus.id} onClick={()=>putQuickFilterBusBack(bus.id,bus.n||"")} aria-label={"Put back bus "+bus.n+" into this share"}><span aria-hidden="true">&#8629;</span> PUT BACK</button></article>;/* The same lines the share will carry, narrowed by the same window — a drawer that shows more than it sends is how somebody learns not to trust the heading. */const defects=quickFilterDefects(bus,quickFilter,new Date().toISOString(),quickFilterShareOptions),fallback=quickFilterFallbackLabel(quickFilter),preview=defects.length?defects.slice(0,2).map(defectLabel).join("; "):fallback,expanded=quickFilterExpandedBusIds.includes(bus.id),/* Floored at zero: a device with a wrong clock, or a record synced from
+  {quickFilter&&<aside className="quick-filter-drawer" data-custom-share={quickFilterLeaveOutOffered?"true":undefined} aria-label={quickFilterLabel+" buses"}><header className="quick-filter-head"><span><small>QUICK FILTER</small><b>{quickFilterOwnedLabel}</b></span><strong className={quickFilterLeaveOutOffered?"leave-out-offered":undefined} aria-label={quickFilterScope.buses.length+" buses"+(quickFilterScope.leftOut?" to share, "+quickFilterScope.leftOut+" left out":"")}>{quickFilterScope.buses.length}{quickFilterScope.leftOut>0&&<small> OF {quickFilterScope.total}</small>}</strong><button className="quick-filter-close" onClick={()=>{resetQuickFilterSelection();setQuickFilter(null)}} aria-label="Close quick filter">×</button></header>{quickFilterWindowed&&quickFilterAllBuses.length>0&&<TimeWindowChips value={quickFilter==="logged"&&quickFilterManualOnly?null:quickFilterWindow} onChange={pickQuickFilterWindow} hidden={quickFilterAllBuses.length-quickFilterRows.length} caption={quickFilterLeaveOutOffered?"START WITH":"SHOW"} showHidden={!quickFilterLeaveOutOffered} label={quickFilterLabel.toLowerCase()+" buses"} windows={quickFilterWindowChoices}/>}{quickFilterLeaveOutOffered&&<section className="quick-filter-add-row"><button type="button" ref={quickFilterAddRef} onClick={()=>setQuickFilterPickerOpen(true)}>+ Add buses</button><button type="button" className="quick-filter-show-all" onClick={()=>pickQuickFilterWindow("all")}>Show all{quickFilterAllBuses.length>quickFilterRows.length?" ("+(quickFilterAllBuses.length-quickFilterRows.length)+" hidden)":""}</button></section>}{quickFilter==="logged"&&<details className="quick-filter-scope-note"><summary>{myInitials?"Reports by "+myInitials:"All reporters"} · Hand-logged defects only <span aria-hidden="true">ⓘ</span></summary>{!myInitials&&<p>NO INITIALS SET — SHOWING EVERYONE'S REPORTS. ADD YOUR INITIALS IN DEFECT LOG SETTINGS TO SEE ONLY YOURS.</p>}<p>LOGGED BY HAND ONLY — BUSES READ OFF A SCANNED DOWN SHEET ARE NOT LISTED HERE. THE DOWN SHEET PAGE SHARES ITS OWN LIST.</p></details>}<div className="quick-filter-share-actions"><button type="button" onClick={copyQuickFilterList} disabled={quickFilterShareEmpty} aria-label="Copy filtered bus list">{quickFilterShareStatus==="copied"?"COPIED!":"COPY LIST"}</button><button type="button" onClick={shareQuickFilterList} disabled={quickFilterShareEmpty} aria-label="Share filtered bus list as text">{quickFilterLeaveOutOffered?"SHARE "+quickFilterScope.buses.length+" BUS"+(quickFilterScope.buses.length===1?"":"ES"):"SHARE"}</button><button type="button" onClick={shareQuickFilterPage} disabled={quickFilterShareEmpty} aria-label="Share filtered bus list as a page">SHARE PAGE</button>{quickFilterLeaveOutOffered&&<small className="quick-filter-leave-live" role="status" aria-live="polite">{quickFilterLeaveNote}</small>}{quickFilterShareStatus==="shared"&&<small>SHARED</small>}{quickFilterShareStatus==="error"&&<small>COULD NOT SHARE — TRY COPY LIST</small>}</div>{quickFilterLeaveOutOffered&&<section className="quick-filter-selection-summary"><span><b>Selected to share</b><small>{quickFilterManualOnly?"Manual selection":(quickFilterScope.buses.length-selectedAddedCount)+" from filter"}{selectedAddedCount?" · "+selectedAddedCount+" added":""}</small></span><button type="button" className="quick-filter-clear-list" disabled={quickFilterManualOnly&&!quickFilterRows.length} onClick={clearQuickFilterList}>Clear list</button></section>}<div className="quick-filter-results">{quickFilterRows.length?quickFilterRows.map(bus=>{/* A BUS LEFT OUT KEEPS ITS PLACE, as a slim row that names it and puts it back - see quick-filter-share.ts. Same height as a bus row, so nothing below it moves. */if(quickFilterScope.out.includes(bus))return <article className="quick-filter-bus-card left-out" key={bus.id} style={quickFilterLeftOutHeights[bus.id]?{minHeight:quickFilterLeftOutHeights[bus.id]+"px"}:undefined}><span className="quick-filter-left-out-bus"><small>BUS</small><b>{bus.n}</b></span><span className="quick-filter-left-out-note">LEFT OUT OF THIS SHARE</span><button type="button" className="quick-filter-put-back" data-put-back={bus.id} onClick={()=>putQuickFilterBusBack(bus.id,bus.n||"")} aria-label={"Put back bus "+bus.n+" into this share"}><span aria-hidden="true">&#8629;</span> PUT BACK</button></article>;/* The same lines the share will carry, narrowed by the same window — a drawer that shows more than it sends is how somebody learns not to trust the heading. */const defects=quickFilterDefects(bus,quickFilter,new Date().toISOString(),quickFilterOptionsForBus(bus.id,quickFilterShareOptions)),fallback=quickFilterFallbackLabel(quickFilter),preview=defects.length?defects.slice(0,2).map(defectLabel).join("; "):fallback,expanded=quickFilterExpandedBusIds.includes(bus.id),/* Floored at zero: a device with a wrong clock, or a record synced from
       one, can carry a deferredAt in the future, and "DEFERRED -120M" is the
       kind of number that makes somebody stop trusting every other number on
       the card. The comparisons that matter — the 90-minute alert and the
@@ -2236,7 +2269,7 @@ export default function DefectLog(){
       row's count is made of. */
    recommendedDefects=quickFilter==="down-sheet-recommended"?recommendedDefectsFor(bus.id):[],
    recommendedMinutes=recommendedDefects.length?busRecommendedMinutes(recommendedDefects):null,
-   recommendedBy=workStateStampLabel(recommendedDefects[0]?.downSheetRecommendation);return <article className={"quick-filter-bus-card"+(expanded?" expanded":"")+(quickFilterLeaveOutOffered?" can-leave-out":"")} key={bus.id}><button className="quick-filter-bus" aria-expanded={expanded} onClick={()=>setQuickFilterExpandedBusIds(current=>current.includes(bus.id)?[]:[bus.id])}><span><small>BUS</small><b>{bus.n}</b></span><span><strong>{locationLabel(bus.l)}</strong><small>{preview}</small></span><i>{expanded?"HIDE":"VIEW"}</i></button>{/* NOT CALLED HIDE OR REMOVE. HIDE is already on this row and means "close the detail"; REMOVE is on the recommended list and takes a bus off it for good. This changes what is SENT and nothing else, and the label has to say so on a row where the other two words are taken. */}{quickFilterLeaveOutOffered&&bus.id&&<button type="button" className="quick-filter-leave-out" data-leave-out={bus.id} onClick={event=>leaveQuickFilterBusOut(bus.id,bus.n||"",event.currentTarget.closest("article"))} aria-label={"Leave out bus "+bus.n+" from this share"} title={"Leaves bus "+bus.n+" out of what you copy or share. Its defects stay in the log."}><span aria-hidden="true">&times;</span><b>LEAVE OUT</b></button>}{quickFilter==="deferred"&&<div className="quick-filter-deferred-row"><small className={deferredMinutes!==null&&deferredMinutes>=90?"deferred-overdue":""}>DEFERRED {deferredMinutes===null?"":deferredMinutes>=60?Math.floor(deferredMinutes/60)+"H "+Math.round(deferredMinutes%60)+"M":Math.round(deferredMinutes)+"M"}</small><button type="button" className="end-deferral" onClick={()=>endDeferralForBus(bus,defects)} disabled={!defects.length} title={defects.length>1?"Ends all "+defects.length+" deferred repairs on this bus":"Returns this repair to Open and takes the bus off Deferred"}>END DEFERRAL</button><button type="button" className="mystery-move" onClick={()=>setMovingMysteryBusId(bus.id)}>MOVE / LOCATION</button></div>}{quickFilter==="down-sheet-recommended"&&<div className="quick-filter-deferred-row quick-filter-recommended-row">
+   recommendedBy=workStateStampLabel(recommendedDefects[0]?.downSheetRecommendation);return <article className={"quick-filter-bus-card"+(expanded?" expanded":"")+(quickFilterLeaveOutOffered?" can-leave-out":"")} key={bus.id}><button className="quick-filter-bus" aria-expanded={expanded} onClick={()=>setQuickFilterExpandedBusIds(current=>current.includes(bus.id)?[]:[bus.id])}><span><small>BUS</small><b>{bus.n}</b></span><span><strong>{locationLabel(bus.l)}{addedBusIds.has(bus.id)&&<em className="quick-filter-added-tag">Added · all dates</em>}</strong><small>{preview}</small></span><i>{expanded?"HIDE":"VIEW"}</i></button>{/* NOT CALLED HIDE OR REMOVE. HIDE is already on this row and means "close the detail"; REMOVE is on the recommended list and takes a bus off it for good. This changes what is SENT and nothing else, and the label has to say so on a row where the other two words are taken. */}{quickFilterLeaveOutOffered&&bus.id&&<button type="button" className="quick-filter-leave-out" data-leave-out={bus.id} onClick={event=>leaveQuickFilterBusOut(bus.id,bus.n||"",event.currentTarget.closest("article"))} aria-label={"Leave out bus "+bus.n+" from this share"} title={"Leaves bus "+bus.n+" out of what you copy or share. Its defects stay in the log."}><span aria-hidden="true">&times;</span><b>LEAVE OUT</b></button>}{quickFilter==="deferred"&&<div className="quick-filter-deferred-row"><small className={deferredMinutes!==null&&deferredMinutes>=90?"deferred-overdue":""}>DEFERRED {deferredMinutes===null?"":deferredMinutes>=60?Math.floor(deferredMinutes/60)+"H "+Math.round(deferredMinutes%60)+"M":Math.round(deferredMinutes)+"M"}</small><button type="button" className="end-deferral" onClick={()=>endDeferralForBus(bus,defects)} disabled={!defects.length} title={defects.length>1?"Ends all "+defects.length+" deferred repairs on this bus":"Returns this repair to Open and takes the bus off Deferred"}>END DEFERRAL</button><button type="button" className="mystery-move" onClick={()=>setMovingMysteryBusId(bus.id)}>MOVE / LOCATION</button></div>}{quickFilter==="down-sheet-recommended"&&<div className="quick-filter-deferred-row quick-filter-recommended-row">
    {/* HOW LONG IT HAS BEEN WAITING, which the stamp has always recorded and
        nothing has ever shown. No overdue styling on purpose: Curtis said a bus
        "could be in that status for a while, which is fine", so this reports the
@@ -2246,7 +2279,7 @@ export default function DefectLog(){
        it out, then the cross that takes it off the list. */}
    <button type="button" className="fix-recommended" onClick={()=>markRecommendedFixed(bus,recommendedDefects)} disabled={!recommendedDefects.length} title={recommendedDefects.length>1?"Marks all "+recommendedDefects.length+" recommended repairs on this bus fixed":"Marks this repair fixed and closes it out"}>MARK FIXED</button>
    <button type="button" className="end-deferral" onClick={()=>removeRecommendation(bus,recommendedDefects)} disabled={!recommendedDefects.length} title="Takes this bus off the recommended list. The repair stays open.">REMOVE</button>
-  </div>}{expanded&&<div className="quick-filter-defects" aria-label={"Bus "+bus.n+" filtered defects"}>{defects.length?defects.map((defect,index)=><section key={defect.id}><span>{index+1}</span><div><b>{repairCategoryLabel(defect.category)}</b><strong>{defectLabel(defect)}</strong>{defect.conditionNotDuplicated&&<small><b>RESULT:</b> Defect / condition not duplicated</small>}{defect.diagnosticNote&&<small><b>DIAG:</b> {defect.diagnosticNote}</small>}{defect.actionTaken&&<small><b>ACTION:</b> {defect.actionTaken}</small>}{defect.shopNotes&&<small><b>SHOP NOTES:</b> {defect.shopNotes}</small>}</div><i className={"state "+defect.state}>{STATE_LABELS[defect.state]}</i></section>):<p>{fallback}. No matching active defect record is attached yet.</p>}</div>}</article>}):<p>{quickFilterWindowed&&quickFilterAllBuses.length?quickFilterAllBuses.length+" bus"+(quickFilterAllBuses.length===1?"":"es")+" match this filter, all outside this window.":"No buses currently match this filter."}</p>}</div></aside>}
+  </div>}{expanded&&<div className="quick-filter-defects" aria-label={"Bus "+bus.n+" filtered defects"}>{defects.length?defects.map((defect,index)=><section key={defect.id}><span>{index+1}</span><div><b>{repairCategoryLabel(defect.category)}</b><strong>{defectLabel(defect)}</strong>{defect.conditionNotDuplicated&&<small><b>RESULT:</b> Defect / condition not duplicated</small>}{defect.diagnosticNote&&<small><b>DIAG:</b> {defect.diagnosticNote}</small>}{defect.actionTaken&&<small><b>ACTION:</b> {defect.actionTaken}</small>}{defect.shopNotes&&<small><b>SHOP NOTES:</b> {defect.shopNotes}</small>}</div><i className={"state "+defect.state}>{STATE_LABELS[defect.state]}</i></section>):<p>{fallback}. No matching active defect record is attached yet.</p>}</div>}</article>}): <p>{quickFilterLeaveOutOffered&&quickFilterManualOnly?"No buses selected. Tap Add buses to build your list.":quickFilterWindowed&&quickFilterAllBuses.length?quickFilterAllBuses.length+" bus"+(quickFilterAllBuses.length===1?"":"es")+" match this filter, all outside this window.":"No buses currently match this filter."}</p>}</div>{quickFilterLeaveOutOffered&&quickFilterPickerOpen&&<AddShareBuses choices={quickFilterPickerChoices} onAdd={addQuickFilterBuses} onClose={closeQuickFilterPicker}/>}</aside>}
   {/* MYSTERY BUSES moved to the Down Sheet. Every bus it lists is a bus that is
       NOT on that sheet, so it belongs beside the sheet rather than here. The
       MOVE / LOCATION editor stayed: the deferred drawer below still opens it. */}
@@ -2292,14 +2325,14 @@ export default function DefectLog(){
     {/* QUICK FILTERS, AS AN ICON AT THE END OF THE ROW (210). It used to be in
         ADVANCED ACTIONS; the share it hid is the SHARE button in the header.
         LITE hid it before and hides it now - the `advancedActions` rule. */}
-    {!hiddenInLite(appMode,"advancedActions")&&<><QuickFilterMenu active={quickFilter} counts={quickFilterMenuCounts} onOpenChange={setQuickFilterMenuOpen} icon={<svg className="feed-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg>} onSelect={value=>{setQuickFilter(value);setQuickFilterExpandedBusIds([]);setQuickFilterShareStatus("");setQuickFilterWindow(value==="logged"?loggedCountWindow:"all")}} itemAside={key=>key!=="logged"?null:
+    {!hiddenInLite(appMode,"advancedActions")&&<><QuickFilterMenu active={quickFilter} counts={quickFilterMenuCounts} onOpenChange={setQuickFilterMenuOpen} icon={<svg className="feed-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg>} onSelect={value=>{resetQuickFilterSelection();setQuickFilter(value);setQuickFilterExpandedBusIds([]);setQuickFilterShareStatus("");setQuickFilterWindow(value==="logged"?loggedCountWindow:"all")}} itemAside={key=>key!=="logged"?null:
      /* Only this row. Every other count answers "what is true right now",
         where the age of the record is not the question — the same reason
         time-window.ts keeps a window off those filters. */
      <label className="quick-filter-window" onClick={event=>event.stopPropagation()}>
       <span className="sr-only">Count defects logged within</span>
       <select value={quickFilterWindowChoices.some(item=>item.key===loggedCountWindow)?loggedCountWindow:"all"}
-       onChange={event=>{const next=event.target.value as TimeWindowKey;setLoggedCountWindow(next);if(quickFilter==="logged")setQuickFilterWindow(next)}}
+       onChange={event=>{const next=event.target.value as TimeWindowKey;if(quickFilter==="logged")pickQuickFilterWindow(next);else setLoggedCountWindow(next)}}
        aria-label="Count defects logged within">
        {quickFilterWindowChoices.map(item=><option value={item.key} key={item.key}>{item.label}</option>)}
       </select>

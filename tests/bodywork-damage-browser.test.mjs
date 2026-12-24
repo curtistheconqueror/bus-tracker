@@ -511,6 +511,71 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   });
 
 
+  await t.test("Defects Logged: add multiple buses across dates and share exactly the visible selection",async()=>{
+   const at=minutes=>new Date(Date.now()-minutes*60000).toISOString();
+   const item=(id,description,minutes,extra={})=>({...fixture,id,category:"Brakes",issue:description,details:"",createdAt:at(minutes),updatedAt:at(minutes),...extra});
+   const payload=serializeFleetPayload([
+    {id:"share-shift",n:"99001",s:"cng",l:"garage-12",defects:[item("share-new","Brake pull",5),item("share-old","Old work",1440)]},
+    {id:"share-extra1",n:"99002",s:"cng",l:"cng-east",defects:[item("share-extra-d1","Air leak",1440),item("share-other","Other mechanic",1440,{reportedBy:"ZZ"})]},
+    {id:"share-extra2",n:"99103",s:"cng",l:"cng-east",defects:[item("share-extra-d2","Low pedal",1440)]},
+    {id:"share-extra3",n:"99104",s:"cng",l:"cng-east",defects:[item("share-unselected","Brake noise",1440)]},
+    {id:"share-scan",n:"99105",s:"cng",l:"cng-east",defects:[item("share-scan-d","Scanner-only",1440,{source:"down-sheet"})]},
+   ]);
+   const settingsBefore=await evalPage(`localStorage.getItem("pace-defect-log-settings-v1")`);
+   await evalPage(`localStorage.setItem("pace-defect-log-settings-v1",'{"defaultInitials":"QA"}')`);
+   await viewport(320,844,true);
+   await seed(payload);
+   await wait(exists('.log-card-group:has(button[title="Focus bus 99001"])'));
+   const before=await evalPage(`localStorage.getItem("pace-board-v1")`);
+   const drawer=".quick-filter-drawer",picker=".share-bus-picker",search=picker+'>input';
+   const setSearch=async value=>{await evalPage(`{const input=document.querySelector(${q(search)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,${q(value)});input.dispatchEvent(new Event("input",{bubbles:true}))}`)};
+   await click('button[aria-label="Share defects logged"]');
+   await pick(drawer+" .time-window-chip","1H");
+   await click(drawer+" .quick-filter-add-row button:first-child");
+   await wait(exists(picker+"[open]"));
+   await setSearch("99002");
+   await click(picker+' input[aria-label="Select bus 99002"]');
+   await setSearch("9910");
+   await click(picker+' input[aria-label="Select bus 99103"]');
+   assert.equal(await evalPage(exists(picker+' input[aria-label="Select bus 99105"]')),false);
+   await click(picker+" .share-bus-picker-actions button");
+   await wait(label(drawer+" .quick-filter-head strong","3"));
+   assert.equal(await evalPage(`document.querySelectorAll("${drawer} .quick-filter-bus-card:not(.left-out)").length`),3);
+   assert.ok(await evalPage(`{const r=document.querySelector("${drawer} .quick-filter-results");r.scrollWidth<=r.clientWidth&&document.documentElement.scrollWidth<=innerWidth}`),"phone drawer fits");
+   await evalPage(`Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.customCopy=text}}});Object.defineProperty(navigator,"share",{configurable:true,value:async value=>{if(value.text)window.customText=value.text;if(value.files)window.customPage=await value.files[0].text()}});Object.defineProperty(navigator,"canShare",{configurable:true,value:()=>true})`);
+   await click(drawer+' button[aria-label="Copy filtered bus list"]');
+   await wait("!!window.customCopy");
+   const copied=await evalPage("window.customCopy");
+   for(const number of ["99001","99002","99103","Added (all dates)","Air leak","Low pedal"])assert.ok(copied.includes(number),copied);
+   assert.doesNotMatch(copied,/Old work|Other mechanic|99104|99105/);
+   await click(drawer+' button[aria-label="Share filtered bus list as text"]');
+   await wait("!!window.customText");
+   assert.equal(await evalPage("window.customText"),copied);
+   await click(drawer+' button[aria-label="Share filtered bus list as a page"]');
+   await wait("!!window.customPage");
+   assert.match(await evalPage("window.customPage"),/99001[\s\S]*99002[\s\S]*99103/);
+   assert.doesNotMatch(await evalPage("window.customPage"),/Old work|Other mechanic|99104|99105/);
+   await click(drawer+' [data-leave-out="share-extra1"]');
+   await click(drawer+' button[aria-label="Copy filtered bus list"]');
+   await wait("!window.customCopy.includes('99002')");
+   await click(drawer+' [data-put-back="share-extra1"]');
+   await click(drawer+" .quick-filter-clear-list");
+   assert.ok(await evalPage(`[...document.querySelectorAll("${drawer} .quick-filter-share-actions button")].every(button=>button.disabled)`));
+   await click(drawer+" .quick-filter-add-row button:first-child");
+   await setSearch("99104");
+   await click(picker+' input[aria-label="Select bus 99104"]');
+   await click(picker+" .share-bus-picker-actions button");
+   await click(drawer+' button[aria-label="Copy filtered bus list"]');
+   await wait("window.customCopy.includes('99104')");
+   assert.match(await evalPage("window.customCopy"),/Selected buses · all dates/);
+   assert.doesNotMatch(await evalPage("window.customCopy"),/99001|99002|99103/);
+   await click(drawer+" .quick-filter-close");
+   await click('button[aria-label="Share defects logged"]');
+   assert.equal(await evalPage(`document.querySelectorAll("${drawer} .quick-filter-added-tag").length`),0);
+   assert.equal(await evalPage(`localStorage.getItem("pace-board-v1")`),before,"sharing does not edit bus records");
+   await evalPage(`{const settings=${q(settingsBefore)};if(settings===null)localStorage.removeItem("pace-defect-log-settings-v1");else localStorage.setItem("pace-defect-log-settings-v1",settings)}`);
+  });
+
   await t.test("Fixed Repairs: selected parts share as text and Undo only changes the confirmed repair",async()=>{
    const finished=(id,issue,source,parts)=>({...fixture,id,issue,source,parts,state:"completed",completedAt:now,actionTaken:"Repaired "+issue});
    const repairA=finished("repair-a","Test Door","defect-log",[{id:"a",partNumber:"AA-778",partName:"Latch"},{id:"b",partNumber:"BB-779"}]);

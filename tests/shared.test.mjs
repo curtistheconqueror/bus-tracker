@@ -1064,7 +1064,7 @@ test("a form redrawing around a text field does not drag the picker with it",asy
   "and the held callback is the one passed, with nothing but literals beside it");
  /* onLocation is the page's move-window opener, passed straight through: a
     useCallback with no dependencies, so it holds as still as pickBus. */
- assert.match(log,/const moveFromEditor=useCallback\(\(busId:string\)=>\{setMovingFromEditor\(true\);setMovingMysteryBusId\(busId\)\},\[\]\)/);
+ assert.match(log,/const moveFromEditor=useCallback\(\(busId:string\)=>\{setMovingFromEditor\(true\);setMovingMysteryBusId\(busId\)\},\[setMovingFromEditor,setMovingMysteryBusId\]\)/);
  assert.match(log,/ moveBus=\{moveFromEditor\}\/>\}/);
  assert.doesNotMatch(log,/select=\{busId=>\{onBusPicked/,
   "no inline arrow remains on that prop");

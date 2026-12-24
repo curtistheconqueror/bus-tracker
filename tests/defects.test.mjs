@@ -230,14 +230,14 @@ test("the Mystery list is reached from the Down Sheet's quick filters, and the D
      narrowed list, less any bus left out by hand - `quickFilterScope.buses`,
      which is made from quickFilterBuses and nothing wider. */
   assert.match(page,/quickFilterShareText\(quickFilterShareLabel,quickFilterScope\.buses,quickFilter,quickFilterShareOptions\)/);
-  assert.match(page,/const quickFilterScope=quickFilterShareScope\(quickFilterBuses,/);
+  assert.match(page,/const quickFilterScope=quickFilterShareScope\(quickFilterRows,/);
   assert.match(page,/navigator\.share\(\{title:quickFilterShareLabel\+" bus list",text\}\)/);
   assert.doesNotMatch(page,/navigator\.share\(\{[^}]*url:/);
   assert.match(page,/aria-label="Copy filtered bus list"/);
   assert.match(page,/aria-label="Share filtered bus list as text"/);
   /* The drawer's own cards read the same window the share does, so what is on
      screen and what gets pasted cannot disagree. */
-  assert.match(page,/quickFilterDefects\(bus,quickFilter,new Date\(\)\.toISOString\(\),quickFilterShareOptions\)/);
+  assert.match(page,/quickFilterDefects\(bus,quickFilter,new Date\(\)\.toISOString\(\),quickFilterOptionsForBus\(bus\.id,quickFilterShareOptions\)\)/);
   assert.match(page,/current\.includes\(bus\.id\)\?\[\]:\[bus\.id\]/);
   assert.match(css,/\.quick-filter-defects\{/);
   assert.match(css,/\.quick-filter-share-actions button\{min-height:36px/);
@@ -7078,13 +7078,13 @@ test("the window narrows the shared list, not just the drawn one",async()=>{
  const page=await readFile(new URL("../app/defect-log/page.tsx",import.meta.url),"utf8");
  /* Every share path builds from the narrowed list - quickFilterBuses, less
     any bus left out by hand - and none from quickFilterAllBuses. */
- assert.match(page,/const quickFilterScope=quickFilterShareScope\(quickFilterBuses,/);
+ assert.match(page,/const quickFilterScope=quickFilterShareScope\(quickFilterRows,/);
  assert.match(page,/quickFilterShareText\(quickFilterShareLabel,quickFilterScope\.buses,quickFilter,quickFilterShareOptions\)/);
  assert.match(page,/quickFilterShareHtml\(quickFilterShareLabel,quickFilterScope\.buses,quickFilter,stamp,quickFilterShareOptions\)/);
  assert.equal(/quickFilterShareText\(\w+,quickFilterAllBuses/.test(page),false);
  /* And the heading says which window, so somebody who cannot see the screen it
     came off is not reading six buses as the total. */
- assert.match(page,/quickFilterShareLabel=quickFilterOwnedLabel\+\(quickFilterWindowed&&timeWindowLabel\(quickFilterWindow,shiftWindowText\)/);
+ assert.match(page,/quickFilterShareLabel=quickFilterOwnedLabel\+\(quickFilterLeaveOutOffered&&quickFilterManualOnly\?" \(Selected buses · all dates\)":quickFilterWindowed&&timeWindowLabel\(quickFilterWindow,shiftWindowText\)/);
  /* The three lists that carry a window. The first two accumulate decisions —
     Curtis: "only as it relates to these two fields" — and LOGGED was added
     beside them because its whole question is when. */
@@ -7492,7 +7492,7 @@ test("the drawer names whose list it is, and admits when it is not filtering by 
  /* AND IT SAYS SO OUT LOUD. The alternative is a list that looks like "mine"
     while showing everyone's, which is the failure mode the window chips
     already carry a HIDDEN count to prevent. */
- assert.match(page,/quickFilter==="logged"&&!myInitials&&<p className="quick-filter-initials-note">NO INITIALS SET/);
+ assert.match(page,/\{myInitials\?"Reports by "\+myInitials:"All reporters"\} · Hand-logged defects only/);
  const css=await readFile(new URL("../app/defect-log/defect-log.css",import.meta.url),"utf8");
  /* A bare <p> in a flex column arrives with the browser's own 1em margin and
     nothing in this project resets it — measured, not read. */
@@ -8187,9 +8187,10 @@ test("DEFECTS LOGGED counts over a span somebody picks, and no other menu row ch
 
  /* THE TWO CONTROLS CANNOT DISAGREE. The drop-down sets the drawer's window
     while LOGGED is open, and the drawer's chips set the drop-down's. */
- assert.match(page,/onChange=\{value=>\{setQuickFilterWindow\(value\);if\(quickFilter==="logged"\)setLoggedCountWindow\(value\)\}\}/,
+ assert.match(page,/onChange=\{pickQuickFilterWindow\}/,
   "the chips mirror back into the count's span");
- assert.match(page,/setLoggedCountWindow\(next\);if\(quickFilter==="logged"\)setQuickFilterWindow\(next\)/,
+ assert.match(page,/const pickQuickFilterWindow=\(value:TimeWindowKey\)=>\{[\s\S]*?setQuickFilterWindow\(value\);[\s\S]*?setLoggedCountWindow\(value\)/);
+ assert.match(page,/if\(quickFilter==="logged"\)pickQuickFilterWindow\(next\);else setLoggedCountWindow\(next\)/,
   "and the drop-down drives the drawer while it is open");
 
  /* The drop-down offers the same spans as the chips below it, from the one
@@ -10303,9 +10304,9 @@ test("a bus can be left out of a shared Defects Logged list, and put back",async
 
  /* ONE SET OF BUSES TO SEND. What will be sent is the filter's list less what
     was left out, and the count and the three outputs all read it. */
- assert.match(code,/const quickFilterScope=quickFilterShareScope\(quickFilterBuses,quickFilterLeaveOutOffered\?quickFilterLeftOut:\[\]\);/);
+ assert.match(code,/const quickFilterScope=quickFilterShareScope\(quickFilterRows,quickFilterLeaveOutOffered\?quickFilterLeftOut:\[\]\);/);
  assert.match(code,/const quickFilterLeaveOutOffered=quickFilterCanLeaveOut\(quickFilter\);/);
- assert.match(code,/const quickFilterShareEmpty=quickFilterShareIsEmpty\(quickFilterScope\);/);
+ assert.match(code,/const quickFilterShareEmpty=quickFilterShareIsEmpty\(quickFilterScope\)\|\|\(quickFilterLeaveOutOffered&&quickFilterManualOnly&&!quickFilterScope\.buses\.length\);/);
  const outputs={copyQuickFilterList:/quickFilterShareText\(quickFilterShareLabel,quickFilterScope\.buses,quickFilter,quickFilterShareOptions\)/,
   shareQuickFilterList:/quickFilterShareText\(quickFilterShareLabel,quickFilterScope\.buses,quickFilter,quickFilterShareOptions\)/,
   shareQuickFilterPage:/quickFilterShareHtml\(quickFilterShareLabel,quickFilterScope\.buses,quickFilter,stamp,quickFilterShareOptions\)/};
@@ -10327,7 +10328,7 @@ test("a bus can be left out of a shared Defects Logged list, and put back",async
  /* `(?:\/\*…\*\/)?` because the comment there survives `stripCodeComments`:
     an apostrophe in JSX text earlier on the same line ("EVERYONE'S") reads to
     it as an open string. */
- assert.match(code,/<div className="quick-filter-results">\{quickFilterBuses\.length\?quickFilterBuses\.map\(bus=>\{(?:\/\*[\s\S]*?\*\/)?if\(quickFilterScope\.out\.includes\(bus\)\)return <article className="quick-filter-bus-card left-out" key=\{bus\.id\} style=\{quickFilterLeftOutHeights\[bus\.id\]\?\{minHeight:quickFilterLeftOutHeights\[bus\.id\]\+"px"\}:undefined\}><span className="quick-filter-left-out-bus"><small>BUS<\/small><b>\{bus\.n\}<\/b><\/span><span className="quick-filter-left-out-note">LEFT OUT OF THIS SHARE<\/span><button type="button" className="quick-filter-put-back" data-put-back=\{bus\.id\} onClick=\{\(\)=>putQuickFilterBusBack\(bus\.id,bus\.n\|\|""\)\} aria-label=\{"Put back bus "\+bus\.n\+" into this share"\}><span aria-hidden="true">&#8629;<\/span> PUT BACK<\/button><\/article>;/);
+ assert.match(code,/<div className="quick-filter-results">\{quickFilterRows\.length\?quickFilterRows\.map\(bus=>\{(?:\/\*[\s\S]*?\*\/)?if\(quickFilterScope\.out\.includes\(bus\)\)return <article className="quick-filter-bus-card left-out" key=\{bus\.id\} style=\{quickFilterLeftOutHeights\[bus\.id\]\?\{minHeight:quickFilterLeftOutHeights\[bus\.id\]\+"px"\}:undefined\}><span className="quick-filter-left-out-bus"><small>BUS<\/small><b>\{bus\.n\}<\/b><\/span><span className="quick-filter-left-out-note">LEFT OUT OF THIS SHARE<\/span><button type="button" className="quick-filter-put-back" data-put-back=\{bus\.id\} onClick=\{\(\)=>putQuickFilterBusBack\(bus\.id,bus\.n\|\|""\)\} aria-label=\{"Put back bus "\+bus\.n\+" into this share"\}><span aria-hidden="true">&#8629;<\/span> PUT BACK<\/button><\/article>;/);
  /* The single PUT BACK at the top, for the last one, is gone. */
  assert.doesNotMatch(code,/quickFilterPutBackRef|quickFilterCopyRef|putBackLastExclusion\(quickFilterLeftOut/);
 
@@ -10335,7 +10336,7 @@ test("a bus can be left out of a shared Defects Logged list, and put back",async
  assert.match(code,/<strong className=\{quickFilterLeaveOutOffered\?"leave-out-offered":undefined\} aria-label=\{quickFilterScope\.buses\.length\+" buses"\+\(quickFilterScope\.leftOut\?" to share, "\+quickFilterScope\.leftOut\+" left out":""\)\}>\{quickFilterScope\.buses\.length\}\{quickFilterScope\.leftOut>0&&<small> OF \{quickFilterScope\.total\}<\/small>\}<\/strong>/);
  /* The window's own count is still the window's: buses it took, not buses a
     person left out. */
- assert.match(code,/hidden=\{quickFilterAllBuses\.length-quickFilterBuses\.length\}/);
+ assert.match(code,/hidden=\{quickFilterAllBuses\.length-quickFilterRows\.length\}/);
 
  /* LEAVING OUT AND PUTTING BACK CHANGE THIS PAGE'S OWN STATE AND NOTHING ELSE.
     Every setter either handler calls is one of the three below; neither is
@@ -10358,7 +10359,7 @@ test("a bus can be left out of a shared Defects Logged list, and put back",async
  assert.match(bodyOfSource(code,"putQuickFilterBusBack"),/focusQuickFilterRow\("data-leave-out",busId\)/);
  assert.match(code,/const focusQuickFilterRow=\(attribute:"data-leave-out"\|"data-put-back",busId:string\)=>focusShareRow\(window as unknown as FocusRowWindow,attribute,busId\);/);
  /* A bus left out of one list is not left out of the next one opened. */
- assert.match(code,/useEffect\(\(\)=>\{setQuickFilterLeftOut\(\[\]\);setQuickFilterLeaveNote\(""\)\},\[quickFilter\]\);/);
+ assert.match(code,/useEffect\(\(\)=>resetQuickFilterSelection\(\),\[quickFilter,resetQuickFilterSelection\]\);/);
  assert.match(code,/const \[quickFilterLeftOut,setQuickFilterLeftOut\]=useState<string\[\]>\(\[\]\);/,"held in memory, as ids");
 
  /* LEAVE OUT on the row - not HIDE, which on this row closes the detail, and
@@ -10399,8 +10400,8 @@ test("a bus can be left out of a shared Defects Logged list, and put back",async
  /* A share reports only on the list it began with (CodeRabbit on PR 52).
     The list is named by the filter and the buses it would send, so leaving
     out, putting back, a new filter and a new time window all change it. */
- assert.match(code,/const quickFilterShareListKey=\(quickFilter\|\|""\)\+"\|"\+quickFilterScope\.buses\.map\(bus=>bus\.id\)\.join\(","\);/);
- assert.match(code,/useEffect\(\(\)=>\{quickFilterShareKey\.current=quickFilterShareListKey\},\[quickFilterShareListKey\]\);/);
+ assert.match(code,/const quickFilterShareListKey=JSON\.stringify\(\[quickFilter,quickFilterScope\.buses\.map\(bus=>bus\.id\),quickFilter\?quickFilterShareText\(quickFilterShareLabel,quickFilterScope\.buses,quickFilter,quickFilterShareOptions\):""\]\);/);
+ assert.match(code,/useEffect\(\(\)=>\{quickFilterShareKey\.current=quickFilterShareListKey;setQuickFilterShareStatus\(""\)\},\[quickFilterShareListKey\]\);/);
  assert.match(code,/const quickFilterShareReport=\(started:string,status:[^)]*\)=>\{if\(started===quickFilterShareKey\.current\)setQuickFilterShareStatus\(status\)\};/);
  for(const name of ["copyQuickFilterList","shareQuickFilterList"]){
   const body=bodyOfSource(code,name);
@@ -10554,4 +10555,38 @@ test("the share icon opens on the feed's window where the share has one, and Set
  assert.ok(strip>0&&strip<lite&&lite<act,"strip, then refuse in LITE, then act");
  for(const tool of LOG_TOOLS)assert.equal(logToolFromSearch(new URL(logToolHref(tool),"http://x").search),tool);
  for(const search of ["","?tool=","?tool=delete-everything","?scan=heat","%%%"])assert.equal(logToolFromSearch(search),null,search);
+});
+
+test("custom bus share combines a time window with explicit IDs without widening ownership or source",async()=>{
+ const {quickFilterBusIds,quickFilterDefects}=await import("../src/lib/defects/quick-filters.ts");
+ const {quickFilterShareRows,quickFilterShareScope,quickFilterShareText,quickFilterShareHtml,quickFilterOptionsForBus}=await import("../src/lib/defects/quick-filter-share.ts");
+ const now="2026-12-24T20:00:00Z",ago=m=>new Date(Date.parse(now)-m*60000).toISOString();
+ const d=(id,issue,m,by="CJ",extra={})=>({id,category:"Brakes",issue,details:"",state:"open",operability:"service",reportedBy:by,createdAt:ago(m),source:"defect-log",...extra});
+ const base={id:"shift",n:"20502",defects:[d("fresh","Brake pull",20),d("old","Brake drag",1440)]};
+ const outside={id:"manual",n:"17555",defects:[d("older","Low pedal",1440),d("other","Private other report",1300,"RM"),d("fixed","Finished repair",1300,"CJ",{state:"completed"})]};
+ const outside2={id:"manual2",n:"18508",defects:[d("older2","Air leak",2000)]};
+ const other={id:"other",n:"18509",defects:[d("rm","Other report",30,"RM")]};
+ const scanned={id:"scan",n:"18571",defects:[d("scan","Scan-only",20,"CJ",{source:"down-sheet"})]};
+ const fleet=[base,outside,outside2,other,scanned],snapshot=JSON.stringify(fleet);
+ const eligibleIds=quickFilterBusIds(fleet,"logged",now,{initials:"CJ"});
+ assert.deepEqual(eligibleIds,["shift","manual","manual2"]);
+ const eligible=fleet.filter(bus=>eligibleIds.includes(bus.id));
+ const rows=quickFilterShareRows([base],eligible,["manual","manual2","manual","other","scan","missing","shift"]);
+ assert.deepEqual(rows.map(bus=>bus.id),["shift","manual","manual2"]);
+ const scope=quickFilterShareScope(rows,["manual2"]);
+ assert.deepEqual(scope.buses.map(bus=>bus.n),["20502","17555"]);
+ assert.deepEqual(scope.out.map(bus=>bus.n),["18508"]);
+ const options={now,initials:"CJ",maxAgeMinutes:60,addedBusIds:new Set(["manual","manual2"])};
+ const text=quickFilterShareText("Defects Logged by CJ (Last 1 hour + manually added buses)",scope.buses,"logged",options);
+ const html=quickFilterShareHtml("Defects Logged by CJ (Last 1 hour + manually added buses)",scope.buses,"logged",now,options);
+ for(const output of [text,html]){
+  assert.match(output,/20502/);assert.match(output,/17555/);assert.match(output,/Brake pull/);assert.match(output,/Low pedal/);assert.match(output,/Added \(all dates\)/);
+  assert.doesNotMatch(output,/Brake drag|18508|Air leak|Private other report|Finished repair|Scan-only|18509|18571/);
+ }
+ assert.deepEqual(quickFilterDefects(outside,"logged",now,quickFilterOptionsForBus(outside.id,options)).map(item=>item.id),["older"]);
+ assert.deepEqual(quickFilterDefects(base,"logged",now,quickFilterOptionsForBus(base.id,options)).map(item=>item.id),["fresh"]);
+ assert.deepEqual(quickFilterShareRows([base],eligible,[],true),[]);
+ assert.deepEqual(quickFilterShareRows([base],eligible,["manual2"],true).map(bus=>bus.n),["18508"]);
+ assert.deepEqual(quickFilterShareRows([base],eligible.filter(bus=>bus.id!=="manual"),["manual","manual2"]).map(bus=>bus.n),["20502","18508"],"stale or no longer eligible extras are not sent");
+ assert.equal(JSON.stringify(fleet),snapshot,"no mutations to the board");
 });

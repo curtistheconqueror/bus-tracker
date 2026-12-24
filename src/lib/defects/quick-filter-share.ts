@@ -81,6 +81,19 @@ export function quickFilterShareScope<T extends {id?:string}>(listed:T[],leftOut
  return {buses,out,total:listed.length,leftOut:out.length};
 }
 
+/* The time window is a starting list, not a limit on explicit additions.
+   Only the same eligible (hand-logged, unresolved, reporter-filtered) universe
+   can supply extras. Keep base order and append each selected ID once. */
+export function quickFilterShareRows<T extends {id:string}>(base:T[],eligible:T[],addedIds:Iterable<string>,manualOnly=false):T[]{
+ const rows=manualOnly?[]:base.slice(),seen=new Set(rows.map(bus=>bus.id));
+ const byId=new Map(eligible.map(bus=>[bus.id,bus]));
+ for(const id of addedIds){
+  const bus=byId.get(id);
+  if(bus&&!seen.has(id)){rows.push(bus);seen.add(id)}
+ }
+ return rows;
+}
+
 /* PUT ONE BUS BACK, the one whose row was pressed. The same array comes back
    when that bus is not left out, so a stray press is not a re-render. */
 export function restoreLeftOutBus(leftOutIds:string[],id:string):string[]{
@@ -118,9 +131,14 @@ export function quickFilterShareIsEmpty(scope:QuickFilterShareScope<unknown>):bo
    `initials` rides along for the same reason: a list headed "Defects Logged by
    CJ" that prints somebody else's report is wrong in the one direction a
    shared list cannot afford. */
-export type QuickFilterShareOptions={now?:string;maxAgeMinutes?:number|null;initials?:string};
+export type QuickFilterShareOptions={now?:string;maxAgeMinutes?:number|null;initials?:string;addedBusIds?:ReadonlySet<string>};
+
+export function quickFilterOptionsForBus(busId:string,options:QuickFilterShareOptions):QuickFilterShareOptions{
+ return options.addedBusIds?.has(busId)?{...options,maxAgeMinutes:null}:options;
+}
 
 function defectLines(bus:QuickFilterShareBus,key:QuickFilterKey,options:QuickFilterShareOptions={}){
+ options=quickFilterOptionsForBus(bus.id,options);
  const defects=quickFilterDefects(bus,key,options.now||new Date().toISOString(),{maxAgeMinutes:options.maxAgeMinutes??null,initials:options.initials||""});
  if(!defects.length)return [quickFilterFallbackLabel(key)];
  const seen=new Set<string>(),lines:string[]=[];
@@ -144,7 +162,7 @@ export function quickFilterShareText(label:string,buses:QuickFilterShareBus[],ke
  if(!buses.length)return heading+"\n\nNo buses currently match this filter.";
  return [heading,...buses.map(bus=>{
   const area=shareAreaLabel(bus.l);
-  return ["Bus "+bus.n+(area?"  ·  "+area:""),...defectLines(bus,key,options).map(line=>"   "+line)].join("\n");
+  return ["Bus "+bus.n+(area?"  ·  "+area:"")+(options.addedBusIds?.has(bus.id)?"  ·  Added (all dates)":""),...defectLines(bus,key,options).map(line=>"   "+line)].join("\n");
  })].join("\n\n");
 }
 
@@ -166,7 +184,7 @@ export function quickFilterShareHtml(label:string,buses:QuickFilterShareBus[],ke
   const area=shareAreaLabel(bus.l);
   const lines=defectLines(bus,key,options).map(line=>"<li>"+escapeHtml(line)+"</li>").join("");
   return "<article><header><span class=\"n\">"+escapeHtml(bus.n)+"</span>"+
-   (area?"<span class=\"a\">"+escapeHtml(area)+"</span>":"")+"</header><ul>"+lines+"</ul></article>";
+   (area?"<span class=\"a\">"+escapeHtml(area)+"</span>":"")+(options.addedBusIds?.has(bus.id)?"<span class=\"a\">Added (all dates)</span>":"")+"</header><ul>"+lines+"</ul></article>";
  }).join(""):"<p class=\"empty\">No buses currently match this filter.</p>";
  return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"+
   "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"+
