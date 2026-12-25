@@ -113,3 +113,11 @@ appgdep_6b2deb2c3a1c8191ace196aac33263b2, audience public, env revision 0.
 Tests: all 560 repository regressions and native mobile-sized browser
 confirmation/search/share/reload/offline tests passed; builds succeeded.
 Verified deployed JS/CSS/SW/manifest; mechanic site remained HTTP 200.
+
+Live checkpoint 4, 2026-12-25 04:08:28 UTC: “Describe issue” label only.
+GitHub feature commit af09b1e54313fb27de7c80c87ba8364faa17ca9f, tree
+672612fdb4836ee8b577563c1987ec56d774b8b5. Site source
+d490c0a2b4de1ed2adef1a1f1f56d7d5969ef9a4, saved version
+appgver_dda8c87a99e88191a1f42fec6b915180, deployment
+appgdep_6b2dec38f9048191a5907e12319cf8ed. Typecheck, operator build and
+mobile browser flow passed; exact live JavaScript and root asset verified.
