@@ -32,7 +32,7 @@ async function save(source,bus,kind){
  await page.getByRole("button",{name:source==="guided"?"Describe a problem":source==="damage"?"Mark bus damage":"Scan defect card"}).click();
  await page.getByRole("textbox",{name:"Bus number"}).fill(bus);
  if(source==="card")await page.getByLabel("Take or choose defect card photo").setInputFiles(photo);
- if(source!=="damage")await page.getByLabel("What happened?").selectOption("driving");
+ if(source!=="damage")await page.getByLabel("Describe issue").selectOption("driving");
  await page.getByRole("button",{name:source==="damage"?"Dent / scrape":"Jerking / hesitation"}).click();
  if(source==="damage"){await page.getByRole("group",{name:"Curb Side bus drawing"}).focus();await page.keyboard.press("Enter");}
  if(kind)await page.getByLabel("Anything else?").fill(kind);
@@ -82,7 +82,7 @@ try{
  // Safe parked confirmation and the all-recent-bus search in the actual app.
  await page.getByRole("button",{name:"Describe a problem"}).click();
  await page.getByRole("textbox",{name:"Bus number"}).fill("17502");
- await page.getByLabel("What happened?").selectOption("exterior");
+ await page.getByLabel("Describe issue").selectOption("exterior");
  await page.getByRole("button",{name:"Headlight not working"}).click();
  await page.getByRole("button",{name:"Review report"}).click();
  await page.getByRole("checkbox",{name:"These observations are correct."}).check();

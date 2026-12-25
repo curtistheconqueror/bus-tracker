@@ -100,7 +100,7 @@ try{
  assert.equal(await page.getByRole("button",{name:"Scan defect card",exact:false}).isDisabled(),true);
  await page.getByRole("button",{name:"Describe a problem"}).click();
  await page.getByRole("textbox",{name:"Bus number"}).fill("2502");
- await page.getByLabel("What happened?").selectOption("driving");
+ await page.getByLabel("Describe issue").selectOption("driving");
  await page.getByRole("button",{name:"Jerking / hesitation"}).click();
  await page.getByRole("button",{name:"Review report"}).click();
  await page.getByRole("checkbox",{name:"These observations are correct."}).check();
