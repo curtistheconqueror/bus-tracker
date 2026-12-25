@@ -52,3 +52,33 @@ static hosting). The existing mechanic project must never be used for this
 static build. First public deployment requires successful storage/browser
 checks and exact artifact verification. Record the saved version and
 deployment after publication.
+
+## Published release — December 24, 2026 at 9:32 p.m. Central
+Public URL: https://fleetstep-operator.curtistheconqueror.chatgpt.site/
+- Application: initial device-local operator edition. Sites checkpoint **2**.
+- Private GitHub source checkpoint: `2a5c519f44492f32fcabbcd36d2326a770ab46c7`,
+  tree `220429f80f41360e7ac910f31661c4a3a5e196f7`.
+- Static Sites source commit `f881f9ddd1bef736e86d7e13709d09948f8f0b77`.
+  Saved version `appgprj_6b2de2308f8c81918c18d9362420a93f~appgver_0b88f90bd7088191801ba64401f756ff`,
+  deployment `appgdep_6b2de3d01a648191b0023dafc9e0d7c5`, succeeded
+  2026-12-25 03:32:35.326096 UTC, environment revision 0, public access.
+- 558 regression tests passed on the initial release code; the final canonical-root
+  offline shell fix changed only the static shell build and test. The dedicated
+  browser smoke passed again with the deployed host's /index.html redirect
+  simulated. Local full synthetic operator setup/report/photo/share/offline
+  reload and device separation passed; physical iPhone acceptance not verified.
+- Live root HTML matched except hosting-added Cloudflare script; live JS
+  `index-CBWo1iEt.js` SHA256
+  `8660600bcafcfbca15cac6e3c064a9400fd61d74c1b97e81e9257f3b2bb79985`,
+  CSS `index-Dcsingo4.css`
+  `e94a4b11fa923942e77bf312f4d41380e4720c32aa15285352b0cfc851e9af70`,
+  service worker `62998319357d68d2de4506a1c67c06873eb9fc168dafa58dc3da81db453eb777`,
+  and manifest byte-matched locally. Current mechanic Site returned HTTP 200;
+  no live shop records or settings modified, no Supabase provisioned.
+- Previous Sites checkpoint 1 (same initial app) saved version
+  `appgprj_6b2de2308f8c81918c18d9362420a93f~appgver_7830f43216148191aaf6691b2723b55e`,
+  deployment `appgdep_6b2de35f3684819181825092d4f0554f`, source
+  `0a6f6ce41d733446770901f79606dc7b5da71a57`. Prefer checkpoint 2 because
+  it uses the hosting provider's canonical root to avoid caching a redirect
+  for offline reopen. Future updates must retain the same origin, IndexedDB
+  name/version rules and photo transaction protections.
