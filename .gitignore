@@ -62,3 +62,6 @@ dev-server.*.log
 # file appears in the working tree every time anybody measures a UI change, and
 # it is a log of one container that is about to be thrown away.
 devserver.log
+
+# Dedicated operator app build; never include in mechanic deployment.
+/operator-app/dist/

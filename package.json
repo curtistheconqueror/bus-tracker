@@ -8,6 +8,8 @@
     "scripts": {
         "dev": "vite",
         "build": "vinext build",
+        "build:operator": "vite build --config operator-app/vite.config.ts",
+        "typecheck:operator": "tsc -p operator-app/tsconfig.json",
         "start": "vinext start",
         "test": "npm run build && node --test tests/*.test.mjs",
         "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",

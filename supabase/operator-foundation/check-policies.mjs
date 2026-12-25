@@ -23,7 +23,7 @@ create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
 create schema auth;
-create table auth.users(id uuid primary key);
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 grant usage on schema auth to anon,authenticated,service_role;
 grant execute on function auth.uid() to anon,authenticated,service_role;
@@ -79,5 +79,9 @@ await check('exact four- and five-digit bus numbers retain leading zeros; malfor
  assert.deepEqual(rows.map(row=>row.bus_number),['2502','02502','25020']);
  for(const invalid of ['250','250200','25-02','x2502'])await deny("insert into operator_reports(bus_number,source,category,symptom) values('"+invalid+"','guided','a','b')",/check constraint/);
 });
+// Isolated onboarding/reviewer migration scenarios are kept separately for
+// readability but use this same database, fixtures, and API-role checks.
+const {checkOnboarding}=await import('./check-onboarding.mjs');
+await checkOnboarding({q,ex,check,deny,login,ids:{a,b,o,u,d,r,photo,key}});
 console.log('Checks passed:',passed);
 } finally { await db.close(); }
