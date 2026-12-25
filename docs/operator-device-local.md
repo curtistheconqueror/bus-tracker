@@ -103,3 +103,13 @@ change the mechanical report status, dispatch eligibility or maintenance defect
 records. Operator reports will remain a distinct per-bus log even after shared
 storage is connected, with explicit mechanic review required to create or link
 maintenance defects. The existing database name and version are preserved.
+
+Live follow-up checkpoint 3: 2026-12-25 04:04:00 UTC (Dec 24 10:04 PM Central).
+GitHub deployed commit b4902e1d92d4081417f2fda624e7e056efabd4e4, tree
+e92cafe854a8060f057c40367a67b1730c48f4ea; Site source
+879bc682f8a39b823895be5a857382203a1c8bbd, saved version
+appgver_8a95330865c08191b5b8ddcc3bdafc39, deployment
+appgdep_6b2deb2c3a1c8191ace196aac33263b2, audience public, env revision 0.
+Tests: all 560 repository regressions and native mobile-sized browser
+confirmation/search/share/reload/offline tests passed; builds succeeded.
+Verified deployed JS/CSS/SW/manifest; mechanic site remained HTTP 200.
