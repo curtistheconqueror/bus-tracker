@@ -519,6 +519,11 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    ]);
    await viewport(320,568,true);
    await seed(payload);
+   // Previous estimate check switched to Compact. This subtest needs
+   // the Detailed location action; set the actual UI preference first.
+   await wait(exists('.log-card-group:has(button[title="Focus bus 99130"])')+'||'+exists('button[aria-label="Open full details and actions for bus 99130"]'));
+   await pick(".feed-view-row button","DETAILED");
+   await wait(exists('.feed-view-row button[aria-label="Detailed cards"][aria-pressed="true"]'));
    const opener='button[aria-label^="Facility location for bus 99130:"]';
    await wait(`[...document.querySelectorAll(${q(opener)})].some(el=>el.getClientRects().length)`);
    const original=await evalPage(`localStorage.getItem("pace-board-v1")`),downBefore=await evalPage(`localStorage.getItem("pace-down-sheet-v1")`);

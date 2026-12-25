@@ -1,4 +1,6 @@
-/* WHO IS HOLDING THE DEVICE, as a label and nothing else yet.
+/* WHO IS HOLDING THE DEVICE, a label and workspace navigation preference.
+   The Welcome picker can navigate to a Transportation workspace, but this
+   does not confer permissions or authorize a server request.
 
    Curtis: "there will be no special conditions in the app for any of the
    working roles. This is all cosmetic. We will wire that up later."
@@ -33,8 +35,8 @@
    access rules ride on the LOGIN, once there is one. This key is an
    unauthenticated string in a phone's LocalStorage that anybody holding the
    phone can change from the screen that set it, so it can be the label a login
-   confirms — never the thing that decides. Nothing outside this module may read
-   it until that login exists, and a test holds that line. */
+   confirms — never the thing that decides. Only the welcome picker reads it for labelling and workspace navigation;
+   no permission or server authorization depends upon it. */
 
 export const ROLE_STORAGE_KEY="pace-role-v1";
 

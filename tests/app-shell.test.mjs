@@ -1126,11 +1126,11 @@ test("the offline shell install is all-or-nothing", async () => {
  const clean=await install([]);
  assert.equal(clean.failed,false,"a clean install succeeds");
  assert.equal(clean.activated,true,"and the worker takes over");
- assert.equal(clean.pages.length,8,"holding every core page");
+ assert.equal(clean.pages.length,9,"holding every core page");
 
  /* One page, seven pages, or the root: any of them fails the install, and the
     worker must NOT activate holding what it managed to get. */
- for(const failing of [["/shop-talk"],["/"],["/down-sheet","/defect-log","/fixed-repairs","/lists","/incidents","/shop-talk","/settings"]]){
+ for(const failing of [["/shop-talk"],["/recent-defects"],["/"],["/down-sheet","/defect-log","/fixed-repairs","/lists","/incidents","/shop-talk","/settings","/recent-defects"]]){
   const partial=await install(failing);
   assert.equal(partial.failed,true,failing.length+" unreachable page(s) fails the install, so the browser retries");
   assert.equal(partial.activated,false,"and no worker activates holding a partial shell");
@@ -1146,7 +1146,7 @@ test("the offline shell install is all-or-nothing", async () => {
     worse outcome than a gap and is Curtis's call to fix. */
  const notOk=await installNotOk(["/shop-talk"]);
  assert.equal(notOk.failed,false,"a non-ok page does NOT fail the install today");
- assert.equal(notOk.pages.length,7,"and the worker activates holding seven of eight");
+ assert.equal(notOk.pages.length,8,"and the worker activates holding eight of nine");
 });
 
 test("Escape closes the map layer that locked the page behind it", async () => {

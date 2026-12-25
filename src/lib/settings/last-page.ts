@@ -135,7 +135,7 @@ export const RESUME_CONFIG:ResumeConfig={
  key:LAST_PAGE_KEY,seenKey:LAUNCH_SEEN_KEY,crashKey:CRASH_REPORT_KEY,
  /* The pages the app has, and so the pages the service worker keeps for a
     bay with no signal. Nothing else can be remembered or reopened. */
- pages:TRACKER_PAGES.map(page=>page.href),
+ pages:[...TRACKER_PAGES.map(page=>page.href),"/recent-defects"],
  home:"/",
  /* How long the map stays hidden waiting for the network to answer, and then
     how long a move is given to arrive. Long enough for slow wifi, short
