@@ -217,7 +217,11 @@ test("Fixed Repairs is a fourth offline workflow with carried defect data and ed
   const routes=(await readdir(new URL("../app",import.meta.url),{withFileTypes:true})).filter(entry=>entry.isDirectory()).map(entry=>entry.name);
   const served=(await Promise.all(routes.map(name=>readFile(new URL("../app/"+name+"/page.tsx",import.meta.url),"utf8").then(()=>"/"+name,()=>null)))).filter(Boolean);
   assert.ok(served.length>1,"expected to find real page routes under app/");
-  for(const route of served)assert.ok(precached.includes(route),route+" is a real page but sw.js does not pre-cache it, so it is blank offline");
+  // Operator preview is intentionally a synthetic, non-production prototype.
+  // Its future authenticated workspace must not share the mechanic cache.
+  // This is the only exclusion; every actual mechanic page remains required.
+  assert.ok(!precached.includes("/operator-preview"),"Never put the isolated operator preview in the mechanic offline shell");
+  for(const route of served.filter(route=>route!=="/operator-preview"))assert.ok(precached.includes(route),route+" is a real page but sw.js does not pre-cache it, so it is blank offline");
   /* Changing CORE_PAGES without bumping the cache name leaves phones on the old
      pre-cache: activate only purges caches whose name no longer matches. The
      same holds when a CORE_FILE's CONTENTS change under an unchanged name —

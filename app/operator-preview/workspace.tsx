@@ -1,0 +1,100 @@
+"use client";
+
+import {useEffect,useRef,useState} from "react";
+import BodyworkDamageMap,{DamageMarkPreview} from "@/src/components/defects/bodywork-damage-map";
+import {CARD_TYPES,DEFAULT_OPERATOR_SETTINGS,MAX_CARD_PHOTOS,STATUS_LABELS,SYMPTOMS,freshDraft,matchingCategory,validateDraft,validatePhoto,visibleReports,type CardType,type OperatorReport,type OperatorRole,type OperatorSettings,type ReportDraft,type ReportSource,type SymptomCategory} from "@/src/lib/operator-reporting/model";
+
+const DEMO_PERSONAS={operator:{id:"demo-operator",label:"Bus operator"},dispatcher:{id:"demo-dispatcher",label:"Dispatcher"},owner:{id:"demo-owner",label:"Owner (settings demo)"}} as const;
+// Fixed demo age anchor prevents server/client mismatches; no actual fleet data.
+const DEMO_NOW=Date.UTC(2026,11,24,18);
+function sampleReports():OperatorReport[]{
+ const report=(id:string,reporterId:string,busNumber:string,age:number,category:SymptomCategory,symptom:string,status:OperatorReport["status"]):OperatorReport=>({...freshDraft("guided"),id,reporterId,busNumber,category,symptom,createdAt:new Date(DEMO_NOW-age*3600000).toISOString(),status,photoCount:0});
+ return [report("a","demo-operator","17501",2,"driving","Jerking / hesitation","reported"),report("b","demo-operator","17501",26,"equipment","No DriveCam","under_review"),report("c","demo-operator","18502",50,"doors","Door won't close","resolved"),report("d","demo-dispatcher","19503",1,"comfort","No heat","reported"),report("e","demo-operator","17504",192,"brakes","Pulls right","reported")];
+}
+type Photo={file:File;url:string};
+function displayAge(iso:string){const h=Math.max(0,Math.floor((DEMO_NOW-Date.parse(iso))/3600000));return h===0?"Just now":h<24?h+"h ago":Math.floor(h/24)+"d ago"}
+export default function OperatorWorkspace(){
+ const [role,setRole]=useState<OperatorRole>("operator");
+ const [settings,setSettings]=useState<OperatorSettings>(DEFAULT_OPERATOR_SETTINGS);
+ const [reports,setReports]=useState<OperatorReport[]>(sampleReports);
+ const [search,setSearch]=useState("");
+ const [draft,setDraft]=useState<ReportDraft|null>(null);
+ const [photos,setPhotos]=useState<Photo[]>([]);
+ const photosRef=useRef<Photo[]>([]);
+ const [notice,setNotice]=useState("");
+ const [error,setError]=useState("");
+ const [step,setStep]=useState<"entry"|"review">("entry");
+ const [confirmed,setConfirmed]=useState(false);
+ const heading=useRef<HTMLHeadingElement>(null);
+ const reportRef=useRef<HTMLDivElement>(null);
+ const lastFocus=useRef<HTMLElement|null>(null);
+ useEffect(()=>()=>{photosRef.current.forEach(p=>URL.revokeObjectURL(p.url))},[]);
+ function replacePhotos(next:Photo[]){
+  photosRef.current.filter(old=>!next.some(p=>p.url===old.url)).forEach(old=>URL.revokeObjectURL(old.url));
+  photosRef.current=next;setPhotos(next);
+ }
+ function clear(){replacePhotos([]);setDraft(null);setError("");setStep("entry");setConfirmed(false)}
+ function start(source:ReportSource){lastFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;clear();setNotice("");setDraft(freshDraft(source));requestAnimationFrame(()=>heading.current?.focus())}
+ function close(){clear();requestAnimationFrame(()=>lastFocus.current?.focus())}
+ function changeRole(next:OperatorRole){clear();setRole(next);setSearch("");setNotice("")}
+ function update(patch:Partial<ReportDraft>){setDraft(old=>old?{...old,...patch}:null);setError("");setConfirmed(false)}
+ function pickCategory(category:SymptomCategory){update({category,symptom:"",answers:[],damageMarks:category==="exterior"?draft?.damageMarks??[]:[]})}
+ function addPhotos(files:FileList|null){
+  if(!files?.length)return;
+  const selected=Array.from(files);const tooMany=photos.length+selected.length>MAX_CARD_PHOTOS;
+  const bad=selected.map(validatePhoto).find(Boolean);
+  if(tooMany||bad){setError(tooMany?"Choose up to two photos.":bad!);return}
+  replacePhotos([...photos,...selected.map(file=>({file,url:URL.createObjectURL(file)}))]);setError("");setConfirmed(false);
+ }
+ function review(){
+  if(!draft)return;
+  const problem=validateDraft(draft,photos.length);
+  if(problem){setError(problem);return}
+  setStep("review");setError("");setConfirmed(false);requestAnimationFrame(()=>heading.current?.focus());
+ }
+ function submit(){
+  if(!draft||!confirmed)return;
+  const problem=validateDraft(draft,photos.length);
+  if(problem){setError(problem);setStep("entry");return}
+  setReports(old=>[{...draft,busNumber:draft.busNumber.trim(),id:crypto.randomUUID(),reporterId:DEMO_PERSONAS[role].id,createdAt:new Date(DEMO_NOW).toISOString(),status:"reported",photoCount:photos.length},...old]);
+  setNotice("Demo report added. No data or photos were sent.");close();
+  requestAnimationFrame(()=>reportRef.current?.scrollIntoView({block:"nearest"}));
+ }
+ const group=draft&&matchingCategory(draft.category);
+ const shown=visibleReports(reports,DEMO_PERSONAS[role].id,settings,DEMO_NOW,search);
+ const grouped=new Map<string,OperatorReport[]>();
+ for(const report of shown)grouped.set(report.busNumber,[...(grouped.get(report.busNumber)??[]),report]);
+ return <main className="op-workspace">
+  <header className="op-header"><div className="op-brand">FLEETSTEP <span>OPERATOR</span></div><div className="op-title"><h1>{role==="owner"?"Owner settings":"Recent Defects"}</h1><span>{role==="owner"?"Master controls":settings.retentionDays+" days"}</span></div></header>
+  <div className="op-main">
+   <div className="op-preview"><strong>Private design preview · sample data only</strong><label>View as<select value={role} onChange={e=>changeRole(e.target.value as OperatorRole)}>{Object.entries(DEMO_PERSONAS).map(([key,value])=><option key={key} value={key}>{value.label}</option>)}</select></label></div>
+   {role==="owner"?<section className="op-panel"><h2>Operator &amp; dispatcher access</h2><p className="op-muted">Preview only. Live settings will require verified owner authentication.</p><label className="op-field">Recent reports<select value={settings.retentionDays} onChange={e=>setSettings(s=>({...s,retentionDays:Number(e.target.value)}))}>{[1,3,7].map(n=><option key={n} value={n}>{n} days</option>)}</select></label><label className="op-field">Report visibility<select value={settings.visibility} onChange={e=>setSettings(s=>({...s,visibility:e.target.value as OperatorSettings["visibility"]}))}><option value="own">Own reports only</option><option value="all">All recent operator reports</option></select></label><p className="op-muted">Changes in this preview apply across both demo roles. Production will save them centrally.</p></section>:
+   <>
+   {!draft&&<><section className="op-panel op-report-actions"><h2>Report a defect</h2><button className="op-primary" onClick={()=>start("guided")}>+ Describe a problem</button><div className="op-two"><button onClick={()=>start("damage")}>Mark bus damage</button><button onClick={()=>start("card")}>Scan defect card</button></div></section>
+   {notice&&<p className="op-notice" role="status">{notice}</p>}
+   <div className="op-feed-heading" ref={reportRef}><h2>{settings.visibility==="own"?"My recent reports":"Recent reports"}</h2><span>{grouped.size} {grouped.size===1?"bus":"buses"} · {shown.length} reports</span></div>
+   <label className="op-search"><span>Bus number</span><input type="search" inputMode="numeric" value={search} placeholder="Search" onChange={e=>setSearch(e.target.value)}/></label>
+   {!grouped.size&&<p className="op-empty">No recent reports found.</p>}
+   {[...grouped].map(([bus,items])=><section className="op-bus" key={bus}><div className="op-bus-number"><span>BUS</span><strong>{bus}</strong><small>{items.length} {items.length===1?"report":"reports"}</small></div><div className="op-bus-reports">{items.map(r=><div className="op-record" key={r.id}><div className="op-record-row"><strong>{r.symptom}</strong><span className={"op-status op-"+r.status}>{STATUS_LABELS[r.status]}</span></div><small>{displayAge(r.createdAt)}{r.source==="card"?" · Defect card":""}{r.photoCount?" · "+r.photoCount+" photo(s) captured":""}</small>{r.answers.length>0&&<p>{r.answers.join(" · ")}</p>}{r.details&&<p>{r.details}</p>}{r.damageMarks.length>0&&<DamageMarkPreview marks={r.damageMarks}/>}</div>)}</div></section>)}
+   <p className="op-muted op-footer">Reports shown here are not a vehicle clearance or mechanical history.</p></>}
+   {draft&&<section className="op-panel op-form"><div className="op-form-title"><h2 tabIndex={-1} ref={heading}>{step==="review"?"Review report":draft.source==="card"?"Scan defect card":draft.source==="damage"?"Mark bus damage":"Describe a problem"}</h2><button onClick={close} aria-label="Cancel report">×</button></div>
+    {step==="entry"?<>
+     <label className="op-field">Bus number<input inputMode="numeric" pattern="[0-9]{5}" maxLength={5} value={draft.busNumber} onChange={e=>update({busNumber:e.target.value.replace(/\D/g,"")})} placeholder="Enter 5 digits"/></label>
+     {draft.source==="card"&&<div className="op-card-capture"><label className="op-field">Card type<select value={draft.cardType??"pretrip"} onChange={e=>update({cardType:e.target.value as CardType})}>{Object.entries(CARD_TYPES).map(([key,card])=><option key={key} value={key}>{card.label}</option>)}</select></label><p className="op-muted">{CARD_TYPES[draft.cardType??"pretrip"].hint}</p><label className="op-photo-button"><span>{photos.length?"Add another photo":"Take or choose photo"}</span><small>{photos.length}/{MAX_CARD_PHOTOS} photos</small><input aria-label="Take or choose defect card photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" onChange={e=>{addPhotos(e.target.files);e.target.value=""}} disabled={photos.length>=MAX_CARD_PHOTOS}/></label><div className="op-images">{photos.map((p,i)=><div key={p.url}><a href={p.url} target="_blank" rel="noreferrer" aria-label={"Open photo "+(i+1)}><img src={p.url} alt={"Defect card photo "+(i+1)} onError={e=>{e.currentTarget.style.display="none"}}/><span>Photo {i+1}</span></a><button onClick={()=>replacePhotos(photos.filter(item=>item.url!==p.url))}>Remove</button></div>)}</div><small className="op-muted">Photo capture only for this preview. Review the card and enter observations below. No automatic reading or upload yet.</small></div>}
+     {draft.source!=="damage"&&<label className="op-field">What happened?<select value={draft.category} onChange={e=>pickCategory(e.target.value as SymptomCategory)}><option value="">Choose a symptom</option>{SYMPTOMS.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
+     {group&&<><fieldset className="op-options"><legend>{draft.source==="damage"?"Damage type":"Choose the closest description"}</legend>{group.options.map(s=><button type="button" key={s} aria-pressed={draft.symptom===s} onClick={()=>update({symptom:s})}>{s}</button>)}</fieldset>
+      {draft.category==="exterior"&&<BodyworkDamageMap marks={draft.damageMarks} select={damageMarks=>update({damageMarks})}/>}
+      {draft.symptom&&!(draft.source==="damage"&&draft.damageMarks.length>0)&&<fieldset className="op-options"><legend>{group.question} <small>Optional</small></legend>{[...group.answers,"Not sure"].map(a=><button type="button" key={a} aria-pressed={draft.answers.includes(a)} onClick={()=>update({answers:draft.answers.includes(a)?draft.answers.filter(v=>v!==a):a==="Not sure"?[a]:[...draft.answers.filter(v=>v!=="Not sure"),a]})}>{a}</button>)}</fieldset>}</>}
+     <label className="op-field">Anything else? <small>{draft.symptom==="Other symptom"?"Required":"Optional"}</small><textarea maxLength={1000} value={draft.details} onChange={e=>update({details:e.target.value})} placeholder="Describe what you noticed" rows={3}/></label>
+     <p className="op-safety">Unsafe bus? Follow your normal dispatch/emergency procedures. Reporting does not clear it for service.</p>
+     <button className="op-primary" onClick={review}>Review report</button>
+    </>:<>
+     <div className="op-review"><span>BUS</span><strong>{draft.busNumber}</strong><h3>{draft.symptom}</h3>{draft.answers.length>0&&<p>{draft.answers.join(" · ")}</p>}{draft.details&&<p>{draft.details}</p>}{draft.cardType&&<p>{CARD_TYPES[draft.cardType].label} · {photos.length} photo(s)</p>}<DamageMarkPreview marks={draft.damageMarks}/></div>
+     <label className="op-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>These observations are correct.</label><div className="op-two"><button onClick={()=>{setStep("entry");setConfirmed(false);requestAnimationFrame(()=>heading.current?.focus())}}>Edit</button><button className="op-primary" disabled={!confirmed} onClick={submit}>Submit demo report</button></div>
+    </>}
+    {error&&<p role="alert" className="op-error">{error}</p>}
+   </section>}
+   </>}
+  </div>
+ </main>
+}
