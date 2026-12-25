@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createLocalOperatorClient,canonicalLocalDraft,prepareLocalSubmission,sameLocalSubmission,matchesLocalImageType,OPERATOR_LOCAL_DB,OPERATOR_LOCAL_VERSION} from '../src/lib/operator-reporting/local-client.ts';
-import {freshDraft,MAX_PHOTO_BYTES} from '../src/lib/operator-reporting/model.ts';
+import {freshDraft,MAX_PHOTO_BYTES,canConfirmParkedFix,visibleReports,DEFAULT_OPERATOR_SETTINGS} from '../src/lib/operator-reporting/model.ts';
 const profileId='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000002',requestId='20000000-0000-4000-8000-000000000001';
 const epoch=Date.parse('2026-12-25T02:05:00.000Z');
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRhoAAAAASUVORK5CYII=','base64');
@@ -17,7 +17,7 @@ function fakeFactory(){
   let pending=0,completeQueued=false,finished=false;const staged=new Map(names.map(n=>[n,mode==='readwrite'?new Map(data.get(n)):data.get(n)]));
   const tx={error:null,oncomplete:null,onabort:null,onerror:null,abort(){if(finished)throw new Error('transaction finished');finished=true;queueMicrotask(()=>tx.onabort?.());},objectStore(name){const values=staged.get(name),schema=schemas.get(name);
    const index=key=>{const field=schema.indexes.get(key);return {getAll(value){return req(()=>[...values.values()].filter(v=>v[field]===value).map(v=>copy(v)));},count(value){return req(()=>[...values.values()].filter(v=>v[field]===value).length);}};};
-   return {get(key){return req(()=>values.has(key)?copy(values.get(key)):undefined);},count(){return req(()=>values.size);},index,add(value){return req(()=>{if(name==='photos'&&fake.failPhotoSlot===value.slot)throw new DOMException('Storage full','QuotaExceededError');const key=value[schema.keyPath];if(values.has(key))throw new DOMException('duplicate','ConstraintError');values.set(key,copy(value));return key;});}};
+   return {put(value){return req(()=>{const key=value[schema.keyPath];values.set(key,copy(value));return key;});},get(key){return req(()=>values.has(key)?copy(values.get(key)):undefined);},count(){return req(()=>values.size);},index,add(value){return req(()=>{if(name==='photos'&&fake.failPhotoSlot===value.slot)throw new DOMException('Storage full','QuotaExceededError');const key=value[schema.keyPath];if(values.has(key))throw new DOMException('duplicate','ConstraintError');values.set(key,copy(value));return key;});}};
   }};
   const scheduleComplete=()=>{if(!pending&&!finished&&!completeQueued){completeQueued=true;queueMicrotask(()=>{completeQueued=false;if(pending||finished)return;finished=true;if(mode==='readwrite')for(const [k,v] of staged)data.set(k,v);tx.oncomplete?.();});}};
   const req=fn=>{if(finished)throw new DOMException('Transaction inactive','TransactionInactiveError');pending++;const r={result:undefined,error:null,onsuccess:null,onerror:null};queueMicrotask(()=>{if(finished)return;try{r.result=fn();r.onsuccess?.();}catch(e){r.error=e;tx.error=e;r.onerror?.();tx.onerror?.();if(!finished)tx.abort();}finally{pending--;scheduleComplete();}});return r;};
@@ -73,5 +73,49 @@ test('missing or corrupt local records fail visibly rather than clearing, fabric
  // A missing profile with saved reports must not silently claim them as a new operator.
  factory.data.get('profiles').clear();await assert.rejects(client.createProfile('New','dispatcher'),{code:'corrupt_storage'});assert.equal(factory.data.get('reports').size,1);
  const blocked=createLocalOperatorClient({factory:{open(){throw new DOMException('private detail','SecurityError');}}});await assert.rejects(blocked.getProfile(),e=>e.code==='storage_unavailable'&&!e.message.includes('private detail'));
+ client.close();
+});
+
+test('parked confirmation preserves original report, timestamp, exact bus and seven-day expiry; no driving or card confirmation',async()=>{
+ const factory=fakeFactory();let now=epoch;const client=createLocalOperatorClient({factory,clock:()=>now,newId:()=>profileId});
+ await client.createProfile('Driver','operator');
+ const headlight={...freshDraft("guided"),busNumber:"17501",category:"exterior",symptom:"Headlight not working",answers:["Front"]};
+ const saved=await client.submitReport(profileId,headlight,requestId);
+ assert.equal(canConfirmParkedFix(saved),true);
+ await assert.rejects(client.confirmParkedFix(profileId,requestId,false),{code:"confirmation_required"});
+ await assert.rejects(client.confirmParkedFix(other,requestId,true),{code:"not_owner"});
+ now+=1000;
+ const fixed=await client.confirmParkedFix(profileId,requestId,true);
+ assert.deepEqual(fixed,{...saved,operatorConfirmedFixedAt:new Date(now).toISOString()});
+ now+=1000;
+ assert.deepEqual(await client.confirmParkedFix(profileId,requestId,true),fixed);
+ assert.deepEqual(await client.submitReport(profileId,headlight,requestId),fixed);
+ const driveId="20000000-0000-4000-8000-000000000002";
+ const driving=await client.submitReport(profileId,draft,driveId);
+ assert.equal(canConfirmParkedFix(driving),false);
+ await assert.rejects(client.confirmParkedFix(profileId,driveId,true),{code:"not_parked_check"});
+ const glassId="20000000-0000-4000-8000-000000000003";
+ const glass=await client.submitReport(profileId,{...freshDraft("damage"),busNumber:"02502",category:"exterior",symptom:"Cracked glass",damageMarks:[{view:"curb",x:2.1,y:50}]},glassId);
+ assert.equal(canConfirmParkedFix(glass),true);
+ const cardId="20000000-0000-4000-8000-000000000004";
+ const cardReport=await client.submitReport(profileId,{...headlight,source:"card",cardType:"pretrip"},cardId,[photo()]);
+ assert.equal(canConfirmParkedFix(cardReport),false);
+ await assert.rejects(client.confirmParkedFix(profileId,cardId,true),{code:"not_parked_check"});
+ assert.equal(canConfirmParkedFix({...saved,symptom:"Tire looks low / damaged"}),false);
+ assert.equal(canConfirmParkedFix({...saved,category:"brakes",symptom:"Pulls left"}),false);
+ assert.equal(canConfirmParkedFix({...saved,category:"interlock",symptom:"Bus moves with door open"}),false);
+ assert.equal(visibleReports(await client.listReports(profileId),profileId,DEFAULT_OPERATOR_SETTINGS,now,"17501").length,2);
+ client.close();
+ const reloaded=createLocalOperatorClient({factory,clock:()=>now});assert.deepEqual((await reloaded.listReports(profileId)).find(r=>r.id===requestId),fixed);
+ now=epoch+7*86400000;assert.equal((await reloaded.listReports(profileId)).some(r=>r.id===requestId),false);
+ await assert.rejects(reloaded.confirmParkedFix(profileId,requestId,true),{code:"not_recent"});
+ assert.equal((await reloaded.listAllReports(profileId)).length,4);
+ reloaded.close();
+});
+test('dispatcher cannot mark an operator observation fixed',async()=>{
+ const factory=fakeFactory(),client=createLocalOperatorClient({factory,clock:()=>epoch,newId:()=>profileId});
+ await client.createProfile("Dispatcher","dispatcher");
+ await client.submitReport(profileId,{...freshDraft("guided"),busNumber:"17501",category:"exterior",symptom:"Exterior light"},requestId);
+ await assert.rejects(client.confirmParkedFix(profileId,requestId,true),{code:"not_operator"});
  client.close();
 });

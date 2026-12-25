@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from "react";
 import ClimateQuestions from "./climate-questions";
 import InterlockQuestions from "./interlock-questions";
 import BodyworkDamageMap,{DamageMarkPreview} from "@/src/components/defects/bodywork-damage-map";
-import {CARD_TYPES,DEFAULT_OPERATOR_SETTINGS,MAX_CARD_PHOTOS,STATUS_LABELS,SYMPTOMS,freshDraft,matchingCategory,operatorBusNumber,validateDraft,validatePhoto,visibleReports,type CardType,type OperatorReport,type OperatorRole,type OperatorSettings,type ReportDraft,type ReportSource,type SymptomCategory} from "@/src/lib/operator-reporting/model";
+import {CARD_TYPES,DEFAULT_OPERATOR_SETTINGS,canConfirmParkedFix,MAX_CARD_PHOTOS,STATUS_LABELS,SYMPTOMS,freshDraft,matchingCategory,operatorBusNumber,validateDraft,validatePhoto,visibleReports,type CardType,type OperatorReport,type OperatorRole,type OperatorSettings,type ReportDraft,type ReportSource,type SymptomCategory} from "@/src/lib/operator-reporting/model";
 
 const DEMO_PERSONAS={operator:{id:"demo-operator",label:"Bus operator"},dispatcher:{id:"demo-dispatcher",label:"Dispatcher"},owner:{id:"demo-owner",label:"Owner (settings demo)"}} as const;
 // Fixed demo age anchor prevents server/client mismatches; no actual fleet data.
@@ -17,6 +17,7 @@ type Photo={file:File;url:string};
 function displayAge(iso:string){const h=Math.max(0,Math.floor((DEMO_NOW-Date.parse(iso))/3600000));return h===0?"Just now":h<24?h+"h ago":Math.floor(h/24)+"d ago"}
 export type LiveWorkspaceProps={
  userId:string;role:"operator"|"dispatcher";settings:OperatorSettings;reports:OperatorReport[];checkedAt:number;offline?:boolean;deviceLocal?:boolean;displayName?:string;readPhotos?:(reportId:string)=>Promise<readonly Blob[]>;
+ confirmFixed?:(reportId:string)=>Promise<void>;
  submit:(draft:ReportDraft,requestId:string,photos?:readonly File[])=>Promise<void>;refresh:()=>void;signOut:()=>void;
 };
 export default function OperatorWorkspace({live}:{live?:LiveWorkspaceProps}={}){
@@ -97,11 +98,13 @@ export default function OperatorWorkspace({live}:{live?:LiveWorkspaceProps}={}){
    <>
    {!draft&&<><section className="op-panel op-report-actions"><h2>Report a defect</h2><button className="op-primary" disabled={live?.offline&&!live.deviceLocal} onClick={()=>start("guided")}>+ Describe a problem</button><div className="op-two"><button disabled={live?.offline&&!live.deviceLocal} onClick={()=>start("damage")}>Mark bus damage</button><button onClick={()=>start("card")} disabled={Boolean(live&&!live.deviceLocal)} title={live&&!live.deviceLocal?"Secure photo capture is not yet enabled":"Scan defect card"}>Scan defect card{live&&!live.deviceLocal?" (coming soon)":""}</button></div></section>
    {notice&&<p className="op-notice" role="status">{notice}</p>}
-   <div className="op-feed-heading" ref={reportRef}><h2>{settings.visibility==="own"?"My recent reports":"Recent reports"}</h2><span>{grouped.size} {grouped.size===1?"bus":"buses"} · {shown.length} reports</span></div>
-   <label className="op-search"><span>Bus number</span><input type="search" inputMode="numeric" value={search} placeholder="Search" onChange={e=>setSearch(e.target.value)}/></label>
+   <p className="op-pretrip-tip">Please still complete your required pre-trip inspection.</p>
+   <div className="op-feed-heading" ref={reportRef}><h2>{live?.deviceLocal?"Recent reports":settings.visibility==="own"?"My recent reports":"Recent reports"}</h2><span>{grouped.size} {grouped.size===1?"bus":"buses"} · {shown.length} reports</span></div>
+   <label className="op-search"><span>Bus number</span><input type="search" inputMode="numeric" value={search} placeholder="Search recent buses" onChange={e=>setSearch(e.target.value)}/></label>
+   {live?.deviceLocal&&<p className="op-search-note">All buses reported on this device in the last 7 days.{search&&<button type="button" onClick={()=>setSearch("")}>Show all</button>}</p>}
    {!grouped.size&&<p className="op-empty">No recent reports found.</p>}
-   {[...grouped].map(([bus,items])=><section className="op-bus" key={bus}><div className="op-bus-number"><span>BUS</span><strong>{bus}</strong><small>{items.length} {items.length===1?"report":"reports"}</small></div><div className="op-bus-reports">{items.map(r=><div className="op-record" key={r.id}><div className="op-record-row"><strong>{r.symptom}</strong><span className={"op-status op-"+r.status}>{live?.deviceLocal?"Saved locally":STATUS_LABELS[r.status]}</span></div><small>{(live?new Date(r.createdAt).toLocaleString():displayAge(r.createdAt))}{r.source==="card"?" · Defect card":""}{r.photoCount?" · "+r.photoCount+(live?.deviceLocal?" photo(s) saved":" photo(s) captured"):""}</small>{r.answers.length>0&&<p>{r.answers.join(" · ")}</p>}{r.details&&<p>{r.details}</p>}{r.damageMarks.length>0&&<DamageMarkPreview marks={r.damageMarks}/>}
-    {live?.deviceLocal&&<LocalReportActions report={r} readPhotos={live.readPhotos}/>}</div>)}</div></section>)}
+   {[...grouped].map(([bus,items])=><section className="op-bus" key={bus}><div className="op-bus-number"><span>BUS</span><strong>{bus}</strong><small>{items.length} {items.length===1?"report":"reports"}</small></div><div className="op-bus-reports">{items.map(r=><div className="op-record" key={r.id}><div className="op-record-row"><strong>{r.symptom}</strong><span className={"op-status op-"+(r.operatorConfirmedFixedAt?"resolved":r.status)}>{live?.deviceLocal?(r.operatorConfirmedFixedAt?"Operator confirmed fixed":"Saved locally"):STATUS_LABELS[r.status]}</span></div><small>{(live?new Date(r.createdAt).toLocaleString():displayAge(r.createdAt))}{r.source==="card"?" · Defect card":""}{r.photoCount?" · "+r.photoCount+(live?.deviceLocal?" photo(s) saved":" photo(s) captured"):""}</small>{r.answers.length>0&&<p>{r.answers.join(" · ")}</p>}{r.details&&<p>{r.details}</p>}{r.damageMarks.length>0&&<DamageMarkPreview marks={r.damageMarks}/>}
+    {live?.deviceLocal&&<LocalReportActions report={r} readPhotos={live.readPhotos} confirmFixed={live.role==="operator"?live.confirmFixed:undefined}/>}</div>)}</div></section>)}
    <p className="op-muted op-footer">Reports shown here are not a vehicle clearance or mechanical history.</p></>}
    {draft&&<section className="op-panel op-form"><div className="op-form-title"><h2 tabIndex={-1} ref={heading}>{step==="review"?"Review report":draft.source==="card"?"Scan defect card":draft.source==="damage"?"Mark bus damage":"Describe a problem"}</h2><button onClick={close} disabled={submitting||attemptStarted} aria-label="Cancel report">×</button></div>
     {step==="entry"?<>
@@ -130,16 +133,24 @@ export default function OperatorWorkspace({live}:{live?:LiveWorkspaceProps}={}){
 
 // The user explicitly initiates each native share. Local saving does not
 // transmit a report, and text sharing intentionally excludes card photos.
-function LocalReportActions({report,readPhotos}:{report:OperatorReport;readPhotos?: (id:string)=>Promise<readonly Blob[]>}){
+function LocalReportActions({report,readPhotos,confirmFixed}:{report:OperatorReport;readPhotos?: (id:string)=>Promise<readonly Blob[]>;confirmFixed?:(id:string)=>Promise<void>}){
  const [urls,setUrls]=useState<string[]>([]),[open,setOpen]=useState(false),[message,setMessage]=useState(""),[showText,setShowText]=useState(false),[busy,setBusy]=useState(false);
+ const [showConfirm,setShowConfirm]=useState(false),[fixBusy,setFixBusy]=useState(false);
  const refs=useRef<string[]>([]);
  const alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;refs.current.forEach(url=>URL.revokeObjectURL(url))}},[]);
- const shareText=["FleetStep defect observation","Bus "+report.busNumber,new Date(report.createdAt).toLocaleString(),report.symptom,...report.answers,report.details].filter(Boolean).join("\n");
+ const shareText=["FleetStep defect observation","Bus "+report.busNumber,new Date(report.createdAt).toLocaleString(),report.symptom,...report.answers,report.details,report.operatorConfirmedFixedAt?"Operator confirmed fixed while parked: "+new Date(report.operatorConfirmedFixedAt).toLocaleString()+" (not maintenance clearance)":""].filter(Boolean).join("\n");
  async function share(){
   setMessage("");setShowText(false);
   try{if(navigator.share){await navigator.share({text:shareText});return;}if(navigator.clipboard){await navigator.clipboard.writeText(shareText);setMessage("Report text copied.");return;}setShowText(true);}
   catch(err){if(err instanceof DOMException&&err.name==="AbortError")return;setShowText(true);}
+ }
+ async function markFixed(){
+  if(!confirmFixed||fixBusy||report.operatorConfirmedFixedAt||!canConfirmParkedFix(report))return;
+  setFixBusy(true);setMessage("");
+  try{await confirmFixed(report.id);if(alive.current)setShowConfirm(false);}
+  catch{if(alive.current)setMessage("Couldn't save the confirmation. Refresh and try again if the report is still recent.");}
+  finally{if(alive.current)setFixBusy(false);}
  }
  async function photos(){
   if(open){refs.current.forEach(url=>URL.revokeObjectURL(url));refs.current=[];setUrls([]);setOpen(false);return;}
@@ -147,5 +158,5 @@ function LocalReportActions({report,readPhotos}:{report:OperatorReport;readPhoto
   try{const blobs=await readPhotos(report.id);if(!alive.current)return;const next=blobs.map(blob=>URL.createObjectURL(blob));refs.current=next;setUrls(next);setOpen(true);}
   catch{if(alive.current)setMessage("Couldn't open the saved photos. Try again.");}finally{if(alive.current)setBusy(false);}
  }
- return <div className="op-local-actions"><div className="op-two"><button type="button" onClick={share}>Share report</button>{report.photoCount>0&&<button type="button" disabled={busy} onClick={photos}>{open?"Hide photos":"View photos"}</button>}</div>{open&&<div className="op-images">{urls.map((url,i)=><div key={url}><a href={url} target="_blank" rel="noreferrer"><img src={url} alt={"Saved card photo "+(i+1)}/><span>Photo {i+1}</span></a></div>)}</div>}{showText&&<label className="op-field">Copy report text<textarea readOnly value={shareText} rows={5} onFocus={e=>e.currentTarget.select()}/></label>}{message&&<p role="status">{message}</p>}</div>;
+ return <div className="op-local-actions">{report.operatorConfirmedFixedAt?<small className="op-fixed-time">Checked while parked · {new Date(report.operatorConfirmedFixedAt).toLocaleString()}</small>:confirmFixed&&canConfirmParkedFix(report)&&(!showConfirm?<button className="op-fixed-button" type="button" onClick={()=>setShowConfirm(true)}>Fixed</button>:<div className="op-fix-confirm"><p>Already checked this exact item yourself while safely parked, and it is working or repaired? Do not drive or test safety systems to confirm.</p><div className="op-two"><button type="button" disabled={fixBusy} onClick={()=>setShowConfirm(false)}>Cancel</button><button type="button" className="op-primary" disabled={fixBusy} onClick={markFixed}>{fixBusy?"Saving…":"Confirm fixed"}</button></div></div>)}<div className="op-two"><button type="button" onClick={share}>Share report</button>{report.photoCount>0&&<button type="button" disabled={busy} onClick={photos}>{open?"Hide photos":"View photos"}</button>}</div>{open&&<div className="op-images">{urls.map((url,i)=><div key={url}><a href={url} target="_blank" rel="noreferrer"><img src={url} alt={"Saved card photo "+(i+1)}/><span>Photo {i+1}</span></a></div>)}</div>}{showText&&<label className="op-field">Copy report text<textarea readOnly value={shareText} rows={5} onFocus={e=>e.currentTarget.select()}/></label>}{message&&<p role="status">{message}</p>}</div>;
 }

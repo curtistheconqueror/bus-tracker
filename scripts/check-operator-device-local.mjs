@@ -79,6 +79,33 @@ try{
  await page.getByRole("heading",{name:"Recent Defects"}).waitFor();
  assert.equal(await page.locator(".op-record").count(),4);
  await context.setOffline(false);
+ // Safe parked confirmation and the all-recent-bus search in the actual app.
+ await page.getByRole("button",{name:"Describe a problem"}).click();
+ await page.getByRole("textbox",{name:"Bus number"}).fill("17502");
+ await page.getByLabel("What happened?").selectOption("exterior");
+ await page.getByRole("button",{name:"Headlight not working"}).click();
+ await page.getByRole("button",{name:"Review report"}).click();
+ await page.getByRole("checkbox",{name:"These observations are correct."}).check();
+ await page.getByRole("button",{name:"Save report",exact:true}).click();
+ await page.getByText("Report saved on this device.",{exact:true}).waitFor();
+ await page.getByRole("searchbox",{name:"Bus number"}).fill("17502");
+ assert.equal(await page.locator(".op-record").count(),1);
+ assert.equal(await page.getByRole("button",{name:"Fixed",exact:true}).count(),1);
+ await page.getByRole("button",{name:"Fixed",exact:true}).click();
+ await page.getByRole("button",{name:"Cancel",exact:true}).click();
+ assert.equal(await page.getByText("Operator confirmed fixed",{exact:true}).count(),0);
+ await page.getByRole("button",{name:"Fixed",exact:true}).click();
+ await page.getByRole("button",{name:"Confirm fixed",exact:true}).click();
+ await page.getByText("Operator confirmed fixed",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Show all"}).click();
+ assert.equal(await page.locator(".op-record").count(),5);
+ assert.equal(await page.getByRole("button",{name:"Fixed",exact:true}).count(),0);
+ await page.reload();
+ await page.getByText("Operator confirmed fixed",{exact:true}).waitFor();
+ await page.getByRole("searchbox",{name:"Bus number"}).fill("17502");
+ await page.getByRole("button",{name:"Share report"}).click();
+ assert.match(await page.evaluate(()=>window.syntheticSharedText),/Operator confirmed fixed while parked/);
+ await page.getByRole("button",{name:"Show all"}).click();
  // Age a synthetic record out of the displayed list without deleting it.
  await page.evaluate(async()=>{
   const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("fleetstep-operator-device-local-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
@@ -86,10 +113,10 @@ try{
   db.close()
  });
  await page.getByRole("button",{name:"Refresh"}).click();
- await page.waitForFunction(()=>document.querySelectorAll(".op-record").length===3);
+ await page.waitForFunction(()=>document.querySelectorAll(".op-record").length===4);
  assert.equal(await page.getByText("Synthetic jerking",{exact:true}).count(),0);
  const retained=await page.evaluate(async()=>{const db=await new Promise(resolve=>{let r=indexedDB.open("fleetstep-operator-device-local-v1",1);r.onsuccess=()=>resolve(r.result)});const n=await new Promise(resolve=>{const r=db.transaction("reports","readonly").objectStore("reports").count();r.onsuccess=()=>resolve(r.result)});db.close();return n});
- assert.equal(retained,4);
+ assert.equal(retained,5);
  const other=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
  await other.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
  const second=await other.newPage();await second.goto(origin);

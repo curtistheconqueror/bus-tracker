@@ -42,10 +42,15 @@ function LocalApp(){
   // Only update the visible feed after the IndexedDB transaction commits.
   if(alive.current){sequence.current++;setReports(old=>[report,...old.filter(r=>r.id!==report.id)]);setCheckedAt(Date.now());void refresh()}
  }
+ async function confirmFixed(reportId:string){
+  if(!profile)throw new Error("Set up a local profile first.");
+  await client.confirmParkedFix(profile.id,reportId,true);
+  await refresh();
+ }
  if(phase==="loading")return <Frame><section className="op-panel"><p role="status">Loading saved reports…</p></section></Frame>;
  if(phase==="error")return <Frame><section className="op-panel"><h2>Saved reports unavailable</h2><p className="op-error" role="alert">{error}</p><button onClick={()=>void refresh()}>Retry</button></section></Frame>;
  if(phase==="setup"||!profile)return <Setup client={client} done={p=>{setProfile(p);void refresh()}}/>;
- return <OperatorWorkspace key={profile.id} live={{userId:profile.id,role:profile.role,displayName:profile.displayName,deviceLocal:true,settings:DEFAULT_OPERATOR_SETTINGS,reports,checkedAt,submit,readPhotos:async id=>(await client.getPhotos(profile.id,id)).map(photo=>photo.blob),refresh:()=>void refresh(),signOut:()=>{}}}/>;
+ return <OperatorWorkspace key={profile.id} live={{userId:profile.id,role:profile.role,displayName:profile.displayName,deviceLocal:true,settings:DEFAULT_OPERATOR_SETTINGS,reports,checkedAt,submit,confirmFixed,readPhotos:async id=>(await client.getPhotos(profile.id,id)).map(photo=>photo.blob),refresh:()=>void refresh(),signOut:()=>{}}}/>;
 }
 createRoot(document.getElementById("root")!).render(<LocalApp/>);
 // This service worker is scoped only to the standalone operator origin. It

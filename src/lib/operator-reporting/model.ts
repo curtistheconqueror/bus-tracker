@@ -28,12 +28,12 @@ export const SYMPTOMS = [
  {id:"climate",label:"Heat / AC / bus too hot or cold",options:CLIMATE_SYMPTOMS,question:"Where?",answers:[]},
  {id:"comfort",label:"Interior, defroster or wipers",options:["Defroster / wipers","Seat or handrail","Interior lighting","Stop request"],question:"Who or what is affected?",answers:["Driver area","Passenger area","Whole bus"]},
  {id:"equipment",label:"Radio, camera, farebox or signs",options:["No DriveCam","Radio won't transmit","Radio won't receive","Screen blank / login failed","Farebox","No announcement / PA","Destination sign","Other equipment"],question:"What did you notice?",answers:["Completely off","Intermittent","Incorrect information","Error message"]},
- {id:"exterior",label:"Exterior damage or lights",options:["Dent / scrape","Cracked or broken part","Missing or loose part","Exterior light","Tire looks low / damaged"],question:"Where?",answers:["Curb side","Road side","Front","Rear"]},
+ {id:"exterior",label:"Exterior damage or lights",options:["Dent / scrape","Cracked or broken part","Missing or loose part","Exterior light","Headlight not working","Cracked glass","Tire looks low / damaged"],question:"Where?",answers:["Curb side","Road side","Front","Rear"]},
  {id:"other",label:"Something else",options:["Other symptom"],question:"When did you notice it?",answers:["Pre-trip","On route","At the garage"]},
 ] as const;
 export type SymptomCategory=typeof SYMPTOMS[number]["id"];
 export type ReportDraft={busNumber:string;source:ReportSource;category:SymptomCategory|"";symptom:string;answers:string[];details:string;damageMarks:DamageMark[];cardType:CardType|null};
-export type OperatorReport=ReportDraft & {id:string;reporterId:string;createdAt:string;status:ReportStatus;photoCount:number};
+export type OperatorReport=ReportDraft & {id:string;reporterId:string;createdAt:string;status:ReportStatus;photoCount:number;operatorConfirmedFixedAt?:string};
 export function freshDraft(source:ReportSource):ReportDraft{
  return {busNumber:"",source,category:source==="damage"?"exterior":"",symptom:"",answers:[],details:"",damageMarks:[],cardType:source==="card"?"pretrip":null};
 }
@@ -73,6 +73,14 @@ export function validatePhoto(file:{size:number;type:string}):string|null{
 export function reportIsRecent(report:OperatorReport,now:number,settings:OperatorSettings){
  const age=now-Date.parse(report.createdAt);
  return Number.isFinite(age)&&age>=0&&age<settings.retentionDays*86400000;
+}
+/** A deliberately narrow allowlist, not a diagnosis or vehicle clearance.
+ * Card reports can contain multiple observations and are not eligible.
+ * Unknown, mechanical, driving-dependent and ambiguous damage are excluded. */
+export function canConfirmParkedFix(report:OperatorReport):boolean{
+ return report.status==="reported"&&report.source!=="card"&&report.cardType===null&&report.photoCount===0&&report.damageMarks.length<=1&&(
+  (report.category==="exterior"&&["Exterior light","Headlight not working","Cracked glass"].includes(report.symptom))||
+  (report.category==="comfort"&&report.symptom==="Interior lighting"));
 }
 export function visibleReports(reports:readonly OperatorReport[],actorId:string,settings:OperatorSettings,now:number,busQuery=""){
  return reports.filter(report=>reportIsRecent(report,now,settings)&&(settings.visibility==="all"||report.reporterId===actorId)&&report.busNumber.includes(busQuery.trim())).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));

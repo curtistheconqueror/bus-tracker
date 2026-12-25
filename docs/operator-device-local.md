@@ -82,3 +82,24 @@ Public URL: https://fleetstep-operator.curtistheconqueror.chatgpt.site/
   it uses the hosting provider's canonical root to avoid caching a redirect
   for offline reopen. Future updates must retain the same origin, IndexedDB
   name/version rules and photo transaction protections.
+
+### Follow-up: recent bus lookup and operator-confirmed fixes
+
+The search field covers every bus with a recent report in this browser, including
+previously confirmed observations, using the original report date for the
+seven-day window. Clearing search restores the complete local feed. Cross-device
+fleet lookup remains unavailable until the owner approves a dedicated authenticated
+shared backend; the later shared search should allow authorized operators to find
+all recent operator observations by bus, not expose maintenance records.
+
+A required pre-trip reminder is shown near the feed. A small Fixed action is
+allowed only on narrowly classified parked-checkable lighting/glass observations,
+never on card/mixed reports, tires, driving behavior, brakes, steering,
+interlocks or other mechanical/safety-system observations. The operator must
+personally confirm the exact reported item while parked. The existing report stays
+intact, including the original creation date; a separate optional confirmation
+timestamp is written atomically to the same IndexedDB report. This does not
+change the mechanical report status, dispatch eligibility or maintenance defect
+records. Operator reports will remain a distinct per-bus log even after shared
+storage is connected, with explicit mechanic review required to create or link
+maintenance defects. The existing database name and version are preserved.

@@ -2,7 +2,7 @@
  * Shop Cloud records, network calls, or automatic record deletion.
  * IndexedDB transactions atomically store a report and its image evidence.
  */
-import {DEFAULT_OPERATOR_SETTINGS,MAX_CARD_PHOTOS,matchingCategory,operatorBusNumber,validateDraft,validatePhoto,visibleReports,type OperatorReport,type ReportDraft} from "./model.ts";
+import {DEFAULT_OPERATOR_SETTINGS,MAX_CARD_PHOTOS,canConfirmParkedFix,reportIsRecent,matchingCategory,operatorBusNumber,validateDraft,validatePhoto,visibleReports,type OperatorReport,type ReportDraft} from "./model.ts";
 import {MAX_DAMAGE_MARKS,readDamageMarks,exactDamageMark,type DamageMark} from "../defects/bodywork-location.ts";
 
 export const OPERATOR_LOCAL_DB="fleetstep-operator-device-local-v1";
@@ -16,6 +16,7 @@ export interface LocalOperatorClient{
  listReports(profileId:string):Promise<OperatorReport[]>;
  listAllReports(profileId:string):Promise<OperatorReport[]>;
  submitReport(profileId:string,draft:ReportDraft,requestId:string,photos?:readonly Blob[]):Promise<OperatorReport>;
+ confirmParkedFix(profileId:string,reportId:string,confirmedWhileParked:boolean):Promise<OperatorReport>;
  getPhotos(profileId:string,reportId:string):Promise<LocalOperatorPhoto[]>;
  close():void;
 }
@@ -78,7 +79,10 @@ function sameMeta(a:PhotoMeta,b:PhotoMeta){return a.digest===b.digest&&a.type===
 function readReport(raw:unknown):{report:OperatorReport;photoDigests:PhotoMeta[]}{
  const r=record(raw);if(r.version!==1||typeof r.photoCount!=="number"||!Array.isArray(r.photoDigests)||r.photoDigests.length!==r.photoCount||r.photoDigests.length>MAX_CARD_PHOTOS||r.status!=="reported")return corrupt();
  try{const draft=canonicalLocalDraft(r as unknown as ReportDraft,r.photoCount),idValue=uuid(r.id),reporterId=uuid(r.reporterId);if(idValue!==r.id||reporterId!==r.reporterId||draft.busNumber!==r.busNumber)return corrupt();
- const photoDigests=r.photoDigests.map(photoMeta);return {report:{...draft,id:idValue,reporterId,createdAt:iso(r.createdAt),status:"reported",photoCount:r.photoCount},photoDigests};}catch{return corrupt();}
+ const photoDigests=r.photoDigests.map(photoMeta);
+ const report:OperatorReport={...draft,id:idValue,reporterId,createdAt:iso(r.createdAt),status:"reported",photoCount:r.photoCount};
+ if(r.operatorConfirmedFixedAt!==undefined){const fixedAt=iso(r.operatorConfirmedFixedAt);if(!canConfirmParkedFix(report)||Date.parse(fixedAt)<Date.parse(report.createdAt)||!reportIsRecent(report,Date.parse(fixedAt),DEFAULT_OPERATOR_SETTINGS))return corrupt();report.operatorConfirmedFixedAt=fixedAt;}
+ return {report,photoDigests};}catch{return corrupt();}
 }
 /** Validate a supported raster container signature, not just a filename/MIME.
  * This is local evidence capture, not an OCR/decode or cloud verification claim.
@@ -210,6 +214,23 @@ export function createLocalOperatorClient(options:LocalOptions={}):LocalOperator
    });
    // Existing UUID retries verify the original image bytes, not just metadata.
    if(saved.existingPhotos)await verifyStoredPhotos(saved.existingPhotos);return saved.report;
+  },
+  async confirmParkedFix(profileId,reportId,confirmedWhileParked){
+   if(confirmedWhileParked!==true)return fail("Confirm that you personally checked this item while parked.","confirmation_required");
+   const requested=uuid(reportId),db=await getDb();
+   return transaction<OperatorReport>(db,[STORES.profiles,STORES.reports],"readwrite",(tx,read,finish)=>{
+    read(tx.objectStore(STORES.profiles).get(PROFILE_KEY),raw=>{
+     const profile=ownProfile(raw,profileId);if(profile.role!=="operator")return fail("Only the operator can confirm a parked check.","not_operator");
+     const reports=tx.objectStore(STORES.reports);read(reports.get(requested),rawReport=>{
+      if(rawReport===undefined)return fail("The report is not saved on this device.","report_not_found");
+      const {report,photoDigests}=readReport(rawReport);if(report.reporterId!==profile.id)return fail("That report belongs to a different profile.","not_owner");
+      if(!canConfirmParkedFix(report))return fail("This observation requires maintenance review.","not_parked_check");
+      const confirmedAt=nowIso();if(!reportIsRecent(report,Date.parse(confirmedAt),DEFAULT_OPERATOR_SETTINGS))return fail("This report is outside the recent seven-day window.","not_recent");
+      if(report.operatorConfirmedFixedAt){finish(report);return;}
+      const updated={...report,operatorConfirmedFixedAt:confirmedAt};reports.put({...updated,version:1,photoDigests} satisfies StoredReport);finish(updated);
+     });
+    });
+   });
   },
   async getPhotos(profileId,reportId){const requested=uuid(reportId),db=await getDb();const photos=await transaction<StoredPhoto[]>(db,[STORES.profiles,STORES.reports,STORES.photos],"readonly",(tx,read,finish)=>{
    read(tx.objectStore(STORES.profiles).get(PROFILE_KEY),raw=>{const profile=ownProfile(raw,profileId);read(tx.objectStore(STORES.reports).get(requested),rawReport=>{if(rawReport===undefined)return fail("The report is not saved on this device.","report_not_found");const saved=readReport(rawReport);if(saved.report.reporterId!==profile.id)return fail("That report belongs to another profile.","not_owner");read(tx.objectStore(STORES.photos).index("reportId").getAll(requested),rows=>finish(readStoredPhotos(rows,saved.report,saved.photoDigests)));});});
