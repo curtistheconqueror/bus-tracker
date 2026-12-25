@@ -11,6 +11,9 @@ const base=fileURLToPath(new URL("../operator-app/dist",import.meta.url));
 const mime={html:"text/html",js:"text/javascript",css:"text/css",png:"image/png",svg:"image/svg+xml",webmanifest:"application/manifest+json"};
 const server=createServer(async(req,res)=>{
  try{const path=new URL(req.url,"http://localhost").pathname;
+  // The deployed Sites static host redirects /index.html to /. Exercise
+  // that real canonical route so offline caching never stores a redirect.
+  if(path==="/index.html"){res.writeHead(307,{"Location":"/"});res.end();return;}
   if(path!=="/"&&path!="/index.html"&&!path.startsWith("/assets/")&&!["/sw.js","/manifest.webmanifest","/favicon.svg","/apple-touch-icon.png","/icon-192.png","/icon-512.png"].includes(path)){res.writeHead(404);res.end();return;}
   const file=join(base,path==="/"?"index.html":path);
   res.setHeader("Content-Type",mime[file.split(".").pop()]||"application/octet-stream");res.end(await readFile(file));
