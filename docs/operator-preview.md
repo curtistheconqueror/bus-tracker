@@ -53,3 +53,14 @@ It uses a loopback server, blocks other network requests, submits synthetic
 reports, checks ownership/retention, reviews damage and photo capture, and
 asserts no mechanic board storage is created. Physical iOS camera behavior is
 not yet verified.
+
+### Climate/heat guidance
+A separate Heat / AC / bus too hot or cold category captures driver dash/footwell
+and overhead vents independently from front and rear passenger areas. After the
+location (or Not sure), operators can describe airflow and whether the area is
+still too hot or cold. A short, conditional note explains why overhead climate
+vents can supply warm air below the selected setpoint, without dismissing a
+report or recommending a mechanical diagnosis. The optional control settings
+disclosure collects observed driver dash heat, AC system switch, blower, and
+setpoint only where relevant. Changing the area clears earlier observations
+that no longer clearly apply. Values persist as labelled report answers.

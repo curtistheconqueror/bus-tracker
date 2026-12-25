@@ -79,3 +79,8 @@
 .op-photo-button small{font-size:12px;font-weight:600;color:#55708d}
 .op-workspace .op-photo-button input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .op-photo-button:focus-within{outline:3px solid #1e74c9;outline-offset:2px}
+.op-climate-tip{margin:0;background:#edf5ff;color:#234e78;border-left:3px solid #0866ba;border-radius:6px;padding:10px;font-size:13px}
+.op-climate-controls{padding:10px;border:1px solid #cbd8e8;border-radius:8px}
+.op-climate-controls summary{min-height:32px;cursor:pointer;font-weight:750}
+.op-climate-controls summary small{color:#586e85;font-weight:500;font-size:12px;margin-left:5px}
+.op-climate-controls[open]>*+*{margin-top:12px}

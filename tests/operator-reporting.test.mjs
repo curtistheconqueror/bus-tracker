@@ -1,3 +1,4 @@
+import {setClimateArea,setClimateValue,climateControlGroups} from "../src/lib/operator-reporting/climate.ts";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {freshDraft,DEFAULT_OPERATOR_SETTINGS,validateDraft,validatePhoto,visibleReports} from "../src/lib/operator-reporting/model.ts";
@@ -24,4 +25,32 @@ test("operator preview: no invented diagnosis, invalid choices or missing card p
  assert.match(validatePhoto({type:"application/pdf",size:1}),/JPEG/);
  assert.match(validatePhoto({type:"image/jpeg",size:0}),/10 MB/);
  assert.equal(validatePhoto({type:"image/heic",size:100}),null);
+});
+
+test("climate reporting distinguishes front/rear passenger heat from driver's dash and overhead",()=>{
+ const cold={...freshDraft("guided"),busNumber:"17501",category:"climate",symptom:"No heat / too cold"};
+ assert.match(validateDraft(cold,0),/where/);
+ let a=setClimateArea([],"Rear passenger area");
+ a=setClimateArea(a,"Front passenger area");
+ assert.deepEqual(climateControlGroups(a),{dash:false,overhead:true});
+ a=setClimateValue(a,"Air from vents","Cool air");
+ a=setClimateValue(a,"AC system","On");
+ a=setClimateValue(a,"AC blower","High");
+ a=setClimateValue(a,"Set temperature","80");
+ assert.deepEqual(a,["Area: Rear passenger area","Area: Front passenger area","Air from vents: Cool air","AC system: On","AC blower: High","Set temperature: 80"]);
+ assert.equal(validateDraft({...cold,answers:a},0),null);
+ assert.equal(setClimateValue(a,"Driver dash heat","On").includes("Driver dash heat: On"),false);
+ a=setClimateArea(a,"Whole bus");
+ assert.deepEqual(a,["Area: Whole bus"]);
+ assert.deepEqual(climateControlGroups(a),{dash:true,overhead:true});
+ a=setClimateArea(a,"Driver dash / footwell");
+ assert.deepEqual(climateControlGroups(a),{dash:true,overhead:false});
+ assert.deepEqual(setClimateValue(a,"AC blower","High"),a);
+ a=setClimateValue(a,"Driver dash heat","On");
+ assert.equal(validateDraft({...cold,answers:a},0),null);
+ a=setClimateArea(a,"Not sure");
+ assert.deepEqual(a,["Area: Not sure"]);
+ assert.equal(validateDraft({...cold,answers:a},0),null);
+ assert.match(validateDraft({...cold,answers:["Area: Rear passenger area","Set temperature: 8"]},0),/32 to 120/);
+ assert.match(validateDraft({...cold,answers:["Area: Rear passenger area","Area: Whole bus"]},0),/specific areas/);
 });
