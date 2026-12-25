@@ -2,7 +2,7 @@ import {setInterlockAnswer,interlockValues,interlockContext,INTERLOCK_SAFETY} fr
 import {setClimateArea,setClimateValue,climateControlGroups} from "../src/lib/operator-reporting/climate.ts";
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {freshDraft,DEFAULT_OPERATOR_SETTINGS,validateDraft,validatePhoto,visibleReports} from "../src/lib/operator-reporting/model.ts";
+import {freshDraft,DEFAULT_OPERATOR_SETTINGS,validateDraft,validatePhoto,visibleReports,operatorBusNumber,resolveReportedBus} from "../src/lib/operator-reporting/model.ts";
 const now=Date.UTC(2026,11,24,18);
 const sample=(id,reporterId,hours,number="17501")=>({...freshDraft("guided"),id,reporterId,busNumber:number,createdAt:new Date(now-hours*3600000).toISOString(),status:"reported",photoCount:0});
 test("operator preview: own reports only, exact seven-day boundary, no actual deletion",()=>{
@@ -17,7 +17,7 @@ test("operator preview: no invented diagnosis, invalid choices or missing card p
  const draft={...freshDraft("guided"),busNumber:"17501",category:"driving",symptom:"Jerking / hesitation"};
  assert.equal(validateDraft(draft,0),null);
  assert.match(validateDraft({...draft,symptom:"Replace transmission"},0),/Choose/);
- assert.match(validateDraft({...draft,busNumber:"175"},0),/five-digit/);
+ assert.match(validateDraft({...draft,busNumber:"175"},0),/four- or five-digit/);
  assert.match(validateDraft({...draft,category:"other",symptom:"Other symptom"},0),/Describe/);
  const card={...draft,source:"card",cardType:"pretrip"};
  assert.match(validateDraft(card,0),/photo/);
@@ -81,4 +81,24 @@ test("interlock reporting captures observed motion, gear and door state without 
  assert.equal(interlockContext(answers,draft.symptom),"unknown");
  assert.match(INTERLOCK_SAFETY,/never rely on the doors to stop/);
  assert.match(INTERLOCK_SAFETY,/repeat the event to test/);
+});
+
+
+test("four- and five-digit fleet numbers remain exact through every source and mechanic review lookup",()=>{
+ const rows=[{n:"2502",id:"four"},{n:"02502",id:"leading-zero"},{n:"25020",id:"five"}];
+ for(const number of ["2502","02502","25020"]){
+  for(const source of ["guided","damage","card"]){
+   const draft={...freshDraft(source),busNumber:number,category:source==="damage"?"exterior":"driving",symptom:source==="damage"?"Dent / scrape":"Jerking / hesitation"};
+   assert.equal(validateDraft(draft,source==="card"?1:0),null);
+  }
+  assert.equal(operatorBusNumber(number),number);
+  assert.equal(resolveReportedBus(rows,number),rows.find(row=>row.n===number));
+ }
+ for(const invalid of ["250","250200","25-02","A2502","2502.0"]){
+  assert.equal(operatorBusNumber(invalid),null);
+  assert.equal(resolveReportedBus(rows,invalid),null);
+ }
+ assert.equal(operatorBusNumber(" 2502 "),"2502");
+ assert.equal(resolveReportedBus([...rows,{n:"2502",id:"duplicate"}],"2502"),null);
+ assert.equal(resolveReportedBus([{n:"25020",id:"five"}],"2502"),null);
 });

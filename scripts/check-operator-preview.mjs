@@ -114,6 +114,26 @@ try{
  await page.getByLabel('Recent reports').selectOption('1')
  await page.getByLabel('View as').selectOption('operator')
  assert.equal(await page.locator('.op-record').count(),4)
+ // All three report paths share the exact text-number contract.
+ for(const number of ['2502','02502']){
+  for(const source of ['guided','damage','card']){
+   await page.getByRole('button',{name:source==='guided'?'Describe a problem':source==='damage'?'Mark bus damage':'Scan defect card'}).click()
+   const bus=page.getByRole('textbox',{name:'Bus number'});
+   await bus.fill(number+'00')
+   if(source==='card')await page.getByLabel('Take or choose defect card photo').setInputFiles({name:'synthetic-card.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRhoAAAAASUVORK5CYII=','base64')})
+   if(source!=='damage')await page.getByLabel('What happened?').selectOption('driving')
+   await page.getByRole('button',{name:source==='damage'?'Dent / scrape':'Jerking / hesitation'}).click()
+   await page.getByRole('button',{name:'Review report'}).click()
+   assert.match(await page.getByRole('alert').innerText(),/four- or five-digit/)
+   assert.equal(await bus.inputValue(),number+'00')
+   await bus.fill(number)
+   await page.getByRole('button',{name:'Review report'}).click()
+   assert.equal(await page.locator('.op-review>strong').innerText(),number)
+   await page.getByRole('checkbox',{name:'These observations are correct.'}).check()
+   await page.getByRole('button',{name:'Submit demo report'}).click()
+   assert.ok((await page.locator('.op-bus-number strong').allTextContents()).includes(number))
+  }
+ }
  await page.setViewportSize({width:320,height:568})
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true)
  assert.equal(await page.evaluate(()=>localStorage.getItem('pace-board-v1')),null)

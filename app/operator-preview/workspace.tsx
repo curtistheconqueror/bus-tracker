@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from "react";
 import ClimateQuestions from "./climate-questions";
 import InterlockQuestions from "./interlock-questions";
 import BodyworkDamageMap,{DamageMarkPreview} from "@/src/components/defects/bodywork-damage-map";
-import {CARD_TYPES,DEFAULT_OPERATOR_SETTINGS,MAX_CARD_PHOTOS,STATUS_LABELS,SYMPTOMS,freshDraft,matchingCategory,validateDraft,validatePhoto,visibleReports,type CardType,type OperatorReport,type OperatorRole,type OperatorSettings,type ReportDraft,type ReportSource,type SymptomCategory} from "@/src/lib/operator-reporting/model";
+import {CARD_TYPES,DEFAULT_OPERATOR_SETTINGS,MAX_CARD_PHOTOS,STATUS_LABELS,SYMPTOMS,freshDraft,matchingCategory,operatorBusNumber,validateDraft,validatePhoto,visibleReports,type CardType,type OperatorReport,type OperatorRole,type OperatorSettings,type ReportDraft,type ReportSource,type SymptomCategory} from "@/src/lib/operator-reporting/model";
 
 const DEMO_PERSONAS={operator:{id:"demo-operator",label:"Bus operator"},dispatcher:{id:"demo-dispatcher",label:"Dispatcher"},owner:{id:"demo-owner",label:"Owner (settings demo)"}} as const;
 // Fixed demo age anchor prevents server/client mismatches; no actual fleet data.
@@ -52,13 +52,14 @@ export default function OperatorWorkspace(){
   if(!draft)return;
   const problem=validateDraft(draft,photos.length);
   if(problem){setError(problem);return}
+  setDraft({...draft,busNumber:operatorBusNumber(draft.busNumber)!});
   setStep("review");setError("");setConfirmed(false);requestAnimationFrame(()=>heading.current?.focus());
  }
  function submit(){
   if(!draft||!confirmed)return;
   const problem=validateDraft(draft,photos.length);
   if(problem){setError(problem);setStep("entry");return}
-  setReports(old=>[{...draft,busNumber:draft.busNumber.trim(),id:crypto.randomUUID(),reporterId:DEMO_PERSONAS[role].id,createdAt:new Date(DEMO_NOW).toISOString(),status:"reported",photoCount:photos.length},...old]);
+  setReports(old=>[{...draft,busNumber:operatorBusNumber(draft.busNumber)!,id:crypto.randomUUID(),reporterId:DEMO_PERSONAS[role].id,createdAt:new Date(DEMO_NOW).toISOString(),status:"reported",photoCount:photos.length},...old]);
   setNotice("Demo report added. No data or photos were sent.");close();
   requestAnimationFrame(()=>reportRef.current?.scrollIntoView({block:"nearest"}));
  }
@@ -81,7 +82,7 @@ export default function OperatorWorkspace(){
    <p className="op-muted op-footer">Reports shown here are not a vehicle clearance or mechanical history.</p></>}
    {draft&&<section className="op-panel op-form"><div className="op-form-title"><h2 tabIndex={-1} ref={heading}>{step==="review"?"Review report":draft.source==="card"?"Scan defect card":draft.source==="damage"?"Mark bus damage":"Describe a problem"}</h2><button onClick={close} aria-label="Cancel report">×</button></div>
     {step==="entry"?<>
-     <label className="op-field">Bus number<input inputMode="numeric" pattern="[0-9]{5}" maxLength={5} value={draft.busNumber} onChange={e=>update({busNumber:e.target.value.replace(/\D/g,"")})} placeholder="Enter 5 digits"/></label>
+     <label className="op-field">Bus number<input inputMode="numeric" pattern="[0-9]{4,5}" value={draft.busNumber} onChange={e=>update({busNumber:e.target.value})} placeholder="Enter 4 or 5 digits"/></label>
      {draft.source==="card"&&<div className="op-card-capture"><label className="op-field">Card type<select value={draft.cardType??"pretrip"} onChange={e=>update({cardType:e.target.value as CardType})}>{Object.entries(CARD_TYPES).map(([key,card])=><option key={key} value={key}>{card.label}</option>)}</select></label><p className="op-muted">{CARD_TYPES[draft.cardType??"pretrip"].hint}</p><label className="op-photo-button"><span>{photos.length?"Add another photo":"Take or choose photo"}</span><small>{photos.length}/{MAX_CARD_PHOTOS} photos</small><input aria-label="Take or choose defect card photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" onChange={e=>{addPhotos(e.target.files);e.target.value=""}} disabled={photos.length>=MAX_CARD_PHOTOS}/></label><div className="op-images">{photos.map((p,i)=><div key={p.url}><a href={p.url} target="_blank" rel="noreferrer" aria-label={"Open photo "+(i+1)}><img src={p.url} alt={"Defect card photo "+(i+1)} onError={e=>{e.currentTarget.style.display="none"}}/><span>Photo {i+1}</span></a><button onClick={()=>replacePhotos(photos.filter(item=>item.url!==p.url))}>Remove</button></div>)}</div><small className="op-muted">Photo capture only for this preview. Review the card and enter observations below. No automatic reading or upload yet.</small></div>}
      {draft.source!=="damage"&&<label className="op-field">What happened?<select value={draft.category} onChange={e=>pickCategory(e.target.value as SymptomCategory)}><option value="">Choose a symptom</option>{SYMPTOMS.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
      {group&&<><fieldset className="op-options"><legend>{draft.source==="damage"?"Damage type":"Choose the closest description"}</legend>{group.options.map(s=><button type="button" key={s} aria-pressed={draft.symptom===s} onClick={()=>update({symptom:s,...((draft.category==="climate"||draft.category==="interlock")&&s!==draft.symptom?{answers:[]}: {})})}>{s}</button>)}</fieldset>

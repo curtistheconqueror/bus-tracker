@@ -75,3 +75,11 @@ possible normal movement inhibition from already-rolling and unexpected-motion
 reports, never declares the interlock functional, never dismisses a report, and
 reminds operators to fully stop using the service brake, follow dispatch safety
 procedures and not recreate an event. A mechanic must evaluate the report.
+
+### Fleet number compatibility
+The existing property uses four- and five-digit identifiers. All preview entry
+paths, review and the unapplied database constraint accept both without padding,
+truncation, or numeric coercion; e.g. 2502, 02502 and 25020 remain distinct.
+The future mechanic handoff's pure exact-match resolver refuses a missing or
+duplicate fleet number rather than guessing from a prefix. Actual mechanic
+delivery remains unwired.

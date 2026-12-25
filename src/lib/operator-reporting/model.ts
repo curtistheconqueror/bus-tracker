@@ -38,8 +38,23 @@ export function freshDraft(source:ReportSource):ReportDraft{
  return {busNumber:"",source,category:source==="damage"?"exterior":"",symptom:"",answers:[],details:"",damageMarks:[],cardType:source==="card"?"pretrip":null};
 }
 export function matchingCategory(id:string){return SYMPTOMS.find(item=>item.id===id)}
+/** FleetStep's fleet numbers are text: four or five digits at this property.
+ * Never pad, coerce to a number, strip internal characters, or truncate a paste.
+ */
+export function operatorBusNumber(value:string):string|null{
+ const number=value.trim();
+ return /^\d{4,5}$/.test(number)?number:null;
+}
+/** Eventual mechanic-review bridge: a confirmed number is exact, not a
+ * partial search. Ambiguous duplicate fleet numbers require human review. */
+export function resolveReportedBus<T extends {n:string}>(fleet:readonly T[],reportedNumber:string):T|null{
+ const number=operatorBusNumber(reportedNumber);
+ if(!number)return null;
+ const matches=fleet.filter(bus=>bus.n===number);
+ return matches.length===1?matches[0]:null;
+}
 export function validateDraft(draft:ReportDraft,photoCount:number):string|null{
- if(!/^\d{5}$/.test(draft.busNumber.trim()))return "Enter the five-digit bus number.";
+ if(!operatorBusNumber(draft.busNumber))return "Enter the four- or five-digit bus number.";
  const group=matchingCategory(draft.category);
  if(!group||!group.options.some(item=>item===draft.symptom))return "Choose what happened.";
  if(draft.category==="interlock"){const problem=interlockAnswersProblem(draft.answers);if(problem)return problem;}

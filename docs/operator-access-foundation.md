@@ -73,7 +73,7 @@ use an UPDATE/upsert to overwrite a prior observation.
 | `operator_members` | `user_id`, `role`, `enabled`, `created_at`; read self only. |
 | `operator_settings` | Singleton `id=1`, `retention_days=7`, `visibility='own'`, `updated_at`; settings read by active members, only owner may update the two named controls. |
 | `operator_settings_history` | Immutable audit for owner settings changes; owner can read. |
-| `operator_reports` | `id`, server `reporter_id`, server `created_at`, `bus_number` (numeric text), `source` (`guided`, `damage`, `card`), `category`, `symptom`, `details`, `answers` (bounded JSON), `damage_marks` (bounded array of existing map marks), `card_type` (`pretrip`, `ibs`, or null), server `status` (`reported`, `under_review`, `resolved`). |
+| `operator_reports` | `id`, server `reporter_id`, server `created_at`, `bus_number` (four or five digits, exact text, no padding or numeric coercion), `source` (`guided`, `damage`, `card`), `category`, `symptom`, `details`, `answers` (bounded JSON), `damage_marks` (bounded array of existing map marks), `card_type` (`pretrip`, `ibs`, or null), server `status` (`reported`, `under_review`, `resolved`). |
 | `operator_attachments` | `id`, `report_id`, server `reporter_id`, `slot` (1–4 unique per report), `kind` (`defect_card`, `damage_photo`), `content_type`, `size_bytes` (≤10 MiB), generated `storage_path`, server `created_at`, service-only `verified_at`. |
 
 The row policy enforces a rolling receipt-time window of exactly 24 hours per
@@ -135,14 +135,14 @@ The future upload foundation in the migration:
 
 ## Verification and release gates
 
-**Executed locally:** fifteen isolated SQL/authorization scenarios against
+**Executed locally:** sixteen isolated SQL/authorization scenarios against
 PGlite PostgreSQL 0.6.4 with minimal Supabase Auth/Storage schema and JWT-role
 shims. Migration rejected a mock Shop Cloud database, then succeeded on the
 clean database. Anonymous, unassigned and disabled access; two independent
 reporters; exact exclusive age cutoff (inside/at/outside and future controls); spoofed report metadata; no update/delete; own report
 submission; cross-user and expired attachment rejection; four bounded slots;
 private key-specific upload/read; owner-only setting allowlist and atomic audit;
-owner-enabled all visibility without photo exposure; one-day cutoff and
+owner-enabled all visibility without photo exposure; one-day cutoff, exact four- and five-digit fleet-number preservation, and
 privileged retention; service write-column restrictions all passed. This tests
 the SQL policies, **not** hosted Supabase Storage/Auth/PostgREST integration. As a negative control, a temporary copy with the old inclusive comparison (>=) failed at the exact cutoff; the checked-in exclusive comparison passes.
 

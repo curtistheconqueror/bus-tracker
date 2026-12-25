@@ -57,7 +57,7 @@ create table public.operator_reports (
   reporter_id uuid not null default auth.uid() references public.operator_members(user_id) on delete restrict,
   -- The report window uses receipt time from the DB, never a writable device clock.
   created_at timestamptz not null default statement_timestamp(),
-  bus_number text not null check (bus_number ~ '^[0-9]{1,10}$'),
+  bus_number text not null check (bus_number ~ '^[0-9]{4,5}$'),
   source text not null check (source in ('guided', 'damage', 'card')),
   category text not null check (length(btrim(category)) between 1 and 120),
   symptom text not null check (length(btrim(symptom)) between 1 and 300),
