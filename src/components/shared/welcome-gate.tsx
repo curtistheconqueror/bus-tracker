@@ -63,6 +63,7 @@ export default function WelcomeGate(){
  useEffect(()=>{try{setRole(readRole(localStorage.getItem(ROLE_STORAGE_KEY)))}catch{}},[]);
  useEffect(()=>{
   if(isFirstRun(localStorage))setOpen(true);
+  else if(new URLSearchParams(window.location.search).get("welcome")==="1"){setDismissable(true);setOpen(true)};
   /* Re-opening always starts at the mode step. A gate that resumed wherever it
      was last closed would show a different screen to the same tap. */
   const onRequest=()=>{setDismissable(!isFirstRun(localStorage));setStep("mode");setOpen(true)};
@@ -100,6 +101,13 @@ export default function WelcomeGate(){
      Making somebody tap DONE after naming their job would be a tap that only
      confirms what they just said. */
   setOpen(false);
+  openTransportation(next);
+ };
+ const openTransportation=(chosen:RoleChoice|null)=>{
+  // A workspace selection is navigation only. It is not identity or permissions.
+  if(chosen?.department==="transportation"&&["Bus Operator","Dispatch"].includes(chosen.role)){
+   window.location.assign("/recent-defects"+(chosen.role==="Dispatch"?"?role=dispatcher":""));
+  }
  };
  const clearRole=()=>{
   try{localStorage.removeItem(ROLE_STORAGE_KEY)}catch{}
@@ -160,14 +168,14 @@ export default function WelcomeGate(){
        the role panel is a lone control floating under a logo. */}
    {step==="role"&&<div className="welcome-step-head">
     <b>ONE MORE THING</b>
-    <small>What do you do here? This is a label only — it changes nothing about what you can see or do, and you can skip it.</small>
+    <small>What do you do here? Bus operators and dispatchers open the Transportation workspace. You can skip for now.</small>
    </div>}
    {/* THE ROLE PICKER, under the two mode choices and above the footnote.
 
        Placed there rather than above them because the screen already asks one
        question that has to be answered on a first run, and a second question
        stacked in front of it would turn a gate into a form. FULL or LITE
-       decides what the app draws; this decides nothing yet, so it sits below,
+       decides what the app draws; the role can choose a workspace, so it sits below,
        folded away, for whoever wants it.
 
        Curtis: "a collapsible expandable section placed somewhere sensible on
@@ -178,8 +186,8 @@ export default function WelcomeGate(){
        transportation it will give you the option between bus operator, then
        dispatch and then superintendent." Picking a department opens its roles;
        picking a role closes the whole panel with the answer showing on the
-       summary line. Nothing else in the app changes — see roles.ts, which says
-       at some length why nothing else may. */}
+       summary line. Transportation roles navigate to their own workspace but
+       role labels are not authentication or access permissions. */}
    {step==="role"&&<div className={"welcome-role"+(roleOpen?" open":"")}>
     <button type="button" className="welcome-role-toggle" aria-expanded={roleOpen}
      onClick={()=>{setRoleOpen(!roleOpen);setDepartment(null);setUnit(null)}}>
@@ -220,11 +228,11 @@ export default function WelcomeGate(){
        see they are past it. */}
    {step==="role"&&<div className="welcome-step-actions">
     <button type="button" className="welcome-step-back" onClick={()=>{setStep("mode");setRoleOpen(false);setDepartment(null);setUnit(null)}}>BACK</button>
-    <button type="button" className="welcome-step-skip" onClick={()=>setOpen(false)}>{role?"DONE":"SKIP FOR NOW"}</button>
+    <button type="button" className="welcome-step-skip" onClick={()=>{setOpen(false);openTransportation(role)}}>{role?"DONE":"SKIP FOR NOW"}</button>
    </div>}
 
    <p className="welcome-foot">{step==="role"
-    ?"Your role is stored on this device only. It never syncs and nothing else in the app reads it yet."
+    ?"Your role and workspace are stored on this device only. This is not a verified login."
     :"Nothing here changes what is saved. Both keep the same records and the same Shop Cloud."}{dismissable&&step==="mode"&&" Close this and nothing changes at all."}</p>
   </div>
  </div>;

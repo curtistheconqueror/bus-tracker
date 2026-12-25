@@ -208,7 +208,7 @@ test("Fixed Repairs is a fourth offline workflow with carried defect data and ed
      and ~165px at 390, at the same 48px height. */
   assert.match(fixedCss,/\.fixed-repairs-app \.fixed-card-actions\{width:100%;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(fixedCss,/\.fixed-repairs-app \.fixed-card-actions button:first-child\{grid-column:auto\}/);
-  assert.match(worker,/CORE_PAGES = \["\/", "\/down-sheet", "\/defect-log", "\/fixed-repairs", "\/lists", "\/incidents", "\/shop-talk", "\/settings"\]/);
+  assert.match(worker,/CORE_PAGES = \["\/", "\/down-sheet", "\/defect-log", "\/fixed-repairs", "\/lists", "\/incidents", "\/shop-talk", "\/settings", "\/recent-defects"\]/);
   /* Checked against the real route list rather than a second copy of it, so
      adding a page and forgetting the service worker fails here instead of
      going unnoticed until a phone loses signal in a bay and that page is
@@ -226,7 +226,7 @@ test("Fixed Repairs is a fourth offline workflow with carried defect data and ed
      one never asks for it again. The new icon in Version 186 changed
      favicon.svg and the manifest without renaming either, which is why that
      release bumped this line too. */
-  assert.match(worker,/CACHE_NAME = "pace-bus-tracker-shell-v7"/);
+  assert.match(worker,/CACHE_NAME = "pace-bus-tracker-shell-v8"/);
   assert.match(catalog,/completedBy\?:string/);
   assert.match(catalog,/conditionNotDuplicated\?:boolean/);
   const response=await render("/fixed-repairs");
@@ -664,6 +664,13 @@ test("the home screen asks what you do, and nothing in the app acts on the answe
     should survive a squeeze. */
  assert.match(css,/\.welcome-role-toggle small\{display:flex[^}]*\}/);
  assert.match(css,/\.welcome-role-toggle small>span\{min-width:0;overflow:hidden;text-overflow:ellipsis/);
+ /* The union badge is a nested <i>; only the direct-child collapse icon
+    may receive the fixed square style. A broad descendant selector gives
+    the badge a 26px width, clipping and overlapping the title. */
+ assert.match(css,/\.welcome-role-toggle>span\{[^}]*flex:1 1 auto/);
+ assert.match(css,/\.welcome-role-toggle>i\{[^}]*width:26px/);
+ assert.doesNotMatch(css,/\.welcome-role-toggle\s+i\s*\{/);
+ assert.match(css,/\.welcome-role-unit\{[^}]*white-space:nowrap/);
  /* AFTER THE MODE, ON ITS OWN STEP - not beside it. Curtis: "On the Home
     Screen I want the question of MY ROLE to come up next AFTER u pick Full or
     Lite version. Not at same time."
@@ -2638,7 +2645,7 @@ test("a fresh start from the home screen reopens the page the app was left on",a
     used to load. */
  const worker=await readFile(new URL("../public/sw.js",import.meta.url),"utf8");
  const held=JSON.parse(worker.match(/CORE_PAGES = (\[[^\]]*\])/)[1]);
- assert.deepEqual(RESUME_CONFIG.pages,TRACKER_PAGES.map(page=>page.href));
+ assert.deepEqual(RESUME_CONFIG.pages,[...TRACKER_PAGES.map(page=>page.href),"/recent-defects"]);
  assert.deepEqual([...RESUME_CONFIG.pages].sort(),[...held].sort());
  /* The worker passes a request that is not a GET straight to the network, so
     the question the script asks is answered by the network and not a cache. */

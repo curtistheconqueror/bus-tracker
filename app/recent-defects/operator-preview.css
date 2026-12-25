@@ -1,0 +1,86 @@
+.op-workspace{min-height:100dvh;background:#e8eef6;color:#142b4b;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;line-height:1.45}
+.op-workspace *{box-sizing:border-box}
+.op-header{background:#071e47;color:#fff;padding:calc(env(safe-area-inset-top,0px) + 20px) 20px 20px}
+.op-brand{font-size:20px;font-weight:900;letter-spacing:.08em;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.op-brand span{font-size:11px;letter-spacing:.12em;color:#a9c7ed}
+.op-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:11px}
+.op-title h1{font-size:28px;font-weight:800;line-height:1.2;margin:0}
+.op-title>span{font-size:13px;color:#b8cce7;white-space:nowrap}
+.op-main{max-width:720px;margin:auto;padding:14px 14px max(24px,env(safe-area-inset-bottom))}
+.op-preview{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#54708e;margin:0 0 12px}
+.op-preview label{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.op-preview select{width:auto;max-width:65%;min-height:36px}
+.op-workspace h2{font-size:19px;margin:0;font-weight:850;line-height:1.3}
+.op-panel{background:white;border:1px solid #cbd5e1;border-radius:13px;padding:14px;display:grid;gap:13px}
+.op-report-actions{gap:10px}
+.op-workspace button,.op-photo-button{border:1px solid #aebfd3;background:#fff;color:#173961;border-radius:8px;padding:10px 12px;min-height:46px;font-size:15px;font-weight:750;cursor:pointer;line-height:1.2}
+.op-workspace button:focus-visible,.op-workspace select:focus-visible,.op-workspace input:focus-visible,.op-workspace textarea:focus-visible{outline:3px solid #1e74c9;outline-offset:2px}
+.op-workspace button:disabled{opacity:.5;cursor:not-allowed}
+.op-workspace .op-primary{background:#0964b9;color:white;border-color:#0964b9}
+.op-report-actions>.op-primary{background:#167049;border-color:#167049;min-height:52px}
+.op-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.op-feed-heading{display:flex;align-items:end;justify-content:space-between;gap:8px;margin:20px 0 8px}
+.op-feed-heading span{font-size:12px;color:#587087;text-align:right}
+.op-search,.op-field{display:grid;gap:6px;font-weight:700;color:#233b58}
+.op-search{display:flex;align-items:center;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:white;gap:10px;margin-bottom:10px}
+.op-search span{font-size:13px;white-space:nowrap}
+.op-workspace input:not([type=checkbox]):not([type=file]),.op-workspace textarea,.op-workspace select{width:100%;min-width:0;min-height:44px;font:inherit;color:#142b4b;background:white;border:1px solid #aebfd3;border-radius:7px;padding:9px 10px}
+.op-workspace .op-preview select{width:auto;font-size:16px;min-height:36px}
+.op-workspace input[type=search]{border:0;padding:4px;min-height:36px}
+.op-bus{display:grid;grid-template-columns:84px minmax(0,1fr);background:white;border:1px solid #bbc9db;border-left:4px solid #0866ba;border-radius:10px;overflow:hidden;margin-bottom:10px}
+.op-bus-number{padding:12px 8px;background:#f5f8fc;display:flex;flex-direction:column;gap:2px}
+.op-bus-number span{font-size:11px;color:#61728a;font-weight:750}
+.op-bus-number strong{font-size:23px;color:#0866ba;font-weight:900;letter-spacing:-.04em}
+.op-bus-number small,.op-record small{color:#536981;font-size:12px}
+.op-record{padding:12px;display:grid;gap:5px}
+.op-record+.op-record{border-top:1px solid #e1e7ef}
+.op-record-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;justify-content:space-between}
+.op-record-row strong{font-size:15px;font-weight:800}
+.op-status{display:inline-flex;border-radius:12px;padding:3px 7px;font-size:11px;font-weight:750;background:#e1ebf8;color:#174b83;white-space:nowrap}
+.op-status.op-under_review{background:#fff0d2;color:#7d4d00}.op-status.op-resolved{background:#ddf3e6;color:#17613f}
+.op-record p,.op-muted,.op-empty{margin:0;font-size:13px;color:#586e85;overflow-wrap:anywhere}
+.op-muted.op-footer{margin-top:15px;text-align:center}
+.op-empty{padding:20px;background:white;border-radius:8px}
+.op-form-title{display:flex;align-items:center;justify-content:space-between;gap:5px}.op-form-title button{font-size:24px;width:46px;padding:5px}
+.op-field small,.op-options small{font-weight:500;color:#66788c;font-size:12px}
+.op-options{margin:0;padding:0;min-width:0;border:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.op-options legend{font-weight:750;margin-bottom:7px}
+.op-options button{font-size:14px;font-weight:650}
+.op-options button[aria-pressed=true],.op-workspace .bodywork-map-views button[aria-pressed=true]{color:#064d95;background:#dcecff;border-color:#0866ba}
+.op-safety,.op-error,.op-notice{margin:0;background:#fff2d9;border-radius:7px;padding:10px;color:#744800;font-size:13px}
+.op-error{color:#98182b;background:#ffe7e8}.op-notice{color:#17613f;background:#dff4e7;margin-top:10px}
+.op-card-capture{display:grid;gap:10px;border:1px solid #d5e0ec;border-radius:9px;padding:10px}
+.op-photo-button{display:grid;gap:6px;text-align:center;background:#edf5ff}
+.op-photo-button input{max-width:100%;font:inherit;font-size:16px}
+.op-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.op-images>div{border:1px solid #ccd7e6;border-radius:8px;padding:6px;display:grid;gap:5px;overflow:hidden}
+.op-images a{display:grid;gap:4px;color:#184b83;text-align:center;font-size:12px}
+.op-images img{width:100%;height:130px;object-fit:contain}
+.op-images button{font-size:12px}
+.op-review{display:grid;gap:5px;background:#f0f5fb;padding:13px;border-radius:8px}.op-review span{font-size:12px;font-weight:750;color:#587087}.op-review>strong{font-size:26px;color:#0866ba}
+.op-review h3,.op-review p{margin:0}
+.op-confirm{display:flex;align-items:center;gap:9px;font-weight:700}.op-confirm input{width:22px;height:22px;accent-color:#0964b9}
+.op-workspace .bodywork-damage-map{padding:10px;border:1px solid #ccd8e7;border-radius:8px}
+.op-workspace .bodywork-map-heading{display:flex;align-items:center;justify-content:space-between;gap:5px}.op-workspace .bodywork-map-heading h4{margin:0;font-size:16px}.op-workspace .bodywork-map-heading small{font-weight:400}
+.op-workspace .bodywork-damage-map p{font-size:13px;margin:8px 0}
+.op-workspace .bodywork-map-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.op-workspace .bodywork-bus-outline{width:100%;height:auto;display:block;margin:8px 0;touch-action:manipulation;background:#f4f8fc;border-radius:8px}
+.op-workspace .bodywork-map-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.op-workspace .bodywork-map-location,.op-workspace .bodywork-mark-actions{display:flex;gap:5px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.op-workspace .bodywork-mark-actions button{font-size:13px}
+.op-workspace .bodywork-mark-preview{font-size:13px}
+@media(max-width:350px){.op-main{padding:10px}.op-title h1{font-size:24px}.op-panel{padding:10px}.op-bus{grid-template-columns:76px minmax(0,1fr)}.op-bus-number strong{font-size:20px}.op-options button,.op-two button{font-size:13px}}
+/* Isolate the new workspace from the map's global fixed-height header. */
+.op-workspace .op-header{display:block;height:auto;min-height:0;text-align:left;position:static;width:auto;box-shadow:none;border:0;background:#071e47;color:#fff}
+.op-workspace .op-header .op-brand{justify-content:flex-start}
+.op-workspace .op-preview{position:static;width:auto;padding:9px 10px;border-radius:8px;background:#f5f8fc;border:1px solid #d5e1ed;box-shadow:none}
+.op-workspace .bodywork-bus-hit{cursor:crosshair}
+.op-workspace .op-photo-button{position:relative;cursor:pointer;min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.op-photo-button small{font-size:12px;font-weight:600;color:#55708d}
+.op-workspace .op-photo-button input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.op-photo-button:focus-within{outline:3px solid #1e74c9;outline-offset:2px}
+.op-climate-tip{margin:0;background:#edf5ff;color:#234e78;border-left:3px solid #0866ba;border-radius:6px;padding:10px;font-size:13px}
+.op-climate-controls{padding:10px;border:1px solid #cbd8e8;border-radius:8px}
+.op-climate-controls summary{min-height:32px;cursor:pointer;font-weight:750}
+.op-climate-controls summary small{color:#586e85;font-weight:500;font-size:12px;margin-left:5px}
+.op-climate-controls[open]>*+*{margin-top:12px}
