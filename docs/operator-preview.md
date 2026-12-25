@@ -64,3 +64,14 @@ report or recommending a mechanical diagnosis. The optional control settings
 disclosure collects observed driver dash heat, AC system switch, blower, and
 setpoint only where relevant. Changing the area clears earlier observations
 that no longer clearly apply. Values persist as labelled report answers.
+
+### Door, kneeler and interlock observations
+The Bus won't move / door safety (interlocks) category records four retrospective
+observations: which door/equipment was open or deployed, whether the bus was
+fully stopped before it opened/kneeled, gear at the time, and whether movement
+started, continued or was prevented. Every question has a Not sure answer; no
+operator is asked to perform a functional test. The helper distinguishes
+possible normal movement inhibition from already-rolling and unexpected-motion
+reports, never declares the interlock functional, never dismisses a report, and
+reminds operators to fully stop using the service brake, follow dispatch safety
+procedures and not recreate an event. A mechanic must evaluate the report.

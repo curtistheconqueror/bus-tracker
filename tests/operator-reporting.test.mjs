@@ -1,3 +1,4 @@
+import {setInterlockAnswer,interlockValues,interlockContext,INTERLOCK_SAFETY} from "../src/lib/operator-reporting/interlock.ts";
 import {setClimateArea,setClimateValue,climateControlGroups} from "../src/lib/operator-reporting/climate.ts";
 import assert from "node:assert/strict";
 import {test} from "node:test";
@@ -53,4 +54,31 @@ test("climate reporting distinguishes front/rear passenger heat from driver's da
  assert.equal(validateDraft({...cold,answers:a},0),null);
  assert.match(validateDraft({...cold,answers:["Area: Rear passenger area","Set temperature: 8"]},0),/32 to 120/);
  assert.match(validateDraft({...cold,answers:["Area: Rear passenger area","Area: Whole bus"]},0),/specific areas/);
+});
+
+test("interlock reporting captures observed motion, gear and door state without clearing a bus",()=>{
+ const draft={...freshDraft("guided"),busNumber:"17501",category:"interlock",symptom:"Interlock concern / not sure"};
+ assert.match(validateDraft(draft,0),/interlock observations/);
+ let answers=setInterlockAnswer([],"Equipment","Front door open");
+ answers=setInterlockAnswer(answers,"Equipment","Bus kneeled");
+ answers=setInterlockAnswer(answers,"Before opening / kneeling","Fully stopped");
+ answers=setInterlockAnswer(answers,"Gear at the time","In gear");
+ answers=setInterlockAnswer(answers,"Observed movement","Stayed stopped / would not move");
+ assert.equal(validateDraft({...draft,answers},0),null);
+ assert.equal(interlockContext(answers,draft.symptom),"inhibited");
+ answers=setInterlockAnswer(answers,"Observed movement","Started moving from a stop");
+ assert.equal(interlockContext(answers,draft.symptom),"movement");
+ answers=setInterlockAnswer(answers,"Observed movement","Continued rolling");
+ answers=setInterlockAnswer(answers,"Before opening / kneeling","Already rolling / moving");
+ assert.equal(interlockContext(answers,draft.symptom),"rolling");
+ assert.equal(interlockContext(answers,"Bus moved with door open / bus kneeled"),"movement");
+ answers=setInterlockAnswer(answers,"Equipment","Not sure");
+ assert.deepEqual(interlockValues(answers,"Equipment"),["Not sure"]);
+ answers=setInterlockAnswer(answers,"Before opening / kneeling","Not sure");
+ answers=setInterlockAnswer(answers,"Gear at the time","Not sure");
+ answers=setInterlockAnswer(answers,"Observed movement","Not sure");
+ assert.equal(validateDraft({...draft,answers},0),null);
+ assert.equal(interlockContext(answers,draft.symptom),"unknown");
+ assert.match(INTERLOCK_SAFETY,/never rely on the doors to stop/);
+ assert.match(INTERLOCK_SAFETY,/repeat the event to test/);
 });

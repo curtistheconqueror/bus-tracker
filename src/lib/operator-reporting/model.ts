@@ -3,6 +3,7 @@
 // as a permission check. Production visibility must be enforced by the DB.
 import type {DamageMark} from "../defects/bodywork-location.ts";
 import {CLIMATE_SYMPTOMS,climateAnswersProblem} from "./climate.ts";
+import {INTERLOCK_SYMPTOMS,interlockAnswersProblem} from "./interlock.ts";
 
 export type ReportSource = "guided" | "damage" | "card";
 export type CardType = "pretrip" | "ibs";
@@ -23,6 +24,7 @@ export const SYMPTOMS = [
  {id:"sensory",label:"Noise, smell or leak",options:["Unusual noise","Burning or unusual smell","Fluid on the ground","Smoke"],question:"Where did you notice it?",answers:["Front","Middle","Rear","Inside","Outside"]},
  {id:"lights",label:"Warning light or message",options:["Stop engine","Check engine","Low air","ABS / brakes","Other warning"],question:"What was it doing?",answers:["Red light","Yellow light","Flashing / beeping","Stays on"]},
  {id:"doors",label:"Doors, ramp or accessibility",options:["Door won't open","Door won't close","Ramp won't deploy","Ramp won't stow","Kneeler / wheelchair restraint"],question:"Where?",answers:["Front door","Rear door","Ramp","Other"]},
+ {id:"interlock",label:"Bus won’t move / door safety (interlocks)",options:INTERLOCK_SYMPTOMS,question:"What happened?",answers:[]},
  {id:"climate",label:"Heat / AC / bus too hot or cold",options:CLIMATE_SYMPTOMS,question:"Where?",answers:[]},
  {id:"comfort",label:"Interior, defroster or wipers",options:["Defroster / wipers","Seat or handrail","Interior lighting","Stop request"],question:"Who or what is affected?",answers:["Driver area","Passenger area","Whole bus"]},
  {id:"equipment",label:"Radio, camera, farebox or signs",options:["No DriveCam","Radio won't transmit","Radio won't receive","Screen blank / login failed","Farebox","No announcement / PA","Destination sign","Other equipment"],question:"What did you notice?",answers:["Completely off","Intermittent","Incorrect information","Error message"]},
@@ -40,6 +42,7 @@ export function validateDraft(draft:ReportDraft,photoCount:number):string|null{
  if(!/^\d{5}$/.test(draft.busNumber.trim()))return "Enter the five-digit bus number.";
  const group=matchingCategory(draft.category);
  if(!group||!group.options.some(item=>item===draft.symptom))return "Choose what happened.";
+ if(draft.category==="interlock"){const problem=interlockAnswersProblem(draft.answers);if(problem)return problem;}
  if(draft.category==="climate"){const problem=climateAnswersProblem(draft.answers);if(problem)return problem;}
  if(draft.symptom==="Other symptom"&&!draft.details.trim())return "Describe what happened.";
  if(draft.details.length>1000)return "Keep the note under 1,000 characters.";
