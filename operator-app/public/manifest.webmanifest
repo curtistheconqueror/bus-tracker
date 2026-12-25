@@ -1,0 +1,10 @@
+{
+ "name":"FleetStep — Operator",
+ "short_name":"FleetStep Operator",
+ "start_url":"/",
+ "scope":"/",
+ "display":"standalone",
+ "background_color":"#e8eef6",
+ "theme_color":"#041d47",
+ "icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"}]
+}

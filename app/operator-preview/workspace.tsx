@@ -16,8 +16,8 @@ function sampleReports():OperatorReport[]{
 type Photo={file:File;url:string};
 function displayAge(iso:string){const h=Math.max(0,Math.floor((DEMO_NOW-Date.parse(iso))/3600000));return h===0?"Just now":h<24?h+"h ago":Math.floor(h/24)+"d ago"}
 export type LiveWorkspaceProps={
- userId:string;role:"operator"|"dispatcher";settings:OperatorSettings;reports:OperatorReport[];checkedAt:number;offline?:boolean;
- submit:(draft:ReportDraft,requestId:string)=>Promise<void>;refresh:()=>void;signOut:()=>void;
+ userId:string;role:"operator"|"dispatcher";settings:OperatorSettings;reports:OperatorReport[];checkedAt:number;offline?:boolean;deviceLocal?:boolean;displayName?:string;readPhotos?:(reportId:string)=>Promise<readonly Blob[]>;
+ submit:(draft:ReportDraft,requestId:string,photos?:readonly File[])=>Promise<void>;refresh:()=>void;signOut:()=>void;
 };
 export default function OperatorWorkspace({live}:{live?:LiveWorkspaceProps}={}){
  const requestId=useRef<string|null>(null);
@@ -73,9 +73,9 @@ export default function OperatorWorkspace({live}:{live?:LiveWorkspaceProps}={}){
    requestId.current??=crypto.randomUUID();
    attempted.current=true;setAttemptStarted(true);setSubmitting(true);setError("");
    try{
-    await live.submit({...draft,busNumber:operatorBusNumber(draft.busNumber)!},requestId.current);
-    setNotice("Report submitted.");clear();requestAnimationFrame(()=>lastFocus.current?.focus());
-   }catch(err){setError(err instanceof Error?err.message:"Submission not confirmed. Retry this report to avoid duplicates.");}
+    await live.submit({...draft,busNumber:operatorBusNumber(draft.busNumber)!},requestId.current,photos.map(p=>p.file));
+    setNotice(live.deviceLocal?"Report saved on this device.":"Report submitted.");clear();requestAnimationFrame(()=>lastFocus.current?.focus());
+   }catch(err){setError(err instanceof Error?err.message:"Submission not confirmed. Retry this report to avoid duplicates.");if(live.deviceLocal){attempted.current=false;setAttemptStarted(false)}}
    finally{setSubmitting(false);}
    return;
   }
@@ -90,21 +90,23 @@ export default function OperatorWorkspace({live}:{live?:LiveWorkspaceProps}={}){
  return <main className="op-workspace">
   <header className="op-header"><div className="op-brand">FLEETSTEP <span>OPERATOR</span></div><div className="op-title"><h1>{role==="owner"?"Owner settings":"Recent Defects"}</h1><span>{role==="owner"?"Master controls":settings.retentionDays+" days"}</span></div></header>
   <div className="op-main">
-   {live?<div className="op-live-bar"><span>{live.role==="operator"?"Bus operator":"Dispatcher"}</span><button onClick={live.refresh} disabled={submitting}>Refresh</button><button onClick={live.signOut} disabled={submitting}>Sign out</button></div>:<div className="op-preview"><strong>Private design preview · sample data only</strong><label>View as<select value={role} onChange={e=>changeRole(e.target.value as OperatorRole)}>{Object.entries(DEMO_PERSONAS).map(([key,value])=><option key={key} value={key}>{value.label}</option>)}</select></label></div>}
+   {live?<div className="op-live-bar"><span>{live.role==="operator"?"Bus operator":"Dispatcher"}{live.deviceLocal&&live.displayName? " · "+live.displayName:""}</span><button onClick={live.refresh} disabled={submitting}>Refresh</button>{!live.deviceLocal&&<button onClick={live.signOut} disabled={submitting}>Sign out</button>}</div>:<div className="op-preview"><strong>Private design preview · sample data only</strong><label>View as<select value={role} onChange={e=>changeRole(e.target.value as OperatorRole)}>{Object.entries(DEMO_PERSONAS).map(([key,value])=><option key={key} value={key}>{value.label}</option>)}</select></label></div>}
+   {live?.deviceLocal&&<p className="op-muted op-local-only">Saved on this device only. Reports are not sent to maintenance automatically.</p>}
    {live?.offline&&<p className="op-error" role="status">Offline. Recent reports are hidden until access is verified. Keep this page open to retain an unfinished report.</p>}
    {role==="owner"?<section className="op-panel"><h2>Operator &amp; dispatcher access</h2><p className="op-muted">Preview only. Live settings will require verified owner authentication.</p><label className="op-field">Recent reports<select value={settings.retentionDays} onChange={e=>setSettings(s=>({...s,retentionDays:Number(e.target.value)}))}>{[1,3,7].map(n=><option key={n} value={n}>{n} days</option>)}</select></label><label className="op-field">Report visibility<select value={settings.visibility} onChange={e=>setSettings(s=>({...s,visibility:e.target.value as OperatorSettings["visibility"]}))}><option value="own">Own reports only</option><option value="all">All recent operator reports</option></select></label><p className="op-muted">Changes in this preview apply across both demo roles. Production will save them centrally.</p></section>:
    <>
-   {!draft&&<><section className="op-panel op-report-actions"><h2>Report a defect</h2><button className="op-primary" disabled={live?.offline} onClick={()=>start("guided")}>+ Describe a problem</button><div className="op-two"><button disabled={live?.offline} onClick={()=>start("damage")}>Mark bus damage</button><button onClick={()=>start("card")} disabled={Boolean(live)} title={live?"Secure photo capture is not yet enabled":"Scan defect card"}>Scan defect card{live?" (coming soon)":""}</button></div></section>
+   {!draft&&<><section className="op-panel op-report-actions"><h2>Report a defect</h2><button className="op-primary" disabled={live?.offline&&!live.deviceLocal} onClick={()=>start("guided")}>+ Describe a problem</button><div className="op-two"><button disabled={live?.offline&&!live.deviceLocal} onClick={()=>start("damage")}>Mark bus damage</button><button onClick={()=>start("card")} disabled={Boolean(live&&!live.deviceLocal)} title={live&&!live.deviceLocal?"Secure photo capture is not yet enabled":"Scan defect card"}>Scan defect card{live&&!live.deviceLocal?" (coming soon)":""}</button></div></section>
    {notice&&<p className="op-notice" role="status">{notice}</p>}
    <div className="op-feed-heading" ref={reportRef}><h2>{settings.visibility==="own"?"My recent reports":"Recent reports"}</h2><span>{grouped.size} {grouped.size===1?"bus":"buses"} · {shown.length} reports</span></div>
    <label className="op-search"><span>Bus number</span><input type="search" inputMode="numeric" value={search} placeholder="Search" onChange={e=>setSearch(e.target.value)}/></label>
    {!grouped.size&&<p className="op-empty">No recent reports found.</p>}
-   {[...grouped].map(([bus,items])=><section className="op-bus" key={bus}><div className="op-bus-number"><span>BUS</span><strong>{bus}</strong><small>{items.length} {items.length===1?"report":"reports"}</small></div><div className="op-bus-reports">{items.map(r=><div className="op-record" key={r.id}><div className="op-record-row"><strong>{r.symptom}</strong><span className={"op-status op-"+r.status}>{STATUS_LABELS[r.status]}</span></div><small>{(live?new Date(r.createdAt).toLocaleString():displayAge(r.createdAt))}{r.source==="card"?" · Defect card":""}{r.photoCount?" · "+r.photoCount+" photo(s) captured":""}</small>{r.answers.length>0&&<p>{r.answers.join(" · ")}</p>}{r.details&&<p>{r.details}</p>}{r.damageMarks.length>0&&<DamageMarkPreview marks={r.damageMarks}/>}</div>)}</div></section>)}
+   {[...grouped].map(([bus,items])=><section className="op-bus" key={bus}><div className="op-bus-number"><span>BUS</span><strong>{bus}</strong><small>{items.length} {items.length===1?"report":"reports"}</small></div><div className="op-bus-reports">{items.map(r=><div className="op-record" key={r.id}><div className="op-record-row"><strong>{r.symptom}</strong><span className={"op-status op-"+r.status}>{live?.deviceLocal?"Saved locally":STATUS_LABELS[r.status]}</span></div><small>{(live?new Date(r.createdAt).toLocaleString():displayAge(r.createdAt))}{r.source==="card"?" · Defect card":""}{r.photoCount?" · "+r.photoCount+(live?.deviceLocal?" photo(s) saved":" photo(s) captured"):""}</small>{r.answers.length>0&&<p>{r.answers.join(" · ")}</p>}{r.details&&<p>{r.details}</p>}{r.damageMarks.length>0&&<DamageMarkPreview marks={r.damageMarks}/>}
+    {live?.deviceLocal&&<LocalReportActions report={r} readPhotos={live.readPhotos}/>}</div>)}</div></section>)}
    <p className="op-muted op-footer">Reports shown here are not a vehicle clearance or mechanical history.</p></>}
    {draft&&<section className="op-panel op-form"><div className="op-form-title"><h2 tabIndex={-1} ref={heading}>{step==="review"?"Review report":draft.source==="card"?"Scan defect card":draft.source==="damage"?"Mark bus damage":"Describe a problem"}</h2><button onClick={close} disabled={submitting||attemptStarted} aria-label="Cancel report">×</button></div>
     {step==="entry"?<>
      <label className="op-field">Bus number<input inputMode="numeric" pattern="[0-9]{4,5}" value={draft.busNumber} onChange={e=>update({busNumber:e.target.value})} placeholder="Enter 4 or 5 digits"/></label>
-     {draft.source==="card"&&<div className="op-card-capture"><label className="op-field">Card type<select value={draft.cardType??"pretrip"} onChange={e=>update({cardType:e.target.value as CardType})}>{Object.entries(CARD_TYPES).map(([key,card])=><option key={key} value={key}>{card.label}</option>)}</select></label><p className="op-muted">{CARD_TYPES[draft.cardType??"pretrip"].hint}</p><label className="op-photo-button"><span>{photos.length?"Add another photo":"Take or choose photo"}</span><small>{photos.length}/{MAX_CARD_PHOTOS} photos</small><input aria-label="Take or choose defect card photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" onChange={e=>{addPhotos(e.target.files);e.target.value=""}} disabled={photos.length>=MAX_CARD_PHOTOS}/></label><div className="op-images">{photos.map((p,i)=><div key={p.url}><a href={p.url} target="_blank" rel="noreferrer" aria-label={"Open photo "+(i+1)}><img src={p.url} alt={"Defect card photo "+(i+1)} onError={e=>{e.currentTarget.style.display="none"}}/><span>Photo {i+1}</span></a><button onClick={()=>replacePhotos(photos.filter(item=>item.url!==p.url))}>Remove</button></div>)}</div><small className="op-muted">Photo capture only for this preview. Review the card and enter observations below. No automatic reading or upload yet.</small></div>}
+     {draft.source==="card"&&<div className="op-card-capture"><label className="op-field">Card type<select value={draft.cardType??"pretrip"} onChange={e=>update({cardType:e.target.value as CardType})}>{Object.entries(CARD_TYPES).map(([key,card])=><option key={key} value={key}>{card.label}</option>)}</select></label><p className="op-muted">{CARD_TYPES[draft.cardType??"pretrip"].hint}</p><label className="op-photo-button"><span>{photos.length?"Add another photo":"Take or choose photo"}</span><small>{photos.length}/{MAX_CARD_PHOTOS} photos</small><input aria-label="Take or choose defect card photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" onChange={e=>{addPhotos(e.target.files);e.target.value=""}} disabled={photos.length>=MAX_CARD_PHOTOS}/></label><div className="op-images">{photos.map((p,i)=><div key={p.url}><a href={p.url} target="_blank" rel="noreferrer" aria-label={"Open photo "+(i+1)}><img src={p.url} alt={"Defect card photo "+(i+1)} onError={e=>{e.currentTarget.style.display="none"}}/><span>Photo {i+1}</span></a><button onClick={()=>replacePhotos(photos.filter(item=>item.url!==p.url))}>Remove</button></div>)}</div><small className="op-muted">{live?.deviceLocal?"Review the card and enter observations below. Photos stay on this device; automatic reading is not available yet.":"Photo capture only for this preview. Review the card and enter observations below. No automatic reading or upload yet."}</small></div>}
      {draft.source!=="damage"&&<label className="op-field">What happened?<select value={draft.category} onChange={e=>pickCategory(e.target.value as SymptomCategory)}><option value="">Choose a symptom</option>{SYMPTOMS.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
      {group&&<><fieldset className="op-options"><legend>{draft.source==="damage"?"Damage type":"Choose the closest description"}</legend>{group.options.map(s=><button type="button" key={s} aria-pressed={draft.symptom===s} onClick={()=>update({symptom:s,...((draft.category==="climate"||draft.category==="interlock")&&s!==draft.symptom?{answers:[]}: {})})}>{s}</button>)}</fieldset>
       {draft.category==="exterior"&&<BodyworkDamageMap marks={draft.damageMarks} select={damageMarks=>update({damageMarks})}/>}
@@ -116,11 +118,34 @@ export default function OperatorWorkspace({live}:{live?:LiveWorkspaceProps}={}){
      <button className="op-primary" onClick={review}>Review report</button>
     </>:<>
      <div className="op-review"><span>BUS</span><strong>{draft.busNumber}</strong><h3>{draft.symptom}</h3>{draft.answers.length>0&&<p>{draft.answers.join(" · ")}</p>}{draft.details&&<p>{draft.details}</p>}{draft.cardType&&<p>{CARD_TYPES[draft.cardType].label} · {photos.length} photo(s)</p>}<DamageMarkPreview marks={draft.damageMarks}/></div>
-     <label className="op-confirm"><input type="checkbox" checked={confirmed} disabled={submitting||attemptStarted} onChange={e=>setConfirmed(e.target.checked)}/>These observations are correct.</label><div className="op-two"><button disabled={submitting||attemptStarted} onClick={()=>{setStep("entry");setConfirmed(false);requestAnimationFrame(()=>heading.current?.focus())}}>Edit</button><button className="op-primary" disabled={!confirmed||submitting||live?.offline} onClick={submit}>{submitting?"Submitting…":live?(attemptStarted?"Retry report":"Submit report"):"Submit demo report"}</button></div>
+     <label className="op-confirm"><input type="checkbox" checked={confirmed} disabled={submitting||attemptStarted} onChange={e=>setConfirmed(e.target.checked)}/>These observations are correct.</label><div className="op-two"><button disabled={submitting||attemptStarted} onClick={()=>{setStep("entry");setConfirmed(false);requestAnimationFrame(()=>heading.current?.focus())}}>Edit</button><button className="op-primary" disabled={!confirmed||submitting||live?.offline} onClick={submit}>{submitting?"Submitting…":live?(attemptStarted?"Retry report":live.deviceLocal?"Save report":"Submit report"):"Submit demo report"}</button></div>
     </>}
     {error&&<p role="alert" className="op-error">{error}</p>}
    </section>}
    </>}
   </div>
  </main>
+}
+
+
+// The user explicitly initiates each native share. Local saving does not
+// transmit a report, and text sharing intentionally excludes card photos.
+function LocalReportActions({report,readPhotos}:{report:OperatorReport;readPhotos?: (id:string)=>Promise<readonly Blob[]>}){
+ const [urls,setUrls]=useState<string[]>([]),[open,setOpen]=useState(false),[message,setMessage]=useState(""),[showText,setShowText]=useState(false),[busy,setBusy]=useState(false);
+ const refs=useRef<string[]>([]);
+ const alive=useRef(true);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;refs.current.forEach(url=>URL.revokeObjectURL(url))}},[]);
+ const shareText=["FleetStep defect observation","Bus "+report.busNumber,new Date(report.createdAt).toLocaleString(),report.symptom,...report.answers,report.details].filter(Boolean).join("\n");
+ async function share(){
+  setMessage("");setShowText(false);
+  try{if(navigator.share){await navigator.share({text:shareText});return;}if(navigator.clipboard){await navigator.clipboard.writeText(shareText);setMessage("Report text copied.");return;}setShowText(true);}
+  catch(err){if(err instanceof DOMException&&err.name==="AbortError")return;setShowText(true);}
+ }
+ async function photos(){
+  if(open){refs.current.forEach(url=>URL.revokeObjectURL(url));refs.current=[];setUrls([]);setOpen(false);return;}
+  if(!readPhotos||busy)return;setBusy(true);setMessage("");
+  try{const blobs=await readPhotos(report.id);if(!alive.current)return;const next=blobs.map(blob=>URL.createObjectURL(blob));refs.current=next;setUrls(next);setOpen(true);}
+  catch{if(alive.current)setMessage("Couldn't open the saved photos. Try again.");}finally{if(alive.current)setBusy(false);}
+ }
+ return <div className="op-local-actions"><div className="op-two"><button type="button" onClick={share}>Share report</button>{report.photoCount>0&&<button type="button" disabled={busy} onClick={photos}>{open?"Hide photos":"View photos"}</button>}</div>{open&&<div className="op-images">{urls.map((url,i)=><div key={url}><a href={url} target="_blank" rel="noreferrer"><img src={url} alt={"Saved card photo "+(i+1)}/><span>Photo {i+1}</span></a></div>)}</div>}{showText&&<label className="op-field">Copy report text<textarea readOnly value={shareText} rows={5} onFocus={e=>e.currentTarget.select()}/></label>}{message&&<p role="status">{message}</p>}</div>;
 }
