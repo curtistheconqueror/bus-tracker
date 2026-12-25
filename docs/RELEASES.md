@@ -4,8 +4,9 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 227 / application release 239 (incremental) | Live | e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f | Common relocation destinations first; clearer shared location picker. No new app version. |
-| 226 / application release 239 | Previous live; immediate rollback | 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27 | Custom multi-bus Defects Logged sharing with an independent quality-gate recheck. |
+| 228 / application release 240 | Live | 7f878284958be9de0b544f0894bce0bb020fc45d | Integrated Transportation workspace, device-local recent tagged operator lookup, role badge overlap fixed. |
+| 227 / application release 239 (incremental) | Previous live; immediate rollback | e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f | Common relocation destinations first; clearer shared location picker. No new app version. |
+| 226 / application release 239 | Previous live; rollback | 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27 | Custom multi-bus Defects Logged sharing with an independent quality-gate recheck. |
 | 225 / application release 238 | Previous live; rollback | 754b21e11deca87ebbfd3f3d417c05bc9f39f23f | Icon-only reset restores all buses in Live Defect Feed without a reload. |
 | 224 / application release 237 | Previous live; rollback | 4741ffcd08186069aaa827c7c258f0bf4a296273 | Restores hosted Down Sheet photo scanning through the pinned Claude Haiku 5.5 route. |
 | 223 / scanner verification | Superseded | cb9661de185b5aafff5ae674105a42d3352adca9 | The gated synthetic probe passed. Ordinary routing was unsuccessful and Sites 222 was restored. |
@@ -553,3 +554,13 @@ Native deployment `appgdep_6b11e961dad081918f0d71caef03eda9` succeeded; saved ve
 - Deployment `appgdep_6b2d9b8f4cb08191b073adda33ce0314` succeeded 2026-12-24 22:24:20.492022 UTC; saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_f09d42f529b08191a121cb5d72f20ee1`, environment revision 13 preserved. Local package SHA-256 `29d417c21d48bbd13b4fa47a28884df04a3597e8b791e076c55ed97b3149b8a5`.
 - Four live routes returned HTTP 200. Exact JS `deferred-watch-b85K-b4c.js` SHA-256 `062afdca5c303cf08eff14698b09e70dcc17ce6e75e02eedfc948bae5eae5487`; CSS `index-DB5l3cpP.css` SHA-256 `91cbcae6329137e2bf09878f4d1bafd97db32eb0ca9a16dc766d473e54e04e0a` both byte-match local build.
 - Immediate rollback Sites 226 / application 239, source `22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_1c35348642088191963cf52298e10cff`. Retain environment revision 13 and the map-aware Shop Cloud trigger.
+
+
+## Sites 228 / application 240 - 2026-12-25
+
+- Published: 2026-12-25 05:17:34.027574 UTC (Dec 24 11:17 PM Central).
+- Site source: `7f878284958be9de0b544f0894bce0bb020fc45d`; GitHub merge `4d8d46fb1232e1146f25372d3907917919f5f5ee`, matching tree `11c475b1280989a1c41a0e217f7b33d5153b2c1a`.
+- PR #90, exact head `abfe9fcde1cec28e35471cc20476ea548268146d`, GitHub CI run 51724317159 succeeded. Local synthetic routing, lookup, isolation and role badge layout tests passed; build and lint passed; relocation test explicitly selects Detailed and passed its affected browser suite.
+- Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_0ca706d611a08191b9eaab2b44b1bfc1`, deployment `appgdep_6b2dfc688a58819180236d628021b81a`, succeeded, environment revision 13.
+- Verified HTTP 200 for root, Defect Log, Down Sheet, and Recent Defects; exact deployed operator JS, welcome/role JS/CSS and SW match the built files. Standalone operator Site remains HTTP 200. No live fleet records or backend permissions were changed.
+- Transport route `/recent-defects` includes separate operator observations and local-only seven-day OPERATOR REPORTED lookup. No automatic maintenance defect creation, shared lookup, or migration from the separate operator origin. Physical iPhone acceptance is not yet verified. Roll back to Sites 227 if necessary.

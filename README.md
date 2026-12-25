@@ -13,6 +13,7 @@ Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site
 | /defect-log | Mobile-first capture of operator and mechanic findings that may not belong on the Down Sheet |
 | /fixed-repairs | Completed repair history, fix details, parts, verification, and technician records |
 | /lists | Independent Fleet Campaigns, reusable report formats, completion tracking, and text sharing |
+| /recent-defects | Device-local Transportation workspace; separate operator observations and read-only seven-day lookup of locally stored maintenance records marked Operator Reported |
 
 The facility map owns physical location. The Down Sheet owns scheduled maintenance workflow. The Defect Log owns direct field observations. Fixed Repairs presents completed history and completion details. Fleet Campaigns owns independent punch lists that do not read or alter fleet records. Shared bus status and repair records synchronize between the first four surfaces on the same device.
 
@@ -67,8 +68,8 @@ The next major phase is an offline-first shared backend with real-time device sy
 
 The private GitHub origin is the code backup. The sites remote belongs to the existing OpenAI Sites deployment. A coding agent may implement, test, and commit locally, but publishing must use the existing Sites project and must never create a replacement site.
 
-- Current live release: Sites Version 227 (application release 239, incremental location-picker update; custom bus sharing retained)
-- Current live feature checkpoint: commit e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f
+- Current live release: Sites Version 228 (application release 240, integrated Transportation workspace)
+- Current live feature checkpoint: commit 7f878284958be9de0b544f0894bce0bb020fc45d
 - What is waiting to be published: docs/PUBLISH_NEXT.md
 - Release reference: docs/RELEASES.md
 - Publishing and recovery runbook: docs/SITES_PUBLISHING_RUNBOOK.md

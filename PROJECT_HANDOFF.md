@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-24
+Updated: 2026-12-25
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 227 (application release 239, incremental update)
-Live feature checkpoint: commit e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f
+Live release: Sites Version 228 (application release 240, integrated Transportation workspace)
+Live feature checkpoint: commit 7f878284958be9de0b544f0894bce0bb020fc45d
 
 ## Read this first
 
@@ -23,6 +23,8 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites Version 228 / application release 240 integrates Transportation → Bus Operator or Dispatch into the main origin at `/recent-defects`, with a correctly separated union badge and collapse glyph. Operator observations and photos are stored independently on the browser; the read-only maintenance panel projects only tagged OPERATOR REPORTED defects from that browser's local fleet board, subject to the seven-day original-date cutoff. The existing standalone operator site remains available with its separate storage. No Shop Cloud or Supabase permission, environment, or record changes. Shared cross-device lookup and account authentication remain deferred. See [Transportation workspace](docs/TRANSPORTATION_WORKSPACE.md).
 
 Sites Version 227 is an incremental update to application release 239 (the user explicitly requested no new application version). The shared location editor prioritizes CNG West, Trouble Bay 12, Trouble Bay 11, Main Garage bays 1–10, Tow/Staging and Brake Test, based on the user's stated common destinations. Larger, separate radio rows show available spaces and keep the other destinations accessible. Defect Log movement entry points and the shared Down Sheet mystery editor use the same picker; the optional deferred review uses the same order. Selecting a destination does not move the bus until confirmed. Current/full destinations are unavailable, and map slots, move rules, records, and environment are retained.
 

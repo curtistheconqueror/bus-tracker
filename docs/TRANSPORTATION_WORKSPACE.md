@@ -1,7 +1,7 @@
-# Transportation workspace integration (prepared, not published)
+# Transportation workspace integration (live, FleetStep 240 / Sites 228)
 
 Based on main 589c024 (FleetStep 239 / Sites 227). The existing separate
-operator Site remains published and unchanged. This branch brings the
+operator Site remains published and unchanged. This release brings the
 device-local operator workspace into the existing FleetStep origin at
 `/recent-defects`. Selecting Transportation → Union → Bus Operator or
 Transportation → Non-Union → Dispatch in the welcome role picker routes there.
@@ -45,3 +45,5 @@ modify maintenance records, and the maintenance-tagged panel is read-only.
 QA uses synthetic records only: native Chromium role selection, search for
 recent tagged records, exclusion of old/untagged/private fields, separate
 operator report save/reload, narrow 320px view, no external requests.
+
+Published Dec 24, 2026 at 11:17 PM Central. See [release evidence](RELEASES.md#sites-228--application-240---2026-12-25).

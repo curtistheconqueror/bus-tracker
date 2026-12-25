@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 239 is live as Sites Version 227 (incremental location-picker update; no new app version),
-deployed 2026-12-24 22:24:20.492022 UTC from e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f.
+**STATUS: NONE PENDING.** Application release 240 is live as Sites Version 228 (integrated Transportation workspace),
+deployed 2026-12-25 05:17:34.027574 UTC from 7f878284958be9de0b544f0894bce0bb020fc45d.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is Sites 226 / application 239 at `22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27`.
+Previous-live rollback is Sites 227 / application 239 at `e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f`.
 Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-227--application-239-incremental---2026-12-24).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-228--application-240---2026-12-25).
 
 ## Remaining device checks
+
+On a physical iPhone, reopen the Welcome picker, check Maintenance Foreman and the Non-Union badge are separate, then use an isolated browser with synthetic operator-tagged reports to verify Transportation role routing, seven-day search and operator-report persistence. Do not alter or upload real maintenance records. Cross-device lookup is intentionally not connected.
 
 On an iPhone, open a Defect Log bus location editor from its card or Log Defect form, confirm the six common destinations are first, open Other locations, select a different destination, and cancel without editing production records. Check portrait/landscape legibility; perform actual move verification only on isolated synthetic data.
 
