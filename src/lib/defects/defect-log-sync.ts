@@ -1,3 +1,4 @@
+import {isExpiredServiceHandoff,isServiceHandoff} from "./service-handoff.ts";
 import {damageMapRevision,exactDamageMark,nextDamageMapRevision,sameDamageMap,withAcceptedDamageMap,recordedDamageLocation,sameDamageMark,storedDamageMarks,showExteriorDamageMap} from "./bodywork-location.ts";
 import {defectSupportingDetails,defectSummary,hasWorkState,isUnresolved,mergeReportAttempts,normalizeDefects,ROAD_CALL_KEY,type DefectState,type StructuredDefect} from "./repair-catalog.ts";
 import {applyRoadCall,clearRoadCall,type RoadCallEvent} from "../fleet/road-calls.ts";
@@ -153,8 +154,8 @@ export function statusAfterDefectChange<T extends DefectLogFleetBus>(bus:T,befor
  return s===bus.s?next:stampOperationalChange(bus,{...next,s},now) as T;
 }
 
-export function activeDefectLogCount(fleet:DefectLogFleetBus[]){
- return fleet.reduce((count,bus)=>count+normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id).filter(defect=>defect.source==="defect-log"&&isUnresolved(defect)&&!defect.defectLogHiddenAt).length,0);
+export function activeDefectLogCount(fleet:DefectLogFleetBus[],now=Date.now()){
+ return fleet.reduce((count,bus)=>count+normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id).filter(defect=>defect.source==="defect-log"&&isUnresolved(defect)&&!defect.defectLogHiddenAt&&!isExpiredServiceHandoff(defect,now)).length,0);
 }
 /* How far back the form looks before calling a new report a repeat of one the
    bus is already carrying.
@@ -182,6 +183,8 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
  const currentTime=Date.parse(now);
  if(!Number.isFinite(currentTime)||!incoming.category.trim()||!incoming.issue.trim())return null;
  const current=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id);
+ // Reviewing an expired handoff must not collide with a fresh recurrence.
+ if(isServiceHandoff(incoming)&&current.some(defect=>defect.id===incoming.id&&sameRepairIdentity(defect,incoming)))return null;
  const locations=storedDamageMarks(incoming);
  // A report already filed on this bus can be edited or lose its optional
  // marker. This is not a new report, a bus move, or a change to a known zone.
@@ -192,7 +195,7 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
   return locations.every(mark=>previous.some(old=>exactDamageMark(old,mark)));
  }))return null;
  return current.find(defect=>{
-  if(defect.id===incoming.id||!isUnresolved(defect)||!sameRepairIdentity(defect,incoming))return false;
+  if(defect.id===incoming.id||!isUnresolved(defect)||!sameRepairIdentity(defect,incoming)||isExpiredServiceHandoff(defect,currentTime))return false;
   const loggedTime=Date.parse(defect.createdAt||defect.updatedAt||""),age=currentTime-loggedTime;
   if(!Number.isFinite(loggedTime)||age<0||age>=RECENT_DUPLICATE_WINDOW_MS)return false;
   if(!locations.length)return true;
@@ -265,6 +268,14 @@ export function oldestActiveDefectLoggedAtByBus(records:readonly DefectLogRecord
   if(!previous||time<previous.time)oldest.set(bus.id,{stamp:defect.createdAt,time});
  }
  return new Map([...oldest].map(([busId,{stamp}])=>[busId,stamp]));
+}
+
+export function activeDefectLogRecords(records:readonly DefectLogRecord[],now=Date.now()){
+ return records.filter(record=>!record.defect.defectLogHiddenAt&&!isExpiredServiceHandoff(record.defect,now));
+}
+
+export function expiredServiceHandoffRecords(records:readonly DefectLogRecord[],now=Date.now()){
+ return records.filter(record=>isUnresolved(record.defect)&&isExpiredServiceHandoff(record.defect,now));
 }
 
 export function groupDefectLogRecords(records:DefectLogRecord[]):DefectLogBusGroup[]{
@@ -364,7 +375,7 @@ export function saveDefectLogRecord(
  const changed=location!==(prior?recordedDamageLocation(prior):"")||before.length!==marks.length||before.some((mark,i)=>!exactDamageMark(mark,marks[i]));
  const damageMapEditedAt=changed?nextDamageMapRevision(revision,now):revision||undefined;
  if(changed&&!damageMapEditedAt)return {fleet,downEntries,error:"damage-map-revision-unavailable" as const};
- const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),createdAt:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
+ const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),createdAt:isServiceHandoff(incoming)?prior?.createdAt||now:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
  const defects=existing?current.map(item=>item.id===defect.id?defect:item):[...current,defect];
  const existingDown=downEntries.find(entry=>entry.defectId===defect.id);
  let nextDown=downEntries;
@@ -380,7 +391,13 @@ export function saveDefectLogRecord(
  }
  const hasActiveDown=nextDown.some(entry=>entry.busId===bus.id&&entry.workflow!=="Completed");
  const nextBusBase={...bus,defects,pendingRepair:defectSummary(defects),down:hasActiveDown};
- const nextBus=stampOperationalChange(bus,{...nextBusBase,s:repairStatus(nextBusBase,defects,state)},now) as DefectLogFleetBus;
+ // A servicer handoff is not a clearance decision. A handoff with a
+ // removal-from-service choice can hold the vehicle, but routine cleaning
+ // must not release an existing hold or change the current vehicle status.
+ const handoffStatus=isServiceHandoff(defect)&&state==="open"&&!onDownSheet
+  ?(bus.s==="decommissioned"?bus.s:defects.some(item=>isUnresolved(item)&&item.operability==="down")?"out":bus.s)
+  :repairStatus(nextBusBase,defects,state);
+ const nextBus=stampOperationalChange(bus,{...nextBusBase,s:handoffStatus},now) as DefectLogFleetBus;
  const placed=fleet.map(item=>item.id===bus.id?nextBus:item);
  const nextFleet=strayOn?takeDefectOffBus(placed,strayOn.id,defect.id,nextDown):placed;
 

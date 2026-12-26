@@ -12,7 +12,8 @@ import RefreshButton from "@/src/components/shared/refresh-button";
 import "./defect-log.css";
 import {CHECK_ENGINE_SYMPTOMS,isCheckEngineIssue,isFluidTopUp,FLUID_TOP_UPS,normalizeFluids,lastReportAttemptAt,reportAttemptCount,normalizeReportAttempts,hasDiagLightField,normalizeDiagLight,DIAG_LIGHTS,DIAG_LIGHT_LABELS,type DiagLight,isDiagnosticDefect,MAX_REPAIR_HOURS,MINIMUM_DIAGNOSTIC_HOURS,normalizeDiagnosticHours,normalizeRepairHours,defaultDefectOperability,defectCountField,defectLabel,defectNote,defectTsb,defectWorkStates,deferredMinutesElapsed,hasDeferredHistory,brakeTestFailed,brakeTestResult,BRAKE_TEST_KEY,type BrakeTestResult,isDownSheetRecommended,isHeldDeferred,isUnresolved,normalizeFinding,normalizeDefects,REPAIR_OPTIONS,repairCategoryLabel,repairIssueDisplayLabel,setDefectWorkState,setDownSheetRecommendation,WORK_STATES,workStateStampLabel,type DefectOperability,type DefectState,type StructuredDefect,type WorkStateKey} from "@/src/lib/defects/repair-catalog";
 import {applyReportReturn,refusalHeadline,refusalMessage,reportButtonState,reportTotal,type ReportReturnResult} from "@/src/lib/defects/report-returns";
-import {RECENT_DUPLICATE_WINDOW_LABEL,canUndoSavedDefect,defectLogRecords,downSheetEntryLabel,findFleetDefect,groupDefectLogRecords,hideDefectLogRecords,isDefectLogCleanupCandidate,oldestActiveDefectLoggedAtByBus,recentDefectDuplicate,returnDefectLogBusToService,saveDefectLogRecord,unexplainedDownSheetEntries,type DefectLogDownEntry,type DefectLogFleetBus,type DefectLogRecord,locationLabel} from "@/src/lib/defects/defect-log-sync";
+import {isServiceHandoffIssue,serviceHandoffExpiry} from "@/src/lib/defects/service-handoff";
+import {RECENT_DUPLICATE_WINDOW_LABEL,canUndoSavedDefect,activeDefectLogRecords,expiredServiceHandoffRecords,defectLogRecords,downSheetEntryLabel,findFleetDefect,groupDefectLogRecords,hideDefectLogRecords,isDefectLogCleanupCandidate,oldestActiveDefectLoggedAtByBus,recentDefectDuplicate,returnDefectLogBusToService,saveDefectLogRecord,unexplainedDownSheetEntries,type DefectLogDownEntry,type DefectLogFleetBus,type DefectLogRecord,locationLabel} from "@/src/lib/defects/defect-log-sync";
 import {useHeaderColor} from "@/src/components/shared/header-theme-live";
 /* THE ACCENT HAS ITS OWN INK, computed for the accent. `--log-header-text`
    was doing both jobs, which was harmless while it came from this page's
@@ -260,7 +261,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
     option; the raw stored string when it does not, so a record saved under a
     retired wording still shows what was logged rather than going blank. */
  const issueDisplay=(issue:string,category:string)=>
-  CATALOG_OPTIONS.find(row=>row.value===issue&&(!category||row.category===category))?.label
+  isServiceHandoffIssue(category,issue)?issue+" · 24h":CATALOG_OPTIONS.find(row=>row.value===issue&&(!category||row.category===category))?.label
   ||CATALOG_OPTIONS.find(row=>row.value===issue)?.label
   ||issue;
  /* PARTS USED IS THE CHECKBOX'S OWN STATE, not a reading of the record, and
@@ -589,8 +590,10 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
          instead — which is also the only thing telling two near-identical
          wordings apart when they come from different groups. */
       const browsing=!query.trim();
+      const handoffFirst=(items:typeof inCategory)=>items.slice().sort((a,b)=>Number(isServiceHandoffIssue(b.category,b.value))-Number(isServiceHandoffIssue(a.category,a.value)));
+      const displayRow=(row:typeof inCategory[number])=>isServiceHandoffIssue(row.category,row.value)?row.label+" · 24h":row.label;
       const rows=[
-       ...inCategory.map(row=>({value:row.value,label:row.label,category:row.category,
+       ...(browsing&&value.defect.category==="Interior Cleaning"?handoffFirst(inCategory):inCategory).map(row=>({value:row.value,label:displayRow(row),category:row.category,
         /* With a category chosen the heading is just the group: repeating that
            category above every group inside the one category you picked is noise. */
         section:browsing?(value.defect.category?(row.groupLabel||row.categoryLabel):(row.groupLabel?row.categoryLabel+" · "+row.groupLabel:row.categoryLabel)):undefined,
@@ -599,14 +602,14 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
         hint:browsing?undefined:(row.groupLabel?row.groupLabel+" · "+row.categoryLabel:row.categoryLabel)})),
        /* Only ever present when something has been typed, so these never carry a
           heading — and the warning is the point of their line. */
-       ...elsewhere.map(row=>({value:row.value,label:row.label,category:row.category,foreign:true,
+       ...elsewhere.map(row=>({value:row.value,label:displayRow(row),category:row.category,foreign:true,
         hint:(row.groupLabel?row.groupLabel+" · ":"")+row.categoryLabel+" — switches category"})),
       ];
       /* The wording a record was saved under, when the picker no longer offers
          it. It led the old list and it leads this one, so what was logged stays
          reachable and survives a save untouched. */
       const shortcuts=browsing&&!value.defect.category?popularDefects.map(row=>({
-       value:row.value,label:row.label,category:row.category,hint:row.categoryLabel+(row.groupLabel?" · "+row.groupLabel:""),
+       value:row.value,label:displayRow(row),category:row.category,hint:row.categoryLabel+(row.groupLabel?" · "+row.groupLabel:""),
       })):[];
       return [...(offCatalogIssue&&!query?[{value:offCatalogIssue,label:offCatalogIssue,hint:"as logged"}]:[]),...shortcuts,...rows];
      }}
@@ -616,6 +619,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
          which is exactly the case that matters: typing "wiper motor" cold and
          picking it has to fill Bus Accessories in behind you. */
      onPick={(issue,option)=>chooseIssue(issue,option?.category||"")}/>
+     {isServiceHandoffIssue(value.defect.category,value.quickIssue)&&<p className="service-handoff-note" role="note">Servicer handoff · {value.quickIssue.startsWith("Routine")?"Routine mop or wipe-down.":value.quickIssue.startsWith("Detailing")?"Deep cleaning / excessive dirt or odor.":"Vomit, urine, blood or other bodily fluids."} Expires in 24h; not a clearance.</p>}
      {showExteriorDamageMap(value.defect.category,value.quickIssue)&&<BodyworkDamageMap marks={legacyMark?[legacyMark]:damageMarks} select={pickDamageMarks}/>}
     </section>
     {/* Shown where the choice was just made, not behind Advanced Details. The
@@ -1157,8 +1161,15 @@ export default function DefectLog(){
 
  const allRecords=useMemo(()=>defectLogRecords(fleet,downEntries),[fleet,downEntries]);
  const batches=useMemo(()=>scanBatches(fleet),[fleet]);
- const records=useMemo(()=>allRecords.filter(record=>!record.defect.defectLogHiddenAt),[allRecords]);
- const oldestActiveByBus=useMemo(()=>oldestActiveDefectLoggedAtByBus(records),[records]);
+ // A shared render-time instant for the live feed and Quick Filter exports.
+ const handoffNow=new Date().getTime();
+ const records=activeDefectLogRecords(allRecords,handoffNow);
+ const expiredHandoffs=expiredServiceHandoffRecords(allRecords,handoffNow);
+ const nextHandoffExpiry=allRecords.reduce((next,record)=>{
+  const expiry=serviceHandoffExpiry(record.defect);
+  return expiry!==null&&expiry>handoffNow?Math.min(next,expiry):next;
+ },Infinity);
+ const oldestActiveByBus=oldestActiveDefectLoggedAtByBus(records);
  const activeDownBusIds=useMemo(()=>downEntries.filter(entry=>entry.workflow!=="Completed").map(entry=>entry.busId),[downEntries]);
  const activeDownBusIdSet=useMemo(()=>new Set(activeDownBusIds),[activeDownBusIds]);
  const busSearch=resolveBusNumberList(fleet,search),busSearchIds=new Set(busSearch.kind==="numbers"?busSearch.buses.map(bus=>bus.id):[]);
@@ -1215,6 +1226,7 @@ export default function DefectLog(){
     force. It does not tick on ALL: there is no limit to keep current, and an
     idle board should not re-render every thirty seconds for nothing. */
  const [feedWindowNow,setFeedWindowNow]=useState(()=>new Date());
+
  /* IT ALSO TICKS FOR THE DEFECTS LOGGED COUNT, AND ONLY WHILE THAT IS VISIBLE.
 
     The count is quoted over a span of its own and goes stale with nothing on
@@ -1283,6 +1295,16 @@ export default function DefectLog(){
     label degrade together on purpose — see `feedWindowUnresolved` — which is
     the right failure and was also a silent one, so the bar below says so. */
  const feedWindowBroken=!search.trim()&&feedWindowUnresolved(feedWindow,feedWindowNow,shiftSettings);
+ // Expire even with ALL selected, including an open share drawer. Resume
+ // immediately after a phone sleeps. No record or bus status is written.
+ useEffect(()=>{
+  if(!Number.isFinite(nextHandoffExpiry))return;
+  const refresh=()=>setFeedWindowNow(new Date());
+  const timer=window.setTimeout(refresh,Math.max(0,nextHandoffExpiry-Date.now()));
+  window.addEventListener("focus",refresh);
+  document.addEventListener("visibilitychange",refresh);
+  return ()=>{window.clearTimeout(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh)};
+ },[nextHandoffExpiry]);
  /* Focus reads one bus at arm's length. Editing hands off to the existing
     editor, while completion reuses the same Mark Fixed path as the main log. */
  const focusedGroup=focusedBusId?visibleGroups.find(group=>group.bus.id===focusedBusId):undefined;
@@ -1414,7 +1436,7 @@ export default function DefectLog(){
  /* Keep the visible list, shift boundary, rows and exports on this render's
     exact clock. A defect must not age out between a visible preview and the
     click that shares it, even if this drawer has not re-rendered yet. */
- const quickFilterNow=new Date(),quickFilterNowIso=quickFilterNow.toISOString();
+ const quickFilterNow=new Date(handoffNow),quickFilterNowIso=quickFilterNow.toISOString();
  /* HOW OLD THIS BUS'S NEWEST REPORT IS, asked without any window, so a bus's
     age stays its own fact rather than a function of the chip or the drop-down
     currently set. One function, used by the menu's count and by the drawer's
@@ -2343,6 +2365,7 @@ export default function DefectLog(){
      </label>}/></>}</div>
    {cardViewNotice&&<p className="card-view-notice" role="status">{cardViewNotice}</p>}</div>
    <label className="feed-status-color"><input type="checkbox" checked={settings.statusColor} onChange={event=>setSettings({...settings,statusColor:event.target.checked})}/><span>SHOW STATUS COLOR</span></label></div>
+   {expiredHandoffs.length>0&&<details className="service-handoff-archive"><summary>Expired servicing handoffs ({expiredHandoffs.length})</summary><p>Expired, not confirmed cleaned. Bus status is unchanged.</p><div>{expiredHandoffs.map(record=><section key={record.bus.id+":"+record.defect.id}><span><b>Bus {record.bus.n} · {defectLabel(record.defect)}</b><small>{timeLabel(record.createdAt)} · Cleanup unconfirmed</small></span><button type="button" onClick={()=>setEditing(recordDraft(record))}>VIEW</button></section>)}</div></details>}
    {visibleGroups.length?<div className="log-list">{visibleGroups.map(group=>{const primary=group.records[0],expanded=expandedBusIds.includes(group.bus.id),busOnDownSheet=activeDownBusIdSet.has(group.bus.id),groupState:DefectState=group.records.some(record=>record.defect.state==="in-progress")?"in-progress":group.records.some(record=>record.defect.state==="open")?"open":group.records.some(record=>record.defect.state==="deferred")?"deferred":"completed",groupDowning=group.records.some(record=>isUnresolved(record.defect)&&record.defect.operability==="down"),groupHasDeferredHistory=group.records.some(record=>hasDeferredHistory(record.defect,busOnDownSheet)),preview=group.records.slice(0,2).map(record=>defectLabel(record.defect)).join(" · "),roadCall=roadCallNote(group.bus.roadCalls,undefined,timeLabel),oldestActiveAt=oldestActiveByBus.get(group.bus.id),latestStamp=<time>LATEST {timeLabel(group.updatedAt)}</time>,estimatedWork=formatRepairTime(estimateMinutesByBus.get(group.bus.id)??0)+" ESTIMATED";return <article className={"log-card log-card-group "+groupState+(groupDowning?" downing":"")+(group.bus.s==="out"?" out-of-service":"")+(expanded?" expanded":"")} key={group.bus.id}>
     {cardView==="compact"&&!expanded&&<button className="log-compact-open" type="button" aria-expanded={false} aria-label={"Open full details and actions for bus "+group.bus.n} onClick={event=>{const card=event.currentTarget.closest("article");setExpandedBusIds(current=>current.includes(group.bus.id)?current:[...current,group.bus.id]);requestAnimationFrame(()=>card?.querySelector<HTMLButtonElement>(".log-group-header")?.focus())}}><span className="compact-bus log-bus-number" data-status={group.bus.s}><span aria-hidden="true">▣</span><strong>{group.bus.n}</strong></span><span className="compact-issue"><strong>{preview}</strong><small>{STATUS_LABELS[group.bus.s]||group.bus.s} · {locationLabel(group.bus.l)} · {group.records.length} defect{group.records.length===1?"":"s"}{busOnDownSheet?" · DS":""}{isHeld(group.bus)?" · HOLD":""}</small><small className="bus-defect-estimate">{estimatedWork}</small></span><span className={"state "+groupState}>{STATE_LABELS[groupState]}</span><span aria-hidden="true">›</span></button>}
     <button className="log-focus-button" type="button" title={"Focus bus "+group.bus.n} aria-label={"Focus bus "+group.bus.n+" for easier reading"} onClick={event=>{event.stopPropagation();setFocusedBusId(group.bus.id)}}>FOCUS</button>

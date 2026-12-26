@@ -1,3 +1,4 @@
+import {isServiceHandoff} from "./service-handoff.ts";
 /* One fault on a bus should be one record.
 
    A repair photographed off the Down Sheet mints its defect id from the entry
@@ -258,7 +259,7 @@ export function mergeDuplicateDefects<TBus extends DuplicateBus,TEntry extends S
   const anchored=anchoredByBus.get(bus.id)||new Set<string>();
   const byFingerprint=new Map<string,StructuredDefect[]>();
   for(const defect of current){
-   if(!isUnresolved(defect))continue;
+   if(!isUnresolved(defect)||isServiceHandoff(defect))continue;
    const fingerprint=defectFingerprint(defect);
    if(!comparable(fingerprint))continue;
    byFingerprint.set(fingerprint,[...(byFingerprint.get(fingerprint)||[]),defect]);

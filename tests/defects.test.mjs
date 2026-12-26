@@ -58,7 +58,7 @@ test("shared Quick Filters classify active tracker and Defect Log records", () =
     {id:"fixed",n:"7",defects:[{category:"Engine",issue:"Oil leak",details:"",state:"completed"}]},
     {id:"notDuplicated",n:"8",defects:[{category:"Electrical / Multiplex",issue:"Intermittent electrical",details:"Reported cutting out",state:"completed",conditionNotDuplicated:true}]},
   ];
-  assert.equal(QUICK_FILTERS.length,14);
+  assert.equal(QUICK_FILTERS.length,15);
   /* The TAIL of the list answers "what needs a decision or a handover" and
      everything above it answers "what is broken". Asserted as the tail rather
      than by index so that moving any of the three up among the symptom filters
@@ -418,7 +418,7 @@ test("repair catalog exposes robust category and issue choices", () => {
   assert.equal(repairGroupPlaceholder("Engine"), "Choose one of 0 groups");
   // HAZMAT on the sheet is a biohazard on board, and it belongs here rather than
   // in Miscellaneous, where it read as "Unknown diagnosis".
-  assert.deepEqual(REPAIR_OPTIONS["Interior Cleaning"], ["Scheduled Cleaning", "Cleaning Required", "Biohazard - blood, vomit or faeces (HAZMAT)"]);
+  assert.deepEqual(REPAIR_OPTIONS["Interior Cleaning"], ["Scheduled Cleaning", "Cleaning Required", "Biohazard - blood, vomit or faeces (HAZMAT)", "Routine servicing required", "Detailing required", "Biohazard cleanup required"]);
   assert.equal(defaultDefectOperability("Interior Cleaning", "Scheduled Cleaning"), "service");
   assert.equal(defaultDefectOperability("Interior Cleaning", "Cleaning Required"), "down");
   const cleaningRequired = { defects: [{ id: "clean", category: "Interior Cleaning", issue: "Cleaning Required", details: "", operability: "down", state: "open" }] };
@@ -7587,7 +7587,9 @@ test("FIXED TODAY, the DAILY STATS counter, left with the panel",async()=>{
  assert.doesNotMatch(page,/fixedToday|const stats=/);
  /* What the counter's bug was about is still true and still wanted: the feed
     is outstanding work, and MARK FIXED hides the repair it completes. */
- assert.match(page,/const records=useMemo\(\(\)=>allRecords\.filter\(record=>!record\.defect\.defectLogHiddenAt\)/);
+ assert.match(page,/const records=activeDefectLogRecords\(allRecords,handoffNow\)/);
+ const source=await readFile(new URL("../src/lib/defects/defect-log-sync.ts",import.meta.url),"utf8");
+ assert.match(source,/records\.filter\(record=>!record\.defect\.defectLogHiddenAt&&!isExpiredServiceHandoff/);
  assert.match(page,/persist\(hideDefectLogRecords\(result\.fleet,\[\{busId:record\.bus\.id,defectId:record\.defect\.id\}\]/);
 });
 
@@ -10604,7 +10606,8 @@ test("the share drawer uses the displayed clock even if a report crosses the fil
  assert.match(quickFilterShareHtml("Defects Logged",[bus],"logged",clickTime.toISOString(),options),/Boundary brake pull/);
  assert.doesNotMatch(quickFilterShareText("Defects Logged",[bus],"logged",{...options,now:clickTime.toISOString()}),/Boundary brake pull/,"negative control proves the report crosses the cutoff");
  const page=await readFile(new URL("../app/defect-log/page.tsx",import.meta.url),"utf8");
- assert.match(page,/const quickFilterNow=new Date\(\),quickFilterNowIso=quickFilterNow\.toISOString\(\)/);
+ assert.match(page,/const handoffNow=new Date\(\)\.getTime\(\)/);
+ assert.match(page,/const quickFilterNow=new Date\(handoffNow\),quickFilterNowIso=quickFilterNow\.toISOString\(\)/);
  assert.match(page,/quickFilterShareOptions=\{now:quickFilterNowIso,maxAgeMinutes:quickFilterLineMaxAge/);
  assert.match(page,/busLoggedMinutes\(defects,quickFilterNow\)/);
  assert.match(page,/activeShift\(quickFilterNow,shiftSettings\)/);
