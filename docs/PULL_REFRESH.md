@@ -1,4 +1,4 @@
-# Pull-to-refresh (proposed release)
+# Pull-to-refresh (application release 242)
 
 On an installed FleetStep home-screen app, start one downward pull on the
 noninteractive page header while the page is at the top. At 84 CSS pixels the

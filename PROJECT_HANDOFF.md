@@ -4,8 +4,8 @@ Updated: 2026-12-26
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 232 (application release 241, incremental Bodywork catalog)
-Live feature checkpoint: commit 6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1
+Live release: Sites Version 233 (application release 242, pull-to-refresh)
+Live feature checkpoint: commit 3eab6869824a8cdf782189a756ec919c53a37aef
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 233 / application 242 adds installed-app pull-to-refresh, an icon-only app refresh, and a distinct Defect Feed filter-reset icon. Refresh is blocked during unsaved edits or pending confirmations; normal browser tabs retain native behavior. No records, sync rules, or environment settings changed.
+
+[PR #95](https://github.com/curtistheconqueror/bus-tracker/pull/95) merge 7d153092ced18d998eed49b7bdce5ac6edd1086f, exact tree b620b3ae9d0a3ccca8227801feceda7db9126428. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51978076857) passed all 557 tests with no skips, including Chromium installed-mode touch simulation, short/cancelled pulls, real reload, and editor protection. Live JS/CSS matched the built assets; map, defects, recent defects and down sheet returned HTTP 200. Physical iPhone gesture feel remains unverified.
+
+Deployment `appgdep_6b2ff7c46174819189a232109e38816f` succeeded 2026-12-26 17:22:19.655078 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_7e352c031a34819193f739465fea60f2`, source `3eab6869824a8cdf782189a756ec919c53a37aef`. Immediate rollback: Sites 232 / application 241, source `6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_ec47afe0e26481919cb1076a11e3a2f5`.
+
+### Previous publication — Sites 232 / application 241
 
 Sites 232 / application 241 (incremental) adds Bodywork options Front door not mounted to floor and Front door can't mount to floor. Both are searchable and keep existing estimate/operability defaults; the known location does not require an exterior damage map. No existing records changed.
 

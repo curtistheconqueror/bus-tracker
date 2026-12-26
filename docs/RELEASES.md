@@ -4,8 +4,9 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 232 / application release 241 (incremental) | Live | 6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1 | Two front door floor-mount Bodywork choices. |
-| 231 / application release 241 (incremental) | Previous live; immediate rollback | 30a0228784dc4b0db5e771c64c34322060924f3f | Additional 11px between time strip and feed controls. |
+| 233 / application release 242 | Live | 3eab6869824a8cdf782189a756ec919c53a37aef | Guarded installed-app pull-to-refresh and distinct refresh/reset icons. |
+| 232 / application release 241 (incremental) | Previous live; immediate rollback | 6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1 | Two front door floor-mount Bodywork choices. |
+| 231 / application release 241 (incremental) | Previous live; rollback | 30a0228784dc4b0db5e771c64c34322060924f3f | Additional 11px between time strip and feed controls. |
 | 230 / application release 241 (incremental) | Previous live; rollback | 06c26e25fa7d8bade0989d91bad3bcde0f7a8d25 | One estimate/average bar below counts; space above controls. |
 | 229 / application release 241 | Previous live; rollback | 10f3c47c70c9a51a0e601af0446a0b467f9df3a9 | 24-hour servicing and detailing handoffs, sharing and unconfirmed archive. |
 | 228 / application release 240 | Previous live; rollback | 7f878284958be9de0b544f0894bce0bb020fc45d | Integrated Transportation workspace, device-local recent tagged operator lookup, role badge overlap fixed. |
@@ -600,3 +601,11 @@ Sites 232 / application 241 (incremental) adds Bodywork options Front door not m
 [PR #94](https://github.com/curtistheconqueror/bus-tracker/pull/94) merge d74c249cd7f8a2236b618bc9a93603bab8fdb372, tree 9a757253aaedf5243c58746dbde363a87035eb5c. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51975962844) passed 553 checks with no skips, and live catalog JS matched the tested build.
 
 Deployment `appgdep_6b2fece97dc48191b4a43441f343877c` succeeded 2026-12-26 16:35:58.811554 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_ec47afe0e26481919cb1076a11e3a2f5` and source `6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1`. Immediate rollback: Sites 231 / application 241, source `30a0228784dc4b0db5e771c64c34322060924f3f`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_bc239ab6934c8191934e4751baf944c6`.
+
+## Sites 233 / application 242 - 2026-12-26
+
+Sites 233 / application 242 adds installed-app pull-to-refresh, an icon-only app refresh, and a distinct Defect Feed filter-reset icon. Refresh is blocked during unsaved edits or pending confirmations; normal browser tabs retain native behavior. No records, sync rules, or environment settings changed.
+
+[PR #95](https://github.com/curtistheconqueror/bus-tracker/pull/95) merge 7d153092ced18d998eed49b7bdce5ac6edd1086f, exact tree b620b3ae9d0a3ccca8227801feceda7db9126428. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51978076857) passed all 557 tests with no skips, including Chromium installed-mode touch simulation, short/cancelled pulls, real reload, and editor protection. Live JS/CSS matched the built assets; map, defects, recent defects and down sheet returned HTTP 200. Physical iPhone gesture feel remains unverified.
+
+Deployment `appgdep_6b2ff7c46174819189a232109e38816f` succeeded 2026-12-26 17:22:19.655078 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_7e352c031a34819193f739465fea60f2`, source `3eab6869824a8cdf782189a756ec919c53a37aef`. Immediate rollback: Sites 232 / application 241, source `6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_ec47afe0e26481919cb1076a11e3a2f5`.

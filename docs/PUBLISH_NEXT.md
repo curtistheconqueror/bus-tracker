@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 241 is live as Sites Version 232 (incremental Bodywork catalog),
-deployed 2026-12-26 16:35:58.811554 UTC from 6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1.
+**STATUS: NONE PENDING.** Application release 242 is live as Sites Version 233 (pull-to-refresh),
+deployed 2026-12-26 17:22:19.655078 UTC from 3eab6869824a8cdf782189a756ec919c53a37aef.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is Sites 231 / application 241 at `30a0228784dc4b0db5e771c64c34322060924f3f`.
+Previous-live rollback is Sites 232 / application 241 at `6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1`.
 Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-232--application-241-incremental---2026-12-26).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-233--application-242---2026-12-26).
 
 ## Remaining device checks
+
+On a physical iPhone installed home-screen app, pull from the noninteractive page header at the top and release after the indicator arms; confirm the app reloads. Short or cancelled pulls should not reload. Test editor protection only with isolated synthetic data. The top icon refreshes the app; the feed filter-reset icon shows all buses without reloading.
 
 On a physical phone, check that total/average share one blue line below counts and there is clearance above view controls. No record edits needed.
 
@@ -22,7 +24,7 @@ On an iPhone, open a Defect Log bus location editor from its card or Log Defect 
 
 On a physical iPhone, open Defect Log → Share, select Shift and Add buses, search/select multiple eligible bus numbers, leave one out and restore it, and clear the list. Verify preview/readability in portrait and landscape; cancel the native share sheet without sending production information. Actual iOS share-sheet and keyboard behavior remain unverified. Do not change live records.
 
-On a physical phone, search for a bus, then tap the new circular arrow beside Live Defect Feed. Verify all buses return, the view preference remains and the page does not reload. Do not edit live records.
+On a physical phone, search for a bus, then tap the filter-reset icon beside Live Defect Feed. Verify all buses return, the view preference remains and the page does not reload. Do not edit live records.
 
 Use isolated synthetic data to open Fixed Repairs, choose This bus, then simulate a new completed repair arriving. Verify it does not enter the open selection. If a selected repair changes, verify Copy and Share stay blocked until the dialog is reopened. Do not send or change actual shop records to verify.
 
