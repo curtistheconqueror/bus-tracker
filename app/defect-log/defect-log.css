@@ -1898,7 +1898,7 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
 /* Match the count and estimate to the same visible defect rows in each view. */
 /* One blue summary strip below the bus/defect count. Preserve each metric as
    an unbroken label; wrap only as an accessibility fallback when space runs out. */
-.feed-title>span>small.feed-estimate-strip{grid-row:3;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 12px;min-width:0;margin:4px 0 5px;padding:3px 8px;border-radius:9px;background:color-mix(in srgb,var(--log-accent,#0b64bd) 13%,var(--log-surface,#fff));text-align:left}
+.feed-title>span>small.feed-estimate-strip{grid-row:3;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 12px;min-width:0;margin:4px 0 16px;padding:3px 8px;border-radius:9px;background:color-mix(in srgb,var(--log-accent,#0b64bd) 13%,var(--log-surface,#fff));text-align:left}
 .feed-title b.feed-estimate-average{margin-left:auto;border-left:1px solid color-mix(in srgb,var(--log-accent,#0b64bd) 30%,transparent);padding-left:10px}
 @media(max-width:360px){.feed-title>span>small.feed-estimate-strip{font-size:12px;gap:3px 6px;padding-inline:6px}.feed-title b.feed-estimate-average{padding-left:6px}}
 .log-group-times>.bus-defect-estimate,.grouped-defect-head .bus-defect-estimate,.log-focus-where .bus-defect-estimate,.compact-issue .bus-defect-estimate{color:var(--log-accent);font-size:.6875rem;font-weight:900;line-height:1.25;white-space:normal}

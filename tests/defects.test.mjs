@@ -7570,7 +7570,7 @@ test("the estimate badge is scoped like the numbers beside it, and wins its own 
  assert.equal(/\.feed-estimate[^{]*\{[^}]*!important/.test(css),false,"and !important is not how that fight is won");
  /* One line: "14h 30m ESTIMATED" breaking in half reads as two numbers. */
  assert.match(css,/\.feed-title b\.feed-estimate\{[^}]*white-space:nowrap/);
- assert.match(css,/\.feed-title>span>small\.feed-estimate-strip\{[^}]*grid-row:3[^}]*margin:4px 0 5px[^}]*background:color-mix/);
+ assert.match(css,/\.feed-title>span>small\.feed-estimate-strip\{[^}]*grid-row:3[^}]*margin:4px 0 16px[^}]*background:color-mix/);
 
  /* ONE TABLE. The badge imports the Down Sheet's estimate module rather than
     the Defect Log growing its own. */
