@@ -4,8 +4,9 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 229 / application release 241 | Live | 10f3c47c70c9a51a0e601af0446a0b467f9df3a9 | 24-hour servicing and detailing handoffs, sharing and unconfirmed archive. |
-| 228 / application release 240 | Previous live; immediate rollback | 7f878284958be9de0b544f0894bce0bb020fc45d | Integrated Transportation workspace, device-local recent tagged operator lookup, role badge overlap fixed. |
+| 230 / application release 241 (incremental) | Live | 06c26e25fa7d8bade0989d91bad3bcde0f7a8d25 | One estimate/average bar below counts; space above controls. |
+| 229 / application release 241 | Previous live; immediate rollback | 10f3c47c70c9a51a0e601af0446a0b467f9df3a9 | 24-hour servicing and detailing handoffs, sharing and unconfirmed archive. |
+| 228 / application release 240 | Previous live; rollback | 7f878284958be9de0b544f0894bce0bb020fc45d | Integrated Transportation workspace, device-local recent tagged operator lookup, role badge overlap fixed. |
 | 227 / application release 239 (incremental) | Previous live; rollback | e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f | Common relocation destinations first; clearer shared location picker. No new app version. |
 | 226 / application release 239 | Previous live; rollback | 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27 | Custom multi-bus Defects Logged sharing with an independent quality-gate recheck. |
 | 225 / application release 238 | Previous live; rollback | 754b21e11deca87ebbfd3f3d417c05bc9f39f23f | Icon-only reset restores all buses in Live Defect Feed without a reload. |
@@ -573,3 +574,11 @@ Deployment `appgdep_6b2f53241674819187546bedc5c82be4` succeeded 2026-12-26 05:39
 - Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_0ca706d611a08191b9eaab2b44b1bfc1`, deployment `appgdep_6b2dfc688a58819180236d628021b81a`, succeeded, environment revision 13.
 - Verified HTTP 200 for root, Defect Log, Down Sheet, and Recent Defects; exact deployed operator JS, welcome/role JS/CSS and SW match the built files. Standalone operator Site remains HTTP 200. No live fleet records or backend permissions were changed.
 - Transport route `/recent-defects` includes separate operator observations and local-only seven-day OPERATOR REPORTED lookup. No automatic maintenance defect creation, shared lookup, or migration from the separate operator origin. Physical iPhone acceptance is not yet verified. Roll back to Sites 227 if necessary.
+
+## Sites 230 / application 241 (incremental) - 2026-12-26
+
+Sites 230 / application 241 (incremental) combines total estimated time and average per bus into one blue strip below the bus/defect count, with extra space above view controls. Calculations and records unchanged.
+
+[PR #92](https://github.com/curtistheconqueror/bus-tracker/pull/92), merge 37b22489f215ca32c2da4e7243451e5eba30deba, tree 01c26f8f51721a5f7d9976e1db680891510539fd. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51967666134) passed all 552 checks, including 320px and 390px Chromium layout checks. Live JS/CSS byte-match tested build. Physical iPhone appearance not separately verified.
+
+Deployment `appgdep_6b2fdcb378708191aa725fa66c74e593` succeeded 2026-12-26 15:26:49.158609 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_3f1f8b6fc5788191a5f1ea5f95f8b627`, source `06c26e25fa7d8bade0989d91bad3bcde0f7a8d25`. Rollback: Sites 229, source `10f3c47c70c9a51a0e601af0446a0b467f9df3a9`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_f328a8078d188191b91ae7afc2400694`.

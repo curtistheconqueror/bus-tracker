@@ -4,8 +4,8 @@ Updated: 2026-12-26
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 229 (application release 241, servicing handoffs)
-Live feature checkpoint: commit 10f3c47c70c9a51a0e601af0446a0b467f9df3a9
+Live release: Sites Version 230 (application release 241, incremental feed summary)
+Live feature checkpoint: commit 06c26e25fa7d8bade0989d91bad3bcde0f7a8d25
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 230 / application 241 (incremental) combines total estimated time and average per bus into one blue strip below the bus/defect count, with extra space above view controls. Calculations and records unchanged.
+
+[PR #92](https://github.com/curtistheconqueror/bus-tracker/pull/92), merge 37b22489f215ca32c2da4e7243451e5eba30deba, tree 01c26f8f51721a5f7d9976e1db680891510539fd. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51967666134) passed all 552 checks, including 320px and 390px Chromium layout checks. Live JS/CSS byte-match tested build. Physical iPhone appearance not separately verified.
+
+Deployment `appgdep_6b2fdcb378708191aa725fa66c74e593` succeeded 2026-12-26 15:26:49.158609 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_3f1f8b6fc5788191a5f1ea5f95f8b627`, source `06c26e25fa7d8bade0989d91bad3bcde0f7a8d25`. Rollback: Sites 229, source `10f3c47c70c9a51a0e601af0446a0b467f9df3a9`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_f328a8078d188191b91ae7afc2400694`.
+
+### Previous publication — Sites 229 / application 241
 
 Sites 229 / application release 241 adds three timed Interior Cleaning handoffs (routine servicing, detailing, biohazard), with a dedicated Servicing / Detailing share filter and an expired-unconfirmed archive. New direct Defect Log reports expire from the active feed and forwarding lists 24 elapsed hours after first save. No automatic completion, deletion, bus status clearance, or Down Sheet removal. Older cleaning records, production data, environment and permissions remain unchanged. See [Servicer handoffs](docs/SERVICING_HANDOFF.md).
 
