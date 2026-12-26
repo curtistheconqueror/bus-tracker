@@ -473,7 +473,7 @@ export default function SettingsPage(){
  const fixedStyle={"--fixed-page":log.appearance.page,"--fixed-surface":log.appearance.surface,"--fixed-ink":log.appearance.text,"--fixed-muted":log.appearance.muted,"--fixed-header":log.appearance.header,"--fixed-header-text":log.appearance.headerText,"--fixed-accent":log.appearance.accent,"--fixed-font":FONT_STACKS[log.fontFamily],"--fixed-scale":fixedScale} as CSSProperties;
  const sectionClass=(key:SectionKey,name:string)=>"settings-section settings-section-"+name+(open[key]?" open":" closed");
 
- return <main className="settings-app"><WelcomeGate/><ShopCloudLive/>
+ return <main className="settings-app" data-refresh-blocked={saveProblem?"true":undefined}><WelcomeGate/><ShopCloudLive/>
   <SaveAlert reason={saveProblem} onExport={async()=>{await exportFleetBoardBackup(localStorage,fleet)}}/>
   <header className="settings-header"><div><AppName/><span>FLEET MAINTENANCE</span><h1>Settings</h1><p>Every page's settings in one place. Open a section, then open the drawer you want &mdash; everything starts closed so the page stays short. Changes save on this device as you make them.</p></div><TrackerNav active="/settings"/><RefreshButton/></header>
   {/* THE SECOND NAV IS GONE, and it is the reason Curtis came in here.

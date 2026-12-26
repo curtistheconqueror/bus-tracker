@@ -2675,7 +2675,7 @@ test("a fresh start from the home screen reopens the page the app was left on",a
   readFile(new URL("../app/_components/crash-guard.tsx",import.meta.url),"utf8"),
   readFile(new URL("../app/page.tsx",import.meta.url),"utf8"),
  ]);
- assert.match(layout,/<CrashGuard><HeaderThemeLive\/><ResumeLastPage\/><LastPageLive\/>\{children\}<\/CrashGuard>/);
+ assert.match(layout,/<CrashGuard><HeaderThemeLive\/><ResumeLastPage\/><LastPageLive\/><AppPullRefresh\/>\{children\}<\/CrashGuard>/);
  /* The script is written by the server, ahead of the page: an effect would
     run after the map was already on screen. */
  assert.doesNotMatch(script,/^\s*["']use client["']/m);

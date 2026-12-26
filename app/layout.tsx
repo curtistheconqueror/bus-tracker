@@ -5,6 +5,7 @@ import CrashGuard from "./_components/crash-guard";
 import HeaderThemeLive from "@/src/components/shared/header-theme-live";
 import ResumeLastPage from "./_components/resume-last-page";
 import LastPageLive from "./_components/last-page-live";
+import AppPullRefresh from "@/src/components/shared/app-pull-refresh";
 export const metadata: Metadata = {
  title:"FLEETSTEP — Fleet Maintenance",
  description:"Interactive facility-wide fleet location and maintenance tracking board.",
@@ -34,4 +35,4 @@ export const viewport: Viewport = {themeColor:"#041d47"};
    drawn. LastPageLive is the other half, an effect that remembers the page -
    inside the boundary on purpose, so a page that throws while it is drawn is
    never remembered. See src/lib/settings/last-page.ts. */
-export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="en"><body className="fleetstep-shell"><CrashGuard><HeaderThemeLive/><ResumeLastPage/><LastPageLive/>{children}</CrashGuard></body></html>}
+export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="en"><body className="fleetstep-shell"><CrashGuard><HeaderThemeLive/><ResumeLastPage/><LastPageLive/><AppPullRefresh/>{children}</CrashGuard></body></html>}

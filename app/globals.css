@@ -951,10 +951,16 @@ header>h1{margin:0;font-size:inherit;font-weight:inherit;line-height:inherit;col
    Styled here rather than per page because it is the same control on all five,
    and scoped to its own class so each page's own header rules leave it alone.
    Light on a dark header band, which every one of those headers is. */
-.app-refresh{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:34px;border:1px solid color-mix(in srgb,var(--app-header-text,#fff) 36%,transparent);border-radius:6px;background:transparent;color:var(--app-header-text,#fff);padding:0 12px;font:inherit;font-size:9px;font-weight:900;letter-spacing:.5px;cursor:pointer;white-space:nowrap}
-.app-refresh:hover,.app-refresh:focus-visible{background:transparent;border-color:var(--app-header-text,#fff)}
+.app-refresh{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;min-width:44px;border:0;border-radius:6px;background:transparent;color:var(--app-header-text,#fff);padding:0 8px;font:inherit;font-size:9px;font-weight:900;letter-spacing:.5px;cursor:pointer;white-space:nowrap}
+.app-refresh:hover{background:color-mix(in srgb,currentColor 10%,transparent)}.app-refresh:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
 .app-refresh:disabled{opacity:.6;cursor:progress}
-.app-refresh>span{font-size:13px;line-height:1}
+.app-refresh-glyph{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.refresh-command .app-refresh-glyph{width:18px;height:18px}
+.app-refresh[aria-busy=true] .app-refresh-glyph,.app-pull-indicator.refreshing .app-refresh-glyph{animation:app-refresh-spin 0.85s linear infinite}
+@keyframes app-refresh-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.app-refresh[aria-busy=true] .app-refresh-glyph,.app-pull-indicator.refreshing .app-refresh-glyph{animation:none}}
+html[data-fleet-pull-refresh=true],html[data-fleet-pull-refresh=true] body{overscroll-behavior-y:none}
+.app-pull-indicator{position:fixed;z-index:900;top:max(8px,env(safe-area-inset-top));left:50%;transform:translate(-50%,var(--pull-offset,0));display:flex;align-items:center;justify-content:center;gap:8px;max-width:calc(100vw - 24px);padding:8px 14px;border-radius:25px;background:#fff;color:#0b64bd;border:1px solid #b7c4d7;box-shadow:0 4px 14px #14294a33;font-size:13px;font-weight:800;pointer-events:none;white-space:nowrap}
+.app-pull-indicator.armed{background:#0b64bd;color:#fff}
 @media(max-width:760px){.app-refresh{width:100%;justify-content:center;min-height:44px;font-size:11px}}
 
 /* ---- MYSTERY BUSES -------------------------------------------------------

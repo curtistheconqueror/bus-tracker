@@ -34,11 +34,11 @@
  .fleetstep-shell main>header h1,.fleetstep-shell main.app>header>h1{grid-column:1/-1;grid-row:2;font-size:20px;margin:2px 0 0;line-height:1.2;text-align:left}
  .fleetstep-shell main>header p,.fleetstep-shell main.app>header>.app-subtitle{grid-column:1/-1;grid-row:3;margin:1px 0 5px;font-size:11px;line-height:1.4;letter-spacing:0;text-align:left;max-width:none}
  .fleetstep-shell main>header>[data-tracker-nav]{grid-column:2;grid-row:1;justify-self:end;width:auto;max-width:175px;margin:0}
- .fleetstep-shell .log-header-actions,.fleetstep-shell .down-header-actions{grid-column:1/-1;grid-row:4;display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;width:100%;margin-top:4px}
+ .fleetstep-shell .log-header-actions,.fleetstep-shell .down-header-actions{grid-column:1/-1;grid-row:4;display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;width:100%;margin-top:4px}
  .fleetstep-shell .header-advanced-toggle,.fleetstep-shell .down-advanced-toggle{min-height:44px;padding:7px 10px;background:transparent;border:1px solid currentColor;box-shadow:none;border-radius:7px}
  .fleetstep-shell .header-advanced-toggle small,.fleetstep-shell .down-advanced-toggle small{display:none}
  .fleetstep-shell .header-advanced-toggle b,.fleetstep-shell .down-advanced-toggle b{font-size:11px;letter-spacing:.4px}
- .fleetstep-shell main>header>.app-refresh{grid-column:1/-1;grid-row:4;justify-self:end;width:auto;min-width:100px;min-height:44px;margin:0}
+ .fleetstep-shell main>header>.app-refresh{grid-column:1/-1;grid-row:4;justify-self:end;width:44px;min-width:44px;min-height:44px;margin:0}
  .fleetstep-shell .log-header-actions>.app-refresh,.fleetstep-shell .down-header-actions>.app-refresh{width:100%;min-height:44px;padding:0 8px;font-size:10px}
  .fleetstep-shell .down-controls,.fleetstep-shell .down-view-controls,.fleetstep-shell .down-shifts{margin:10px 12px}
  .fleetstep-shell .down-shifts .shift-filter{display:flex;gap:5px;flex-wrap:wrap;width:100%}
