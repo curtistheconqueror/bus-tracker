@@ -1,0 +1,7 @@
+# The checker's one dependency, pinned and installed by hash
+# (pip install --require-hashes --only-binary=:all: -r tools/sdqg/requirements.txt).
+# The hash is the CPython 3.12 manylinux x86_64 wheel, which is what the
+# workflow runs on (setup-python 3.12 on ubuntu-24.04). Run locally on another
+# Python, install PyYAML 6.0.3 the ordinary way.
+pyyaml==6.0.3 \
+    --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc
