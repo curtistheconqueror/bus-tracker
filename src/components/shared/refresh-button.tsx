@@ -18,6 +18,7 @@
    everywhere else takes the header shape. */
 
 import {useState} from "react";
+import {hasRefreshBlocker} from "@/src/lib/shared/pull-refresh";
 
 /* The behaviour, separately from the button, because the Facility Map offers
    refreshing from its phone menu as well and one of the two would otherwise
@@ -48,7 +49,14 @@ export default function RefreshButton({className,disabled=false}:{className?:str
  const [refreshing,setRefreshing]=useState(false);
  /* Cleared again only on failure: after a successful reload this component is
     gone, and leaving a button stuck on UPDATING would look like a freeze. */
- const refresh=async()=>{if(refreshing||disabled)return;setRefreshing(true);if(!await refreshTrackerApp())setRefreshing(false)};
+ const refresh=async()=>{
+  if(refreshing||disabled)return;
+  // Header icons stay safe even for inline drafts whose forms do not cover
+  // the header. The map's established labelled command still owns its menu.
+  const canReload=className?undefined:()=>!hasRefreshBlocker(window,document);
+  if(canReload&&!canReload()){alert("Finish or close the open edit before refreshing.");return}
+  setRefreshing(true);if(!await refreshTrackerApp(canReload))setRefreshing(false)
+ };
  return <button className={className||"app-refresh"} type="button" onClick={refresh} disabled={refreshing||disabled} aria-busy={refreshing} title={refreshing?"Updating app":"Refresh app"} aria-label="Refresh and check for app updates">
   <RefreshGlyph/>{className?(refreshing?"UPDATING":"REFRESH"):null}
  </button>;

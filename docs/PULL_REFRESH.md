@@ -21,6 +21,8 @@ The Defect Feed's distinct filter-reset glyph keeps existing behavior: clears
 search and time/state filter, does not reload, preserves the display setting.
 Operator read-only report refresh is labeled Refresh reports; its separate
 top icon checks the app version and is disabled during an unfinished report.
+The shared header icon also refuses to reload through an open edit or pending
+operator confirmation; the map command keeps its existing explicit action.
 
 Tested with pure gesture/state checks and Chromium touch emulation at phone
 size. A physical iPhone installed home-screen app test is still necessary to

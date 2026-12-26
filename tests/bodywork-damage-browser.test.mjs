@@ -159,6 +159,8 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    return screen.local;
   };
   // Emulate an installed iOS-style PWA without requiring a physical device.
+  await call("Page.enable",{});
+  await call("Emulation.setEmulatedMedia",{features:[{name:"display-mode",value:"standalone"}]});
   await call("Page.addScriptToEvaluateOnNewDocument",{source:'Object.defineProperty(navigator,"standalone",{value:true,configurable:true})'});
   await viewport(390,844,true);
   await call("Page.navigate",{url:origin+"/defect-log"});
@@ -182,6 +184,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await seed(hoursFleet);
   await wait(label(".feed-estimate:not(.feed-estimate-average)","5h ESTIMATED"));
   await wait(label(".feed-estimate-average","2h 30m AVG / BUS"));
+  assert.ok(await evalPage('navigator.standalone===true||matchMedia("(display-mode: standalone)").matches'),"installed-app emulation must actually be active after reload");
   await wait('document.documentElement.dataset.fleetPullRefresh==="true"');
   await evalPage("window.scrollTo(0,0);document.activeElement?.blur()");
   await wait("Math.abs(window.scrollY)<=1");

@@ -23,14 +23,16 @@ const interactiveSelector='button,a,input,textarea,select,label,summary,[content
 function visible(win:Window,el:Element){
  const style=win.getComputedStyle(el);return el.getClientRects().length>0&&style.visibility!=="hidden"&&style.display!=="none";
 }
+export function hasRefreshBlocker(win:Window,doc:Document){
+ return doc.body.matches(".modal-scroll-locked,.defect-editor-open")||
+  Array.from(doc.querySelectorAll(blockedSelector)).some(el=>visible(win,el));
+}
 export function canPullRefresh(win:Window,doc:Document,header:HTMLElement,path:string){
  return win.location.pathname+win.location.search===path&&header.isConnected&&
   Math.abs(win.scrollY)<=1&&Math.abs(doc.scrollingElement?.scrollTop??0)<=1&&Math.abs(header.parentElement?.scrollTop??0)<=1&&
   (win.visualViewport?.scale??1)<=1.01&&doc.visibilityState==="visible"&&
-  win.navigator.onLine!==false&&
-  !doc.body.matches(".modal-scroll-locked,.defect-editor-open")&&
-  !doc.activeElement?.matches('input,textarea,select,[contenteditable="true"]')&&
-  !Array.from(doc.querySelectorAll(blockedSelector)).some(el=>visible(win,el));
+  win.navigator.onLine!==false&&!hasRefreshBlocker(win,doc)&&
+  !doc.activeElement?.matches('input,textarea,select,[contenteditable="true"]');
 }
 export function pullHeader(target:EventTarget|null):HTMLElement|null{
  // Restrict gesture starts to the real page header, never bus cards, map

@@ -43,6 +43,7 @@ test("app-wide gesture guards drafts and shares the app update path without alte
  assert.match(gesture,/refreshTrackerApp\(\(\)=>alive&&safe\(candidate\)\)/);
  assert.ok(button.indexOf("registration?.update()")<button.indexOf("if(canReload&&!canReload())"));
  assert.match(button,/refreshInFlight\|\|canReload/);
+ assert.match(button,/hasRefreshBlocker\(window,document\)/);
  assert.match(feed,/data-refresh-blocked=\{editing\|\|/);
  assert.match(feed,/onClick=\{\(\)=>pickFeedWindow\("all"\)\} aria-label="Reset defect feed filters and show all buses"/);
  for(const source of pages)assert.match(source,/data-refresh-blocked=/);

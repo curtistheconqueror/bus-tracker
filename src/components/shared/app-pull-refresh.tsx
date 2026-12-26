@@ -13,9 +13,10 @@ export default function AppPullRefresh(){
  useEffect(()=>{
   // Regular browser tabs keep the browser's own pull-to-refresh behavior.
   // Only an installed FleetStep window needs our custom gesture.
-  if(!installedAppMode(window,navigator))return;
   const root=document.documentElement;
-  root.dataset.fleetPullRefresh="true";
+  const installed=installedAppMode(window,navigator);
+  root.dataset.fleetPullRefresh=installed?"true":"native";
+  if(!installed)return()=>{delete root.dataset.fleetPullRefresh};
   let gesture:Gesture|null=null,busy=false,alive=true;
   const cancel=()=>{gesture=null;if(alive&&!busy)setIndicator(null)};
   const safe=(candidate:Gesture)=>canPullRefresh(window,document,candidate.header,candidate.path);
