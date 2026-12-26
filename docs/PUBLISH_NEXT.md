@@ -1,18 +1,18 @@
 # Publish next
 
-**STATUS: CANDIDATE — awaiting explicit publication approval.** Servicer handoffs: see [workflow and safeguards](SERVICING_HANDOFF.md).
-
-Application release 240 is still live as Sites Version 228 (integrated Transportation workspace),
-deployed 2026-12-25 05:17:34.027574 UTC from 7f878284958be9de0b544f0894bce0bb020fc45d.
+**STATUS: NONE PENDING.** Application release 241 is live as Sites Version 229 (servicing handoffs),
+deployed 2026-12-26 05:39:53.847092 UTC from 10f3c47c70c9a51a0e601af0446a0b467f9df3a9.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is Sites 227 / application 239 at `e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f`.
+Previous-live rollback is Sites 228 / application 240 at `7f878284958be9de0b544f0894bce0bb020fc45d`.
 Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-228--application-240---2026-12-25).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-229--application-241---2026-12-26).
 
 ## Remaining device checks
+
+On an isolated phone browser, log a synthetic Interior Cleaning handoff, share the Servicing / Detailing filter, then check the 24-hour boundary and unconfirmed archive. Confirm the bus status never automatically clears. Do not edit or share live fleet records for verification.
 
 On a physical iPhone, reopen the Welcome picker, check Maintenance Foreman and the Non-Union badge are separate, then use an isolated browser with synthetic operator-tagged reports to verify Transportation role routing, seven-day search and operator-report persistence. Do not alter or upload real maintenance records. Cross-device lookup is intentionally not connected.
 

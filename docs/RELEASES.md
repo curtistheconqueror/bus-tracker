@@ -4,8 +4,9 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 228 / application release 240 | Live | 7f878284958be9de0b544f0894bce0bb020fc45d | Integrated Transportation workspace, device-local recent tagged operator lookup, role badge overlap fixed. |
-| 227 / application release 239 (incremental) | Previous live; immediate rollback | e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f | Common relocation destinations first; clearer shared location picker. No new app version. |
+| 229 / application release 241 | Live | 10f3c47c70c9a51a0e601af0446a0b467f9df3a9 | 24-hour servicing and detailing handoffs, sharing and unconfirmed archive. |
+| 228 / application release 240 | Previous live; immediate rollback | 7f878284958be9de0b544f0894bce0bb020fc45d | Integrated Transportation workspace, device-local recent tagged operator lookup, role badge overlap fixed. |
+| 227 / application release 239 (incremental) | Previous live; rollback | e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f | Common relocation destinations first; clearer shared location picker. No new app version. |
 | 226 / application release 239 | Previous live; rollback | 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27 | Custom multi-bus Defects Logged sharing with an independent quality-gate recheck. |
 | 225 / application release 238 | Previous live; rollback | 754b21e11deca87ebbfd3f3d417c05bc9f39f23f | Icon-only reset restores all buses in Live Defect Feed without a reload. |
 | 224 / application release 237 | Previous live; rollback | 4741ffcd08186069aaa827c7c258f0bf4a296273 | Restores hosted Down Sheet photo scanning through the pinned Claude Haiku 5.5 route. |
@@ -555,6 +556,14 @@ Native deployment `appgdep_6b11e961dad081918f0d71caef03eda9` succeeded; saved ve
 - Four live routes returned HTTP 200. Exact JS `deferred-watch-b85K-b4c.js` SHA-256 `062afdca5c303cf08eff14698b09e70dcc17ce6e75e02eedfc948bae5eae5487`; CSS `index-DB5l3cpP.css` SHA-256 `91cbcae6329137e2bf09878f4d1bafd97db32eb0ca9a16dc766d473e54e04e0a` both byte-match local build.
 - Immediate rollback Sites 226 / application 239, source `22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_1c35348642088191963cf52298e10cff`. Retain environment revision 13 and the map-aware Shop Cloud trigger.
 
+
+## Sites 229 / application 241 - 2026-12-26
+
+Sites 229 / application release 241 adds three timed Interior Cleaning handoffs (routine servicing, detailing, biohazard), with a dedicated Servicing / Detailing share filter and an expired-unconfirmed archive. New direct Defect Log reports expire from the active feed and forwarding lists 24 elapsed hours after first save. No automatic completion, deletion, bus status clearance, or Down Sheet removal. Older cleaning records, production data, environment and permissions remain unchanged. See [Servicer handoffs](SERVICING_HANDOFF.md).
+
+[PR #91](https://github.com/curtistheconqueror/bus-tracker/pull/91) merged at d15ff010ba2d31a6a7bc09cdb44f5d418ebd81a0, exact tested tree 8fd2da2bb418c385130667bf45de0c9b41d7bd36. [CI run 662](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51903837643) passed all 552 tests (zero failures/skips), including the three existing Chromium suites, and lint/build plus isolated PostgreSQL validation. Local 545 passed, three Chromium suites skipped because local Chromium was unavailable. Managed interactive preview failed to start; feature-specific physical-device interaction is unverified. Live map, Defect Log, Down Sheet, Recent Defects and Fixed Repairs returned HTTP 200; changed JS/CSS assets byte-match the tested build. No actual fleet record was edited.
+
+Deployment `appgdep_6b2f53241674819187546bedc5c82be4` succeeded 2026-12-26 05:39:53.847092 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_f328a8078d188191b91ae7afc2400694`, exact Site source `10f3c47c70c9a51a0e601af0446a0b467f9df3a9`. Immediate rollback: Sites 228 / application 240, source `7f878284958be9de0b544f0894bce0bb020fc45d`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_0ca706d611a08191b9eaab2b44b1bfc1`. Preserve the scanner mode and map-aware Shop Cloud trigger.
 
 ## Sites 228 / application 240 - 2026-12-25
 

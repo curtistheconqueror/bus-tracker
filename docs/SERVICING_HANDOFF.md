@@ -1,4 +1,4 @@
-# Servicer handoffs (release candidate)
+# Servicer handoffs (Sites 229 / application 241, live)
 
 Defect Log → Log Defect → Interior Cleaning has three short-lived options:
 Routine servicing required (routine mop or wipe-down), Detailing required
