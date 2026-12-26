@@ -207,7 +207,7 @@ export default function Lists(){
   void shareOrDownloadFile(blob,open.name.replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".txt",open.name+" report");
  };
 
- return <main className="lists-app"><WelcomeGate/><ShopCloudLive/><DeferredNavBadge/><DeferredReviewPrompt/>
+ return <main className="lists-app" data-refresh-blocked={newName||newSource||newColumns||entryText||quickBus?"true":undefined}><WelcomeGate/><ShopCloudLive/><DeferredNavBadge/><DeferredReviewPrompt/>
   <header className="lists-header"><div><AppName/><span>FLEET MAINTENANCE</span><h1>Fleet Campaigns</h1><p>Working lists you can hand to someone without the app</p></div>
    <TrackerNav active="/lists"/><RefreshButton/>
   </header>

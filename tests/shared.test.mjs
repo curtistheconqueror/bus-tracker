@@ -466,7 +466,7 @@ test("REFRESH is on every page, because a home-screen app has no address bar to 
  assert.ok(button.indexOf("registration?.update()")<button.indexOf("window.location.reload()"),"update before reload");
  // Only a failure clears the flag: after a successful reload the component is gone, and a button stuck on UPDATING reads as a freeze.
  assert.match(button,/if\(!await refreshTrackerApp\(\)\)setRefreshing\(false\)/);
- assert.match(button,/disabled=\{refreshing\}/);
+ assert.match(button,/disabled=\{refreshing\|\|disabled\}/);
  assert.match(button,/aria-label="Refresh and check for app updates"/);
 
  // Styled once, for the dark header band all five of those pages share, and given a real phone target.

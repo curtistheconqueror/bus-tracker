@@ -158,6 +158,8 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await wait(`document.querySelectorAll(${q(draw+" .bodywork-damage-x")}).length===${expected}`);
    return screen.local;
   };
+  // Emulate an installed iOS-style PWA without requiring a physical device.
+  await call("Page.addScriptToEvaluateOnNewDocument",{source:'Object.defineProperty(navigator,"standalone",{value:true,configurable:true})'});
   await viewport(390,844,true);
   await call("Page.navigate",{url:origin+"/defect-log"});
   await wait(`location.origin===${q(origin)}&&document.readyState==="complete"`);
@@ -180,6 +182,34 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await seed(hoursFleet);
   await wait(label(".feed-estimate:not(.feed-estimate-average)","5h ESTIMATED"));
   await wait(label(".feed-estimate-average","2h 30m AVG / BUS"));
+  await wait('document.documentElement.dataset.fleetPullRefresh==="true"');
+  await evalPage("window.scrollTo(0,0);document.activeElement?.blur()");
+  await wait("Math.abs(window.scrollY)<=1");
+  const pullBase=await evalPage('({time:performance.timeOrigin,board:localStorage.getItem("pace-board-v1")})');
+  const pullStart=await evalPage(`{
+   const r=document.querySelector(".log-header h1").getBoundingClientRect();
+   ({x:Math.round(r.left+12),y:Math.round(r.top+r.height/2)})
+  }`);
+  const touch=async(type,dx=0,dy=0)=>call("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"||type==="touchCancel"?[]:[{x:pullStart.x+dx,y:pullStart.y+dy,id:1}]});
+  const beginPull=async()=>{await touch("touchStart");await touch("touchMove",0,20)};
+  await beginPull();
+  await wait(exists(".app-pull-indicator.pull"));
+  await touch("touchEnd");
+  await wait('!document.querySelector(".app-pull-indicator")');
+  assert.equal(await evalPage("performance.timeOrigin"),pullBase.time,"a short pull must not reload");
+  await beginPull();await touch("touchMove",0,100);
+  await wait(exists(".app-pull-indicator.armed"));
+  await touch("touchCancel");
+  await wait('!document.querySelector(".app-pull-indicator")');
+  assert.equal(await evalPage("performance.timeOrigin"),pullBase.time,"cancelling an armed pull must not reload");
+  await beginPull();await touch("touchMove",0,100);
+  await wait(exists(".app-pull-indicator.armed"));
+  await touch("touchEnd");
+  await wait(`performance.timeOrigin!==${pullBase.time}&&document.readyState==="complete"`);
+  assert.equal(await evalPage('localStorage.getItem("pace-board-v1")'),pullBase.board,"app pull reload does not change the board");
+  await wait(label(".feed-estimate-average","2h 30m AVG / BUS"));
+  assert.equal(await evalPage('document.querySelector(".log-header .app-refresh").textContent.trim()'),"","top refresh is icon-only");
+  assert.equal(await evalPage('document.querySelector(".feed-refresh").getAttribute("aria-label")'),"Reset defect feed filters and show all buses");
   const checkEstimateStrip=async()=>{
    assert.ok(await evalPage(`{
     const strip=document.querySelector(".feed-estimate-strip");
@@ -255,6 +285,17 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   };
   await openReport();
   await wait(`document.querySelector(".log-editor-head h2")?.textContent==="Bus 99131"`);
+  const modalTime=await evalPage("performance.timeOrigin");
+  await evalPage(`{
+   const heading=document.querySelector(".log-header h1"),r=heading.getBoundingClientRect();
+   function dispatch(type,y,ended=false){
+    const t=new Touch({identifier:4,target:heading,clientX:r.left+8,clientY:y});
+    heading.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:ended?[]:[t],changedTouches:[t]}));
+   }
+   dispatch("touchstart",r.top+5);dispatch("touchmove",r.top+120);dispatch("touchend",r.top+120,true)
+  }`);
+  assert.equal(await evalPage("performance.timeOrigin"),modalTime,"an open editor must block pull refresh");
+  assert.equal(await evalPage(exists(".log-editor")),true);
   // Persist and reopen before checking geometry, so a last-mark-only save
   // mutant fails at the actual storage boundary regardless of CSS status.
   const blankY=await formLandmark();

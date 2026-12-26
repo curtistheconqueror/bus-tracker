@@ -122,7 +122,7 @@ export default function IncidentsPage(){
  const kindLabel=useMemo(()=>new Map(INCIDENT_KINDS.map(kind=>[kind.key,kind.label])),[]);
  const areaLabel=useMemo(()=>new Map(AREAS.map(area=>[area.name,area.label])),[]);
 
- return <main className="incidents-app"><WelcomeGate/><ShopCloudLive/>
+ return <main className="incidents-app" data-refresh-blocked={editing||Object.keys(EMPTY).some(key=>draft[key as keyof typeof EMPTY]!==EMPTY[key as keyof typeof EMPTY])?"true":undefined}><WelcomeGate/><ShopCloudLive/>
   <header className="incidents-header"><div><AppName/><span>FLEET MAINTENANCE</span><h1>Incidents</h1><p>What happened, where, and when — people and places, not buses</p></div>
    <TrackerNav active="/incidents"/><RefreshButton/>
   </header>

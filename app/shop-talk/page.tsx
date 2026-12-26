@@ -67,7 +67,7 @@ export default function ShopTalkPage(){
  const kindLabel=useMemo(()=>new Map(SHOP_TALK_KINDS.map(entry=>[entry.key,entry.label])),[]);
  const areaLabel=useMemo(()=>new Map(AREAS.map(entry=>[entry.name,entry.label])),[]);
 
- return <main className="talk-app"><WelcomeGate/><ShopCloudLive/>
+ return <main className="talk-app" data-refresh-blocked={text.trim()||area?"true":undefined}><WelcomeGate/><ShopCloudLive/>
   <header className="talk-header"><div><AppName/><span>FLEET MAINTENANCE</span><h1>Shop Talk</h1><p>Hazards, heads ups and suggestions — the things people notice</p></div>
    <TrackerNav active="/shop-talk"/><RefreshButton/>
   </header>
