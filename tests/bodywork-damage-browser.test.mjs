@@ -189,7 +189,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
     const row=document.querySelector(".feed-view-row").getBoundingClientRect();
     const box=strip.getBoundingClientRect();
     box.top>=count.bottom&&Math.abs(total.top-average.top)<2&&total.right<=average.left&&
-    box.left<=total.left&&average.right<=box.right&&row.top-box.bottom>=10&&document.documentElement.scrollWidth<=innerWidth;
+    box.left<=total.left&&average.right<=box.right&&row.top-box.bottom>=22&&document.documentElement.scrollWidth<=innerWidth;
    }`),"both times are on the second summary row, with breathing room before the buttons");
   };
   await checkEstimateStrip();
