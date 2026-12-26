@@ -1,14 +1,14 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 241 is live as Sites Version 230 (incremental feed summary),
-deployed 2026-12-26 15:26:49.158609 UTC from 06c26e25fa7d8bade0989d91bad3bcde0f7a8d25.
+**STATUS: NONE PENDING.** Application release 241 is live as Sites Version 231 (incremental feed spacing),
+deployed 2026-12-26 15:39:38.971983 UTC from 30a0228784dc4b0db5e771c64c34322060924f3f.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is Sites 229 / application 241 at `10f3c47c70c9a51a0e601af0446a0b467f9df3a9`.
+Previous-live rollback is Sites 230 / application 241 at `06c26e25fa7d8bade0989d91bad3bcde0f7a8d25`.
 Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-230--application-241-incremental---2026-12-26).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-231--application-241-incremental---2026-12-26).
 
 ## Remaining device checks
 

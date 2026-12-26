@@ -4,8 +4,9 @@ Sites version numbers are deployment checkpoints, not the package version in pac
 
 | Sites version | State | Source commit | Summary |
 | --- | --- | --- | --- |
-| 230 / application release 241 (incremental) | Live | 06c26e25fa7d8bade0989d91bad3bcde0f7a8d25 | One estimate/average bar below counts; space above controls. |
-| 229 / application release 241 | Previous live; immediate rollback | 10f3c47c70c9a51a0e601af0446a0b467f9df3a9 | 24-hour servicing and detailing handoffs, sharing and unconfirmed archive. |
+| 231 / application release 241 (incremental) | Live | 30a0228784dc4b0db5e771c64c34322060924f3f | Additional 11px between time strip and feed controls. |
+| 230 / application release 241 (incremental) | Previous live; immediate rollback | 06c26e25fa7d8bade0989d91bad3bcde0f7a8d25 | One estimate/average bar below counts; space above controls. |
+| 229 / application release 241 | Previous live; rollback | 10f3c47c70c9a51a0e601af0446a0b467f9df3a9 | 24-hour servicing and detailing handoffs, sharing and unconfirmed archive. |
 | 228 / application release 240 | Previous live; rollback | 7f878284958be9de0b544f0894bce0bb020fc45d | Integrated Transportation workspace, device-local recent tagged operator lookup, role badge overlap fixed. |
 | 227 / application release 239 (incremental) | Previous live; rollback | e9dd6078b4d908bfe4ba0d362bcbcb09edbe183f | Common relocation destinations first; clearer shared location picker. No new app version. |
 | 226 / application release 239 | Previous live; rollback | 22daf3ab32cbecb1bc3bea6e7a751f0e4c148e27 | Custom multi-bus Defects Logged sharing with an independent quality-gate recheck. |
@@ -582,3 +583,11 @@ Sites 230 / application 241 (incremental) combines total estimated time and aver
 [PR #92](https://github.com/curtistheconqueror/bus-tracker/pull/92), merge 37b22489f215ca32c2da4e7243451e5eba30deba, tree 01c26f8f51721a5f7d9976e1db680891510539fd. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51967666134) passed all 552 checks, including 320px and 390px Chromium layout checks. Live JS/CSS byte-match tested build. Physical iPhone appearance not separately verified.
 
 Deployment `appgdep_6b2fdcb378708191aa725fa66c74e593` succeeded 2026-12-26 15:26:49.158609 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_3f1f8b6fc5788191a5f1ea5f95f8b627`, source `06c26e25fa7d8bade0989d91bad3bcde0f7a8d25`. Rollback: Sites 229, source `10f3c47c70c9a51a0e601af0446a0b467f9df3a9`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_f328a8078d188191b91ae7afc2400694`.
+
+## Sites 231 / application 241 (incremental) - 2026-12-26
+
+Sites 231 / application 241 (incremental) adds 11px more vertical clearance below the blue time strip without altering any data, metrics, or controls.
+
+[PR #93](https://github.com/curtistheconqueror/bus-tracker/pull/93) merge 1057f254eb3d9d94567de4506e0e50d21ed4173a, exact tree 4d93d40021a9a8bdb777e83c21ea1aa72cd74413. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51969182411) passed 552 tests without skips; browser geometry checks require at least 22px clearance at 320/390px. Live Defect Log returned HTTP 200, CSS byte-matches the build.
+
+Deployment `appgdep_6b2fdfb560748191a458c14f5823581e` succeeded 2026-12-26 15:39:38.971983 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_bc239ab6934c8191934e4751baf944c6`, source `30a0228784dc4b0db5e771c64c34322060924f3f`. Rollback: Sites 230 / application 241, source `06c26e25fa7d8bade0989d91bad3bcde0f7a8d25`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_3f1f8b6fc5788191a5f1ea5f95f8b627`.

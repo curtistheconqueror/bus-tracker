@@ -4,8 +4,8 @@ Updated: 2026-12-26
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 230 (application release 241, incremental feed summary)
-Live feature checkpoint: commit 06c26e25fa7d8bade0989d91bad3bcde0f7a8d25
+Live release: Sites Version 231 (application release 241, incremental feed spacing)
+Live feature checkpoint: commit 30a0228784dc4b0db5e771c64c34322060924f3f
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 231 / application 241 (incremental) adds 11px more vertical clearance below the blue time strip without altering any data, metrics, or controls.
+
+[PR #93](https://github.com/curtistheconqueror/bus-tracker/pull/93) merge 1057f254eb3d9d94567de4506e0e50d21ed4173a, exact tree 4d93d40021a9a8bdb777e83c21ea1aa72cd74413. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51969182411) passed 552 tests without skips; browser geometry checks require at least 22px clearance at 320/390px. Live Defect Log returned HTTP 200, CSS byte-matches the build.
+
+Deployment `appgdep_6b2fdfb560748191a458c14f5823581e` succeeded 2026-12-26 15:39:38.971983 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_bc239ab6934c8191934e4751baf944c6`, source `30a0228784dc4b0db5e771c64c34322060924f3f`. Rollback: Sites 230 / application 241, source `06c26e25fa7d8bade0989d91bad3bcde0f7a8d25`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_3f1f8b6fc5788191a5f1ea5f95f8b627`.
+
+### Previous publication — Sites 230 / application 241
 
 Sites 230 / application 241 (incremental) combines total estimated time and average per bus into one blue strip below the bus/defect count, with extra space above view controls. Calculations and records unchanged.
 

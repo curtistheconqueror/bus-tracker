@@ -68,8 +68,8 @@ The next major phase is an offline-first shared backend with real-time device sy
 
 The private GitHub origin is the code backup. The sites remote belongs to the existing OpenAI Sites deployment. A coding agent may implement, test, and commit locally, but publishing must use the existing Sites project and must never create a replacement site.
 
-- Current live release: Sites Version 230 (application release 241, incremental feed summary)
-- Current live feature checkpoint: commit 06c26e25fa7d8bade0989d91bad3bcde0f7a8d25
+- Current live release: Sites Version 231 (application release 241, incremental feed spacing)
+- Current live feature checkpoint: commit 30a0228784dc4b0db5e771c64c34322060924f3f
 - What is waiting to be published: docs/PUBLISH_NEXT.md
 - Release reference: docs/RELEASES.md
 - Publishing and recovery runbook: docs/SITES_PUBLISHING_RUNBOOK.md
