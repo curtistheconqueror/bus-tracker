@@ -28,10 +28,10 @@ test("location is optional, removable, and does not consume unrelated free text"
 });
 
 test("every Bodywork choice remains available; interior and other categories do not show the exterior map",()=>{
- assert.equal(REPAIR_OPTIONS.Bodywork.length,19);
+ assert.equal(REPAIR_OPTIONS.Bodywork.length,21);
  assert.deepEqual(REPAIR_OPTIONS.Bodywork.slice(0,2),["Exterior damage","Interior damage"]);
  for(const issue of ["","Exterior damage","Accident damage","Bumper","Paint","Body panel"])assert.ok(showExteriorDamageMap("Bodywork",issue),issue);
- for(const issue of ["Interior damage","Interior body repair","Passenger seat - damaged","Interior advertising panel / ad card rack - loose or hanging (R/S)","IBS screen pole - broken"])assert.equal(showExteriorDamageMap("Bodywork",issue),false,issue);
+ for(const issue of ["Interior damage","Interior body repair","Passenger seat - damaged","Interior advertising panel / ad card rack - loose or hanging (R/S)","IBS screen pole - broken","Front door not mounted to floor","Front door can't mount to floor"])assert.equal(showExteriorDamageMap("Bodywork",issue),false,issue);
  assert.equal(showExteriorDamageMap("Brakes",""),false);
 });
 

@@ -118,7 +118,7 @@ export type DamageView=keyof typeof DAMAGE_VIEWS;
 export const DAMAGE_VIEW_IDS=Object.keys(DAMAGE_VIEWS) as DamageView[];
 
 export function showExteriorDamageMap(category:string,issue:string){
- return category===BODYWORK_CATEGORY&&issue!=="Interior damage"&&issue!=="Interior body repair"&&!issue.startsWith("Interior ")&&!issue.startsWith("Passenger ")&&issue!=="IBS screen pole - broken";
+ return category===BODYWORK_CATEGORY&&issue!=="Interior damage"&&issue!=="Interior body repair"&&!issue.startsWith("Interior ")&&!issue.startsWith("Passenger ")&&issue!=="IBS screen pole - broken"&&issue!=="Front door not mounted to floor"&&issue!=="Front door can't mount to floor";
 }
 
 const prefixes=DAMAGE_VIEW_IDS.flatMap(view=>DAMAGE_VIEWS[view].points.map(point=>`Damage location: ${DAMAGE_VIEWS[view].label} · ${point.label}`));
