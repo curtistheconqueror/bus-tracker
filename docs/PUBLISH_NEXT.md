@@ -1,6 +1,8 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 240 is live as Sites Version 228 (integrated Transportation workspace),
+**STATUS: CANDIDATE — awaiting explicit publication approval.** Servicer handoffs: see [workflow and safeguards](SERVICING_HANDOFF.md).
+
+Application release 240 is still live as Sites Version 228 (integrated Transportation workspace),
 deployed 2026-12-25 05:17:34.027574 UTC from 7f878284958be9de0b544f0894bce0bb020fc45d.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/

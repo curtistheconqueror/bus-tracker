@@ -34,6 +34,7 @@
    catalog's own strings; it never spells a new one. The stored identity is
    still "Group - Item" exactly as REPAIR_OPTIONS holds it. */
 
+import {serviceHandoffSearchTerms} from "./service-handoff.ts";
 import {REPAIR_OPTIONS,REPAIR_OPTION_GROUPS,normalizeDefects,repairCategoryLabel,repairGroupDisplayLabel,repairIssueDisplayLabel} from "./repair-catalog.ts";
 
 export type CatalogOption={
@@ -74,7 +75,7 @@ function buildIndex():CatalogOption[]{
    for(const issue of REPAIR_OPTIONS[category])rows.push({
     value:issue,category,group:"",
     label:repairIssueDisplayLabel(issue),groupLabel:"",categoryLabel,
-    haystack:(issue+" "+category).toLowerCase(),
+    haystack:(issue+" "+category+" "+serviceHandoffSearchTerms(category,issue)).trim().toLowerCase(),
    });
   }
  }

@@ -1,3 +1,4 @@
+import {SERVICE_HANDOFF_ISSUES} from "./service-handoff.ts";
 import type {DamageMark} from "./bodywork-location.ts";
 import type {DefectPart} from "./defect-parts.ts";
 export type DefectState="open"|"in-progress"|"deferred"|"completed";
@@ -354,7 +355,7 @@ export const REPAIR_OPTIONS:Record<string,string[]>={
  /* HAZMAT on the sheet means a biohazard on board — blood, vomit or faeces. It
     had nowhere to go and landed as "Unknown diagnosis", which is the one thing
     it must not read as: nobody boards or cleans that bus without knowing. */
- "Interior Cleaning":["Scheduled Cleaning","Cleaning Required","Biohazard - blood, vomit or faeces (HAZMAT)"],
+ "Interior Cleaning":["Scheduled Cleaning","Cleaning Required","Biohazard - blood, vomit or faeces (HAZMAT)",...SERVICE_HANDOFF_ISSUES],
  "Miscellaneous":["Missing road hazard triangles (3 required)","Fire extinguisher missing","Driver-reported defect","Roadcall follow-up","Cleaning / sanitation","Noise / vibration","Unknown diagnosis","Manual entry","Other repair"],
 };
 
@@ -1018,7 +1019,7 @@ const DOWNING_ISSUES:Record<string,readonly string[]>={
     picker must not open on May Stay In Service. Running hot is the opposite
     case and stays in service on purpose: eight or ten over finishes the day. */
  "Engine":["Overheat shutdown (235-240F)"],
- "Interior Cleaning":["Cleaning Required","Biohazard - blood, vomit or faeces (HAZMAT)"],
+ "Interior Cleaning":["Cleaning Required","Biohazard - blood, vomit or faeces (HAZMAT)",SERVICE_HANDOFF_ISSUES[1],SERVICE_HANDOFF_ISSUES[2]],
  "Amerex":["Gas Concentration - Significant Leak","Fire Suppression - FIRE alarm (system discharged)","CNG - PRD leaking"],
 };
 export function defaultDefectOperability(category:string,issue:string):DefectOperability{

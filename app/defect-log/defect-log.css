@@ -1950,3 +1950,17 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
  .quick-filter-drawer[data-custom-share]>.quick-filter-head{flex:none}
  .quick-filter-drawer[data-custom-share]>.quick-filter-results{flex:none;overflow:visible;min-height:44px}
 }
+
+
+/* Short-lived servicing requests leave the active list without pretending that
+   the bus was cleaned. Keep the archive behind one compact disclosure. */
+.service-handoff-note{margin:8px 0 0;color:var(--log-muted,#5b6883);font-size:13px;line-height:1.4}
+.service-handoff-archive{padding:6px 14px;border-bottom:1px solid var(--log-border,#b7c4d7);color:var(--log-text,#193457);font-size:12px}
+.service-handoff-archive>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--log-accent,#0b64bd);font-weight:800}
+.service-handoff-archive>summary::before{content:"▸";margin-right:7px}
+.service-handoff-archive[open]>summary::before{content:"▾"}
+.service-handoff-archive>p{margin:0 0 8px;color:var(--log-muted,#5b6883)}
+.service-handoff-archive>div>section{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--log-border,#b7c4d7)}
+.service-handoff-archive section>span{min-width:0;overflow-wrap:anywhere}
+.service-handoff-archive section small{display:block;color:var(--log-muted,#5b6883);margin-top:3px}
+.service-handoff-archive section>button{flex:none;min-height:44px;border:1px solid var(--log-border,#b7c4d7);border-radius:6px;background:var(--log-surface,#fff);color:var(--log-accent,#0b64bd);padding:0 10px;font-weight:800}

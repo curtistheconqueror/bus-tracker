@@ -1,8 +1,9 @@
+import {isExpiredServiceHandoff,isServiceHandoff} from "./service-handoff.ts";
 import {hasWorkState,isDownSheetRecommended,isUnresolved,loggedByHand,loggedMinutesElapsed,normalizeDefects,ROAD_CALL_KEY,type StructuredDefect} from "./repair-catalog.ts";
 import {hasRecentRoadCall,ROAD_CALL_WINDOW_DAYS,type RoadCallEvent} from "../fleet/road-calls.ts";
 import {isFarebox,isIbsVentra} from "../fleet/tech-services.ts";
 
-export type QuickFilterKey="ac"|"check-engine"|"bad-ramp"|"no-horn"|"farebox"|"ibs-ventra"|"leak"|"add-oil"|"no-cabin-heat"|"not-duplicated"|"down-sheet-recommended"|"deferred"|"road-call"|"logged";
+export type QuickFilterKey="ac"|"check-engine"|"bad-ramp"|"no-horn"|"farebox"|"ibs-ventra"|"leak"|"add-oil"|"no-cabin-heat"|"not-duplicated"|"down-sheet-recommended"|"deferred"|"road-call"|"servicing"|"logged";
 export type QuickFilterBus={
  id:string;n?:string;s?:string;pendingRepair?:string;checkEngine?:boolean;badRampKneeler?:boolean;noHorn?:boolean;farebox?:boolean;ibsVentra?:boolean;defects?:StructuredDefect[];roadCalls?:RoadCallEvent[];
 };
@@ -30,6 +31,7 @@ export const QUICK_FILTERS:{key:QuickFilterKey;label:string;shortLabel:string}[]
     because that is the question it answers - the last three are about what
     somebody still has to decide. */
  {key:"road-call",label:"Road Calls (Last "+ROAD_CALL_WINDOW_DAYS+" Days)",shortLabel:"Road Calls"},
+ {key:"servicing",label:"Servicing / Detailing",shortLabel:"Servicing"},
  {key:"not-duplicated",label:"Defect / Condition Not Duplicated",shortLabel:"Not Duplicated"},
  /* First in the list is tempting and wrong: the others answer "what is broken",
     this one answers "what am I asking somebody to schedule". It sits at the end
@@ -291,6 +293,7 @@ export function quickFilterDefects(bus:QuickFilterBus,key:QuickFilterKey,now=new
      was repaired on Wednesday still broke down this week, and hiding it would
      put this list at odds with the badge on the card. */
   key==="road-call"?hasWorkState(defect,ROAD_CALL_KEY)&&recentStamp(defect.workStates?.[ROAD_CALL_KEY]?.at,now)
+  :key==="servicing"?isUnresolved(defect)&&isServiceHandoff(defect)&&!defect.defectLogHiddenAt&&!isExpiredServiceHandoff(defect,Date.parse(now))
   :key==="not-duplicated"?Boolean(defect.conditionNotDuplicated)
   /* Only repairs still outstanding. A recommendation on a repair that has since
      been fixed is a job nobody needs scheduled, and leaving it in the list is
@@ -308,7 +311,7 @@ export function quickFilterDefects(bus:QuickFilterBus,key:QuickFilterKey,now=new
      list headed 2ND SHIFT. The other filters ignore the window on purpose —
      they answer "what is true now", where the age of the record is not the
      question being asked. */
-  :key==="logged"?isUnresolved(defect)&&loggedByHand(defect)&&loggedWithin(defect,now,narrow.maxAgeMinutes??null)&&loggedBy(defect,narrow.initials||"")
+  :key==="logged"?isUnresolved(defect)&&!isExpiredServiceHandoff(defect,Date.parse(now))&&loggedByHand(defect)&&loggedWithin(defect,now,narrow.maxAgeMinutes??null)&&loggedBy(defect,narrow.initials||"")
   :isUnresolved(defect)&&quickFilterTextMatch(key==="no-cabin-heat"?repairIdentityText(defect):defectText(defect),key)),legacy=(bus.pendingRepair||"").trim();
  if(key==="logged")matches.sort((a,b)=>loggedFirst(a,b,now));
  if(matches.length||normalized.length||!legacy||!quickFilterTextMatch(legacy,key))return matches;
@@ -345,6 +348,7 @@ export function quickFilterFallbackLabel(key:QuickFilterKey){
   deferred:"Deferred, held back from service",
   "road-call":"Road call in the last "+ROAD_CALL_WINDOW_DAYS+" days",
   logged:"Open defect logged in this window",
+  servicing:"Active servicing handoff",
  } as Record<QuickFilterKey,string>)[key];
 }
 
