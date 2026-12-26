@@ -157,7 +157,7 @@ button,input,select,textarea{font:inherit}
    Sized off the counts line it sits in rather than the heading above it, and
    kept on one line: "14h 30m ESTIMATED" breaking in half reads as two
    numbers. */
-.feed-title b.feed-estimate{display:inline-block;margin-left:7px;padding:2px 6px;border-radius:9px;background:color-mix(in srgb,var(--log-accent,#0b64bd) 13%,var(--log-surface,#fff));color:var(--log-accent,#0b64bd);font-size:inherit;font-weight:900;letter-spacing:.3px;white-space:nowrap}
+.feed-title b.feed-estimate{display:inline-block;color:var(--log-accent,#0b64bd);font-size:inherit;font-weight:900;letter-spacing:0;white-space:nowrap}
 .log-repair>b{color:var(--log-repair-category-color,var(--log-accent));font-size:var(--log-repair-category-size,9px)}
 .log-repair>strong{color:var(--log-repair-details-color,var(--log-text));font-size:var(--log-repair-details-size,11px)}
 .log-card-main{flex:1;width:auto;min-width:0}
@@ -1737,12 +1737,8 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
  .feed-title .feed-view{order:1}
  .feed-title .feed-view-row{max-width:none}
  .feed-title .feed-view-row button{font-size:13px}
- /* At 13px "88 BUSES · 315 DEFECTS" and the estimate badge do not fit on one
-    line even at 430, so the badge wraps whole onto its own line. A flex line
-    with a gap rather than the badge's margin, so a wrapped badge starts flush
-    under the counts instead of 7px in. */
+ /* The count retains its readable size; estimated time has its own strip. */
  .feed-title>span>small{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;font-size:13px}
- .feed-title>span>small>b.feed-estimate{margin-left:0}
 }
 /* A fourth button appears only while a saved default view is lit (IN
    PROGRESS, FIXED TODAY, OPEN or DOWN SHEET). Four across a 360 phone is 73px
@@ -1900,7 +1896,11 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
 .bodywork-mark-preview .bodywork-map-views button[aria-pressed=true] { color:#144d8c; background:#e7f2ff; border-color:#236dc2; }
 
 /* Match the count and estimate to the same visible defect rows in each view. */
-.feed-title b.feed-estimate-average{background:transparent;color:var(--log-muted);border:1px solid var(--log-border)}
+/* One blue summary strip below the bus/defect count. Preserve each metric as
+   an unbroken label; wrap only as an accessibility fallback when space runs out. */
+.feed-title>span>small.feed-estimate-strip{grid-row:3;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 12px;min-width:0;margin:4px 0 5px;padding:3px 8px;border-radius:9px;background:color-mix(in srgb,var(--log-accent,#0b64bd) 13%,var(--log-surface,#fff));text-align:left}
+.feed-title b.feed-estimate-average{margin-left:auto;border-left:1px solid color-mix(in srgb,var(--log-accent,#0b64bd) 30%,transparent);padding-left:10px}
+@media(max-width:360px){.feed-title>span>small.feed-estimate-strip{font-size:12px;gap:3px 6px;padding-inline:6px}.feed-title b.feed-estimate-average{padding-left:6px}}
 .log-group-times>.bus-defect-estimate,.grouped-defect-head .bus-defect-estimate,.log-focus-where .bus-defect-estimate,.compact-issue .bus-defect-estimate{color:var(--log-accent);font-size:.6875rem;font-weight:900;line-height:1.25;white-space:normal}
 
 /* Custom selection is part of the Defects Logged share only. The picker is

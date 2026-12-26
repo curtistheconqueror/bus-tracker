@@ -7556,7 +7556,7 @@ test("the estimate badge is scoped like the numbers beside it, and wins its own 
  assert.equal(/openDefectsEstimateMinutes\(active/.test(page),false,"never the unsearched list");
  /* Dropped rather than printed as "0m": the line already says 0 DEFECTS, and a
     zero beside it reads as a broken counter. */
- assert.match(page,/visibleEstimateMinutes>0&&<b className="feed-estimate">\{formatRepairTime\(visibleEstimateMinutes\)\} ESTIMATED<\/b>/);
+ assert.match(page,/<\/small>\{\/\*[^]*?visibleEstimateMinutes>0&&<small className="feed-estimate-strip"><b className="feed-estimate">\{formatRepairTime\(visibleEstimateMinutes\)\} ESTIMATED<\/b>\{visibleAverageMinutes!==null&&<b className="feed-estimate feed-estimate-average"/);
 
  const css=await readFile(new URL("../app/defect-log/defect-log.css",import.meta.url),"utf8");
  /* THE SPECIFICITY FIGHT, pinned because losing it is silent. `.feed-title b`
@@ -7570,6 +7570,7 @@ test("the estimate badge is scoped like the numbers beside it, and wins its own 
  assert.equal(/\.feed-estimate[^{]*\{[^}]*!important/.test(css),false,"and !important is not how that fight is won");
  /* One line: "14h 30m ESTIMATED" breaking in half reads as two numbers. */
  assert.match(css,/\.feed-title b\.feed-estimate\{[^}]*white-space:nowrap/);
+ assert.match(css,/\.feed-title>span>small\.feed-estimate-strip\{[^}]*grid-row:3[^}]*margin:4px 0 5px[^}]*background:color-mix/);
 
  /* ONE TABLE. The badge imports the Down Sheet's estimate module rather than
     the Defect Log growing its own. */
