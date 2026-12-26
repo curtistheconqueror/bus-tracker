@@ -4,8 +4,8 @@ Updated: 2026-12-26
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 231 (application release 241, incremental feed spacing)
-Live feature checkpoint: commit 30a0228784dc4b0db5e771c64c34322060924f3f
+Live release: Sites Version 232 (application release 241, incremental Bodywork catalog)
+Live feature checkpoint: commit 6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 232 / application 241 (incremental) adds Bodywork options Front door not mounted to floor and Front door can't mount to floor. Both are searchable and keep existing estimate/operability defaults; the known location does not require an exterior damage map. No existing records changed.
+
+[PR #94](https://github.com/curtistheconqueror/bus-tracker/pull/94) merge d74c249cd7f8a2236b618bc9a93603bab8fdb372, tree 9a757253aaedf5243c58746dbde363a87035eb5c. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/51975962844) passed 553 checks with no skips, and live catalog JS matched the tested build.
+
+Deployment `appgdep_6b2fece97dc48191b4a43441f343877c` succeeded 2026-12-26 16:35:58.811554 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_ec47afe0e26481919cb1076a11e3a2f5` and source `6e22acbeecc09efbeb2ee04ff3b00c2a1bab03d1`. Immediate rollback: Sites 231 / application 241, source `30a0228784dc4b0db5e771c64c34322060924f3f`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_bc239ab6934c8191934e4751baf944c6`.
+
+### Previous publication — Sites 231 / application 241
 
 Sites 231 / application 241 (incremental) adds 11px more vertical clearance below the blue time strip without altering any data, metrics, or controls.
 
