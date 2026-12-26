@@ -180,6 +180,19 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await seed(hoursFleet);
   await wait(label(".feed-estimate:not(.feed-estimate-average)","5h ESTIMATED"));
   await wait(label(".feed-estimate-average","2h 30m AVG / BUS"));
+  const checkEstimateStrip=async()=>{
+   assert.ok(await evalPage(`{
+    const strip=document.querySelector(".feed-estimate-strip");
+    const count=document.querySelector(".feed-title>span>small").getBoundingClientRect();
+    const total=strip.querySelector(".feed-estimate").getBoundingClientRect();
+    const average=strip.querySelector(".feed-estimate-average").getBoundingClientRect();
+    const row=document.querySelector(".feed-view-row").getBoundingClientRect();
+    const box=strip.getBoundingClientRect();
+    box.top>=count.bottom&&Math.abs(total.top-average.top)<2&&total.right<=average.left&&
+    box.left<=total.left&&average.right<=box.right&&row.top-box.bottom>=10&&document.documentElement.scrollWidth<=innerWidth;
+   }`),"both times are on the second summary row, with breathing room before the buttons");
+  };
+  await checkEstimateStrip();
   const focusA='button[title="Focus bus 99001"]';
   const cardA='.log-card-group:has('+focusA+')';
   await wait(label(cardA+" .log-group-times .bus-defect-estimate","3h ESTIMATED"));
@@ -226,6 +239,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.deepEqual(await evalPage('({board:localStorage.getItem("pace-board-v1"),time:performance.timeOrigin})'),beforeFeedRefresh);
   await viewport(390,844,true);
   await checkRefreshGeometry();
+  await checkEstimateStrip();
   await seed(fleet);
   await pick(".feed-view-row button","DETAILED");
   const seededAt=await evalPage("performance.timeOrigin");
