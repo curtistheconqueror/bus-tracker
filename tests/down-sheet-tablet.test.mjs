@@ -52,13 +52,14 @@ test("Chromium: the real Down Sheet replaces navigation only on tablets, without
  const profile=await mkdtemp(join(tmpdir(),"fleet-tablet-browser-"));
  const printed={pageNumber:1,lineNumber:"23",busNumber:"99001",reason:"Farebox needs display",assignedTo:"QA",category:"Tech Services",repair:"Farebox - Other farebox defect",section:"Scheduled Repair",shift:"3rd",operationalStatus:"out",confidence:.9,reviewNote:"",writing:"printed"};
  const handwritten={...printed,lineNumber:"margin",reason:"Front C/S air bag / Front lower radius rod / rear accessory tank leaking",assignedTo:"",category:"Pneumatic System",repair:"Leaking air bag - Front C/S",section:"Pending",writing:"handwritten"};
+ const other={...printed,lineNumber:"24",busNumber:"99002",reason:"Brakes grinding",category:"Brakes",repair:"Other brake repair"};
  const server=createServer(async(req,res)=>{
   try{
    const path=new URL(req.url,"http://localhost").pathname;
    if(path==="/api/down-sheet-scan"&&req.method==="POST"){
     req.resume();
     res.writeHead(200,{"Content-Type":"application/json"});
-    res.end(JSON.stringify({rows:[printed,handwritten]}));
+    res.end(JSON.stringify({rows:[printed,handwritten,other]}));
    }else if(path.startsWith("/assets/")){
     const asset=await readFile(new URL("../dist/client"+path,import.meta.url));
     res.setHeader("Content-Type",path.endsWith(".css")?"text/css":"text/javascript");
@@ -256,11 +257,50 @@ test("Chromium: the real Down Sheet replaces navigation only on tablets, without
   // A subsequent authoritative scan sees additional ink for an already
   // present bus. Exercise the real review/import UI against isolated storage.
   const now=new Date().toISOString(),priorCard={id:"qa-printed-card",category:printed.category,repair:printed.repair,details:printed.reason,done:false,estimateEnabled:true};
-  const fixtureFleet=serializeFleetPayload([{id:"qa-scan-bus",n:"99001",s:"out",l:"cng-east",down:true,defects:[]}]);
+  const fixtureFleet=serializeFleetPayload([{id:"qa-scan-bus",n:"99001",s:"out",l:"cng-east",down:true,defects:[]},{id:"qa-other-bus",n:"99002",s:"out",l:"cng-east",down:true,defects:[]}]);
   const fixtureSheet=serializeDownSheetPayload([{id:"qa-scan-entry",busId:"qa-scan-bus",busNumber:"99001",category:printed.category,repair:printed.repair,customReason:printed.reason,repairItems:[priorCard],section:"Scheduled Repair",assignmentType:"Mechanic",assignedTo:"QA",shift:"3rd",workflow:"Scheduled",operationalStatus:"out",createdAt:now,updatedAt:now,history:[]}]);
   await evalPage(`{localStorage.setItem("pace-board-v1",${JSON.stringify(fixtureFleet)});localStorage.setItem("pace-down-sheet-v1",${JSON.stringify(fixtureSheet)})}`);
   await viewport(390,844,true);
-  const readAndImport=async()=>{
+  const checkSelectionLayout=async()=>{
+   const positions=()=>evalPage(`[...document.querySelectorAll(".scan-row,.scan-modal .save-repair")].map(el=>el.getBoundingClientRect().top)`);
+   const clickRow=async(index,selected)=>{
+    // A genuine pointer hit, not a DOM click that could mask moving targets.
+    const hit=await evalPage(`{
+     const el=document.querySelectorAll(".scan-select input")[${index}];
+     el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+     const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+     ({x,y,ok:document.elementFromPoint(x,y)===el})
+    }`);
+    assert.ok(hit.ok,"checkbox is not tappable: "+JSON.stringify(hit));
+    const before=await positions();
+    await call("Input.dispatchMouseEvent",{type:"mousePressed",x:hit.x,y:hit.y,button:"left",clickCount:1});
+    await call("Input.dispatchMouseEvent",{type:"mouseReleased",x:hit.x,y:hit.y,button:"left",clickCount:1});
+    await wait(`document.querySelectorAll(".scan-select input")[${index}].checked===${selected}`);
+    const after=await positions();
+    assert.equal(after.length,4);
+    for(let i=0;i<after.length;i++)assert.ok(Math.abs(after[i]-before[i])<8,`row/footer ${i} shifted ${after[i]-before[i]}px at ${await evalPage("innerWidth")}px`);
+   };
+   const previews=()=>evalPage(`document.querySelectorAll(".scan-merged-result").length`);
+   for(const [width,height,touch] of [[320,568,true],[375,812,true],[390,844,true],[768,1024,true],[1024,768,true],[1280,800,false]]){
+    await viewport(width,height,touch);
+    await clickRow(0,false);
+    assert.equal(await previews(),0,"a single selected row is not a merge");
+    await clickRow(1,false);
+    assert.equal(await previews(),0,"no selected row is not a merge");
+    await clickRow(0,true);
+    assert.equal(await previews(),0,"a single selected row is not a merge");
+    await clickRow(1,true);
+    assert.equal(await previews(),1,"two selected rows create one merged preview");
+    assert.match(await evalPage("document.querySelector('.scan-merged-result').innerText"),/99001.*Pneumatic System/s);
+    assert.doesNotMatch(await evalPage("document.querySelector('.scan-rows').innerText"),/ROWS · MERGED|MERGED PRIMARY/);
+    await clickRow(1,false);
+    assert.equal(await previews(),0,"unchecking the handwritten row removes the merge");
+    await clickRow(1,true);
+    assert.equal(await previews(),1);
+   }
+   await viewport(390,844,true);
+  };
+  const readAndImport=async(checkLayout=false)=>{
    await call("Page.navigate",{url:origin+"/down-sheet?scan=down-sheet"});
    await wait(visible(".scan-modal"));
    await evalPage(`{window.confirm=()=>true;window.alert=()=>{};const input=document.querySelector('.scan-file-input[multiple]');const files=new DataTransfer();files.items.add(new File(["fixture"],"sheet.jpg",{type:"image/jpeg"}));input.files=files.files;input.dispatchEvent(new Event("change",{bubbles:true}));}`);
@@ -269,6 +309,7 @@ test("Chromium: the real Down Sheet replaces navigation only on tablets, without
    await wait(visible(".scan-merged-result"));
    assert.match(await evalPage("document.querySelector('.scan-merged-result').innerText"),/Pneumatic System.*Front C\/S/s);
    assert.match(await evalPage("document.querySelector('.scan-merged-result').innerText"),/Farebox needs display/);
+   if(checkLayout)await checkSelectionLayout();
    await click(".scan-modal .save-repair");
    await wait("!document.querySelector('.scan-modal')");
    await wait("JSON.parse(localStorage.getItem('pace-down-sheet-v1')).entries.find(e=>e.busId==='qa-scan-bus')?.repairItems?.length===2");
@@ -279,7 +320,7 @@ test("Chromium: the real Down Sheet replaces navigation only on tablets, without
    assert.match(entry.repairItems[1].details,/rear accessory tank leaking/);
    assert.equal(entry.repairItems.length,2);
   };
-  await readAndImport();
+  await readAndImport(true);
   await readAndImport();
   await viewport(1024,768,true);
   await openPage();

@@ -1043,8 +1043,17 @@ html.down-editor-open,body.down-editor-open{overflow:hidden;overscroll-behavior:
 .down-tab.set>.down-tab-icon{display:none}
 .down-tab.set{overflow-wrap:normal}
 
-/* The row's own catalog choice and the merged bus that will be saved are
-   distinct; show the result once beside the first selected occurrence. */
-.scan-merged-result{grid-column:1/-1;margin:4px 0 0;padding:10px 12px;border-left:3px solid #1767ae;background:#eaf3fb;color:#17385f;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+/* The selected-row summary can grow or disappear without resizing the
+   review modal, moving its checkbox rows, or moving the import action. */
+.scan-modal.reviewing{height:96vh}
+.scan-modal.reviewing .scan-body{flex:1;min-height:0}
+.scan-modal.reviewing .scan-body>*{flex:none}
+.scan-modal.reviewing .repair-editor-head,.scan-modal.reviewing .repair-editor-actions{flex:none}
+.scan-modal.reviewing .scan-rows{align-content:start}
+@media(max-width:760px){.scan-modal.reviewing{height:100dvh}}
+.scan-merged-summary{padding:10px 12px;border:1px solid #c7d1e1;border-radius:7px;background:#fff;color:#17385f}
+.scan-merged-summary>b{font-size:11px;letter-spacing:.4px}
+.scan-merged-result{margin:4px 0 0;padding:10px 12px;border-left:3px solid #1767ae;background:#eaf3fb;color:#17385f;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
 .scan-merged-result b,.scan-merged-result span{display:block}
 .scan-merged-result span{margin-top:3px;color:#344d67}
+.scan-merged-result small{display:block;margin-top:4px;color:#344d67;font-size:11px}
