@@ -195,6 +195,7 @@ function mergedRecord(group:StructuredDefect[],survivor:StructuredDefect,now:str
   repairHours:firstNumber(defect=>defect.repairHours),
   diagnosticHours:firstNumber(defect=>defect.diagnosticHours),
   estimateHours:firstNumber(defect=>defect.estimateHours),
+  furtherDiagnosisRequired:group.some(defect=>defect.furtherDiagnosisRequired===true)?true:group.some(defect=>defect.furtherDiagnosisRequired===false)?false:undefined,
   conditionNotDuplicated:anyTrue(defect=>defect.conditionNotDuplicated),
   partsUsed:anyTrue(defect=>defect.partsUsed),
  /* `true` OR NOTHING AT ALL, never an explicit `false`. An explicit false is a

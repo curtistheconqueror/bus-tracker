@@ -1964,3 +1964,10 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
 .service-handoff-archive section>span{min-width:0;overflow-wrap:anywhere}
 .service-handoff-archive section small{display:block;color:var(--log-muted,#5b6883);margin-top:3px}
 .service-handoff-archive section>button{flex:none;min-height:44px;border:1px solid var(--log-border,#b7c4d7);border-radius:6px;background:var(--log-surface,#fff);color:var(--log-accent,#0b64bd);padding:0 10px;font-weight:800}
+
+/* A one-line follow-up request; it is not a completed PRELIM or a work state. */
+.log-form label.further-diagnosis-check{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:40px;padding:0 4px;font-size:13px;font-weight:700;cursor:pointer}
+.log-form .further-diagnosis-check input[type=checkbox]{width:20px;height:20px;min-height:20px;flex:none;margin:0;padding:0;accent-color:#b86b00}
+.log-form .further-diagnosis-check:has(input:checked){color:#9a5100}
+.further-diagnosis-tag{display:inline-block;align-self:flex-start;max-width:100%;width:fit-content;padding:3px 7px;border-radius:5px;border:1px solid #d6a159;background:#fff1d6;color:#864600!important;font-size:12px!important;font-weight:800;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:760px){.log-form label.further-diagnosis-check{min-height:44px;font-size:14px}}

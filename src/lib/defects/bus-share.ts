@@ -1,4 +1,4 @@
-import {defectLabel,type StructuredDefect} from "./repair-catalog.ts";
+import {defectLabel,FURTHER_DIAGNOSIS_LABEL,requiresFurtherDiagnosis,type StructuredDefect} from "./repair-catalog.ts";
 /* The same words the card on screen uses, because a shared list that says
    "offsite-3" reads as a typo to somebody who does not have the app open.
    Unknown slots stay blank rather than printing the raw id. */
@@ -72,6 +72,7 @@ export function busShareText(bus:BusShareBus,defects:BusShareDefect[],stamp:stri
   const [flags,times]=defectMeta(entry);
   return [
    index+1+". "+defectLabel(entry.defect),
+   ...(requiresFurtherDiagnosis(entry.defect)?["   🟠 "+FURTHER_DIAGNOSIS_LABEL]:[]),
    "   "+flags,
    "   "+times,
   ].join("\n");
@@ -99,6 +100,7 @@ export function busShareHtml(bus:BusShareBus,defects:BusShareDefect[],stamp:stri
   const [flags,times]=defectMeta(entry);
   return "<article><header><span class=\"i\">"+(index+1)+"</span>"+
    "<span class=\"d\">"+escapeHtml(defectLabel(entry.defect))+"</span></header>"+
+   (requiresFurtherDiagnosis(entry.defect)?"<p class=\"diagnosis-tag\">"+FURTHER_DIAGNOSIS_LABEL+"</p>":"")+
    "<p class=\"f\">"+escapeHtml(flags)+"</p>"+
    "<p class=\"t\">"+escapeHtml(times)+"</p></article>";
  }).join(""):"<p class=\"empty\">No defects on this bus.</p>";
@@ -121,6 +123,7 @@ export function busShareHtml(bus:BusShareBus,defects:BusShareDefect[],stamp:stri
   "font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}"+
   ".d{font-size:16px;font-weight:600}"+
   ".f{margin:0;font-size:11px;font-weight:800;letter-spacing:.6px;color:#1f7a44}"+
+  ".diagnosis-tag{display:table;margin:4px 0;padding:3px 7px;border:1px solid #d6a159;border-radius:5px;background:#fff1d6;color:#864600;font-size:13px;font-weight:800}"+
   ".t{margin:3px 0 0;font-size:11px;color:#5b6883}"+
   ".empty{background:#fff;border-radius:8px;padding:16px;text-align:center;color:#5b6883}"+
   "footer{margin-top:16px;font-size:11px;color:#5b6883;text-align:center}"+

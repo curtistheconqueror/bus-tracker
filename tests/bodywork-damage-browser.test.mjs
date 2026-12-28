@@ -442,6 +442,10 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   await option(issue,"CNG");
   await option(issue,"No modules detected");
   await note("Synthetic Amerex follow-up");
+  const diagCheck=".further-diagnosis-check input";
+  assert.equal(await evalPage(`document.querySelector(${q(diagCheck)}).checked`),false);
+  await click(diagCheck);
+  await wait(`document.querySelector(${q(diagCheck)}).checked`);
   await click(".downsheet-recommend-check input");
   await wait("document.querySelector('.downsheet-recommend-check input').checked");
   await evalPage(`{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){
@@ -468,6 +472,8 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
   assert.equal(await evalPage(`document.querySelector(${q(category+' input')})?.value`),"","category starts fresh");
   const first=(await reports()).find(row=>row.details==="Synthetic Amerex follow-up");
   assert.equal(first?.issue,"CNG - No modules detected");
+  assert.equal(first?.furtherDiagnosisRequired,true,"first saved defect retains tag");
+  assert.equal(await evalPage(`document.querySelector(${q(diagCheck)}).checked`),false,"tag does not carry into Save & Add Another");
   assert.ok(first.downSheetRecommendation,"recommendation is retained only on the first defect");
   const downCheck=".downsheet-check:not(.downsheet-recommend-check) input";
   const sheet=()=>evalPage('JSON.parse(localStorage.getItem("pace-down-sheet-v1"))?.entries??[]');
