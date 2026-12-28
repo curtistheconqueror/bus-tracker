@@ -4,8 +4,8 @@ Updated: 2026-12-28
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 235 (application release 243, incremental further-diagnosis tag)
-Live feature checkpoint: commit 0405d9a9cc504e3d727bb9c9cbfe8306e7d31d3c
+Live release: Sites Version 236 (application release 243, incremental operator burning smell/smoke)
+Live feature checkpoint: commit 6d5901bb2b3de3f3a2ee0f275a27f4e6a91b3fc6
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 236 / application 243 (incremental) promotes Burning smell / smoke to the first operator symptom choice, with burning smell, visible smoke, or both. The guided follow-up asks From what area? (Not sure is valid), with optional odor and smoke-color descriptions and a dispatch/emergency reminder. No operator driving test or fixed confirmation is offered. The original sensory category and symptom strings remain the persisted format with a precise observation marker, so existing reports and the previous app version remain readable. Operator observations stay device-local and distinct from mechanic records. No production record, backend, cloud sync, access, or runtime setting changes.
+
+[PR #98](https://github.com/curtistheconqueror/bus-tracker/pull/98), tested head `4c36a63d5b7ff768f31051b79c85615969355f51`, merged `69cb39a416535348e18df73b68419583d8ed0510`, exact tree `3b337e610c1704d1895466a52f9118a8416d4151`. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/52385419218) passed all 569 tests with zero failures/skips. Real phone-sized browser tested native IndexedDB registration, area selection, changed symptom clearing old choices, review, save, reload, share text, and blocked parked-fix. The prior release's exact canonical reader accepted all three newly encoded observations. Live Recent Defects, Defect Log, Down Sheet and map returned HTTP 200. The emitted operator JS byte-matched the live asset. Physical phone interaction unverified; no actual fleet records were changed.
+
+Deployment `appgdep_6b32cfc8a97c8191a968ab99dfc5899c` succeeded 2026-12-28 21:08:31.663429 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_1f3a53e10694819199118e3910ba1479`, exact source `6d5901bb2b3de3f3a2ee0f275a27f4e6a91b3fc6`. Immediate rollback: Sites 235 / application 243, source `0405d9a9cc504e3d727bb9c9cbfe8306e7d31d3c`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_eb7429b9dd2481919988e44027c10e9d`.
+
+### Previous publication — Sites 235 / application 243
 
 Sites 235 / application 243 (incremental) adds an independent optional Further diagnosis required checkbox directly below Additional Details in the Defect Log editor. It displays an amber tag in expanded details, Compact, Focus and filtered sharing previews; Share Page renders an amber badge and text shares use an orange dot. Explicit clearing, local save, cloud detail serialization, legacy transfer omission, and duplicate folding preserve the per-defect flag. Save & Add Another begins with the checkbox off. No notes, status, availability, production records, runtime settings, or permissions were changed by publication.
 

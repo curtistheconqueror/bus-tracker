@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 243 is live as Sites Version 235 (incremental further-diagnosis tag),
-deployed 2026-12-28 05:23:16.645619 UTC from 0405d9a9cc504e3d727bb9c9cbfe8306e7d31d3c.
+**STATUS: NONE PENDING.** Application release 243 is live as Sites Version 236 (incremental operator burning smell/smoke),
+deployed 2026-12-28 21:08:31.663429 UTC from 6d5901bb2b3de3f3a2ee0f275a27f4e6a91b3fc6.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is Sites 234 / application 243 at `0c474ea82c07c4c48da3efd3810501f7a7f12384`.
+Previous-live rollback is Sites 235 / application 243 at `0405d9a9cc504e3d727bb9c9cbfe8306e7d31d3c`.
 Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-235--application-243---2026-12-28).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-236--application-243---2026-12-28).
 
 ## Remaining device checks
+
+On a physical phone, open Recent Defects and Describe a problem; confirm Burning smell / smoke is first and the area choices and safety reminder are visible. Use isolated synthetic reports for save/reload/share checks. Do not reproduce a real safety event or upload real records for testing.
 
 On a physical phone in isolated synthetic data, check Further diagnosis required below Additional Details. Save, reopen and clear; check amber Focus/Share Page tag, orange plain-text marker, and no carry into Save & Add Another. No actual maintenance records should be modified for QA.
 
