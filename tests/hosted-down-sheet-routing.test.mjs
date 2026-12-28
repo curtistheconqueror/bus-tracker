@@ -80,7 +80,7 @@ test("the original scan routes use the pinned strict schemas and reject unusable
     respond({pages:[pages[0]]});
     assert.deepEqual((await (await identify(request(2))).json()).pages[1],{page:2,document:"other",confidence:0});
     const row={pageNumber:1,lineNumber:"05",busNumber:"90011",reason:"ABS warning",assignedTo:"",
-      category:"Brakes",repair:"ABS warning",section:"Pending",shift:"1st",operationalStatus:"out",confidence:.95,reviewNote:""};
+      category:"Brakes",repair:"ABS warning",section:"Pending",shift:"1st",operationalStatus:"out",confidence:.95,reviewNote:"",writing:"printed"};
     respond({rows:[row]});
     assert.deepEqual(await (await scan(request())).json(),{rows:[row]});
     for(const [call,name,imageCount] of [[calls[0],"paper_identify",2],[calls.at(-1),"down_sheet_scan",1]]){

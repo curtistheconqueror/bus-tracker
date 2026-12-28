@@ -164,3 +164,32 @@ export function finishedSignoffConflict(carried: DownSheetRepairItem[], from: Si
   const theirs = entrySignoff(into);
   return ours === theirs ? null : {ours, theirs};
 }
+
+/* Scan import changes the current sheet, but never discard or relabel a
+   pre-existing repair card (it may own a live defect or completed work).
+   Each distinct, selected written occurrence gets a repair card with its
+   own full wording. Keep existing order for legacy defect ownership;
+   re-reading the same scan does not add another copy. */
+export function mergeScannedRepairItems(prior:DownSheetRepairItem[]|undefined,record:{
+ category:string;repair:string;reason:string;observations?:Array<{category:string;repair:string;reason:string}>
+}):DownSheetRepairItem[]{
+ const original=prior||[];
+ const items=[...original];
+ const key=(value:string)=>String(value||"").trim().replace(/\s+/g," ").toLowerCase();
+ const observations=record.observations?.length?record.observations:[record];
+ for(const observation of observations){
+  const written=key(observation.reason);
+  const exists=items.some(item=>{
+   if(item.done||key(item.category)!==key(observation.category)||key(item.repair)!==key(observation.repair))return false;
+   const saved=key(item.details);
+   /* Older scans put multiple occurrences in one card's slash-separated
+      reason. An exact whole segment already represented by that same repair
+      does not require a duplicate card. Never match just a substring. */
+   return saved===written||Boolean(written&&( " / "+saved+" / ").includes(" / "+written+" / "));
+  });
+  if(exists)continue;
+  items.push({...blankRepairItem(items.length),category:observation.category,repair:observation.repair,details:observation.reason,
+   estimateEnabled:true,timeEstimate:normalizeRepairTimeEstimate(undefined,observation.category,observation.repair),done:false});
+ }
+ return items.length===original.length?original:items;
+}

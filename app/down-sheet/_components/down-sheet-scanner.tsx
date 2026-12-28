@@ -4,7 +4,7 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {lockPageScroll} from "@/src/lib/shared/scroll-lock";
 import {REPAIR_OPTIONS,repairCategoryLabel} from "@/src/lib/defects/repair-catalog";
 import {unreadBusNumbers} from "@/src/lib/down-sheet/scan-multi-bus";
-import {describeLineGaps,isMarginRow,mergeReviewedRows,normalizedSection,reviewScannedRows,scannedLineGaps,type ReviewedScanRow,type ScanFleetBus,type ScanImportRecord,type ScannedDownSheetRow} from "@/src/lib/down-sheet/down-sheet-scan-import";
+import {describeLineGaps,isHandwrittenRow,isMarginRow,mergeReviewedRows,normalizedSection,reviewScannedRows,scannedLineGaps,type ReviewedScanRow,type ScanFleetBus,type ScanImportRecord,type ScannedDownSheetRow} from "@/src/lib/down-sheet/down-sheet-scan-import";
 import {knownMechanicNames} from "@/src/lib/down-sheet/scan-spelling";
 import {downSheetGroup,downSheetGroupLabel} from "@/src/lib/down-sheet/down-sheet-view";
 import {scannedSheetRemovals,type ReplaceDownEntry} from "@/src/lib/down-sheet/down-sheet-replace";
@@ -61,6 +61,14 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
  const [notesLoaded,setNotesLoaded]=useState(false);
  useEffect(()=>{const kept=readScanNotes(localStorage.getItem(SCAN_NOTES_KEY),"down-sheet");if(kept){setNotes(kept);setKeepNotes(true)}setNotesLoaded(true)},[]);
  const imports=useMemo(()=>mergeReviewedRows(rows),[rows]);
+ /* Keep rows in place: the combined preview belongs to the reviewed batch,
+    not to whichever checkbox happened to be selected first. */
+ const selectedCountByBus=useMemo(()=>{
+  const counts=new Map<string,number>();
+  for(const row of rows)if(row.selected&&row.fleetMatch==="matched"&&row.busId)counts.set(row.busId,(counts.get(row.busId)||0)+1);
+  return counts;
+ },[rows]);
+ const mergedPreviews=imports.filter(record=>(selectedCountByBus.get(record.busId)||0)>1);
  const comingOff=useMemo(()=>scannedSheetRemovals(currentEntries,imports.map(record=>record.busId)),[currentEntries,imports]);
  /* Two different doubts, and only one of them was ever shown.
 
@@ -170,7 +178,7 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
     in this app locks the page; this one was missed. */
  useEffect(()=>lockPageScroll("scan-sheet-open"),[]);
  return <div className="down-shade scan-shade" role="dialog" aria-modal="true" aria-labelledby="scan-title">
-  <section className="scan-modal">
+  <section className={"scan-modal"+(rows.length?" reviewing":"")}>
    <header className="repair-editor-head"><div><span>PHOTO IMPORT</span><h2 id="scan-title">{PAPER_DOOR}</h2></div><button type="button" onClick={onClose} aria-label="Close">×</button></header>
    <div className="scan-body">
     {fromPaper&&start.note&&<p className="scan-handed" role="status">{start.note}</p>}
@@ -204,13 +212,17 @@ export default function DownSheetScanner({fleet,currentEntries,defaultShift,onCl
       const unsure=row.confidence<LOW_CONFIDENCE;
       return <article className={`scan-row ${row.fleetMatch}${unsure?" unsure":""}`} key={row.key}>
        <label className="scan-select"><input type="checkbox" checked={row.selected} disabled={row.fleetMatch!=="matched"} onChange={event=>updateRow(row.key,{selected:event.target.checked})}/><span/></label>
-       <div className="scan-bus"><small>P{row.pageNumber} · {isMarginRow(row)?"MARGIN":"L"+row.lineNumber}</small><b>{row.busNumber||"NO BUS"}</b><em>{row.fleetMatch==="matched"?row.repeatedCount>1?`${row.repeatedCount} ROWS · MERGED`:"FLEET MATCH":row.fleetMatch==="duplicate"?"DUPLICATE FLEET NUMBER":"NOT IN FLEET"}</em>{unsure&&<u>CHECK THIS ROW &middot; {Math.round(row.confidence*100)}% SURE</u>}</div>
+       <div className="scan-bus"><small>P{row.pageNumber} · {isMarginRow(row)?"MARGIN":"L"+row.lineNumber}{isHandwrittenRow(row)?" · INK":""}</small><b>{row.busNumber||"NO BUS"}</b><em>{row.fleetMatch==="matched"?row.repeatedCount>1?`${row.repeatedCount} SCANNED ROWS`:"FLEET MATCH":row.fleetMatch==="duplicate"?"DUPLICATE FLEET NUMBER":"NOT IN FLEET"}</em>{unsure&&<u>CHECK THIS ROW &middot; {Math.round(row.confidence*100)}% SURE</u>}</div>
        <label className="scan-reason">REASON<input value={row.reason} onChange={event=>updateRow(row.key,{reason:event.target.value})}/>{row.reviewNote&&<small>{row.reviewNote}</small>}</label>
        <label>CATEGORY<select value={row.category in REPAIR_OPTIONS?row.category:"Miscellaneous"} onChange={event=>updateRow(row.key,{category:event.target.value,repair:REPAIR_OPTIONS[event.target.value][0]})}>{Object.keys(REPAIR_OPTIONS).map(category=><option value={category} key={category}>{repairCategoryLabel(category)}</option>)}</select></label>
        <label>REPAIR<select value={repairs.includes(row.repair)?row.repair:repairs[0]} onChange={event=>updateRow(row.key,{repair:event.target.value})}>{repairs.map(repair=><option key={repair}>{repair}</option>)}</select></label>
        <label>MECHANIC / VENDOR<input value={row.assignedTo} onChange={event=>updateRow(row.key,{assignedTo:event.target.value})}/></label>
        <p className={"scan-band group-"+band}>GOES TO <b>{downSheetGroupLabel(band)}</b></p>
       </article>})}</div>
+     {mergedPreviews.length>0&&<section className="scan-merged-summary" aria-label="Merged bus preview">
+      <b>MERGED BUS PREVIEW</b>
+      {mergedPreviews.map(record=><p className="scan-merged-result" key={record.busId}><b>BUS {record.busNumber} · MERGED PRIMARY · {repairCategoryLabel(record.category)} — {record.repair}</b><span>{record.reason}</span><small>{selectedCountByBus.get(record.busId)} selected rows</small></p>)}
+     </section>}
      <section className="scan-replacement" aria-label="Buses coming off the Down Sheet">
       <header><span><b>AUTHORITATIVE REPLACEMENT</b><small>The reviewed photo becomes the current Down Sheet.</small></span><strong>{comingOff.length} COMING OFF</strong></header>
       {comingOff.length?<><p>These buses are on the current Down Sheet but absent from the reviewed photo. They will come off when you approve the import. Their saved defects and physical locations remain.</p><div>{comingOff.map(entry=><span key={entry.busId}><b>BUS {entry.busNumber}</b><small>{entry.section||"Down Sheet entry"}</small></span>)}</div></>:<p>No current Down Sheet buses are missing from the reviewed photo.</p>}

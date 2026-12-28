@@ -70,7 +70,13 @@ type Needle=CatalogPick&{needle:string};
    is not in the list any more. The app already knows the translation and has
    for years, in the same rename table that reads a stored record back, so it
    is asked rather than copied: one place decides what MDT Screen means. */
-const SHOP_ALIASES:[string,string,string][]=[["mdt screen","Tech Services","MDT Screen"]];
+const SHOP_ALIASES:[string,string,string][]=[
+ ["mdt screen","Tech Services","MDT Screen"],
+ ["no power to cameras","Tech Services","Signs, Cameras and Other - Camera / DVR system"],
+ ["dvr is bad","Tech Services","Signs, Cameras and Other - Camera / DVR system"],
+ ["farebox won t close","Tech Services","Farebox - Other farebox defect"],
+ ["brakes grinding","Brakes","Other brake repair"],
+];
 
 const NEEDLES:Needle[]=[
  ...Object.entries(REPAIR_OPTIONS).flatMap(([category,repairs])=>
