@@ -4,8 +4,8 @@ Updated: 2026-12-28
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 234 (application release 243, Down Sheet scanner)
-Live feature checkpoint: commit 0c474ea82c07c4c48da3efd3810501f7a7f12384
+Live release: Sites Version 235 (application release 243, incremental further-diagnosis tag)
+Live feature checkpoint: commit 0405d9a9cc504e3d727bb9c9cbfe8306e7d31d3c
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 235 / application 243 (incremental) adds an independent optional Further diagnosis required checkbox directly below Additional Details in the Defect Log editor. It displays an amber tag in expanded details, Compact, Focus and filtered sharing previews; Share Page renders an amber badge and text shares use an orange dot. Explicit clearing, local save, cloud detail serialization, legacy transfer omission, and duplicate folding preserve the per-defect flag. Save & Add Another begins with the checkbox off. No notes, status, availability, production records, runtime settings, or permissions were changed by publication.
+
+[PR #97](https://github.com/curtistheconqueror/bus-tracker/pull/97), tested head `dac64e801f21c93b0f82f8224f4b569305a767a3`, merged `6313cf50cd8aa16564188a9a23d81a3b098568e6`, exact tree `a6788ccbb8271dcdbb1dfd1012a493cee4f9b549`. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/52230688563) passed 565 tests with zero failures or skips, including phone-sized real editor save, reopen, uncheck, no carry into the next defect, amber computed color and synthetic share/sync checks. Real cross-device concurrent writes on legacy clients and physical iPhone interaction were not tested. Live map, Defect Log, Fixed Repairs, Down Sheet and Recent Defects returned HTTP 200; the relevant live JS and CSS byte-match the tested build.
+
+Deployment `appgdep_6b31f23e98f88191a5b40c2a575058a8` succeeded 2026-12-28 05:23:16.645619 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_eb7429b9dd2481919988e44027c10e9d`, exact source `0405d9a9cc504e3d727bb9c9cbfe8306e7d31d3c`. Immediate rollback: Sites 234 / application 243, source `0c474ea82c07c4c48da3efd3810501f7a7f12384`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_7569f6325eac8191a83363c84095b4f4`.
+
+### Previous publication — Sites 234 / application 243
 
 Sites 234 / application 243 preserves handwritten and repeated bus entries from Down Sheet photo scans. The review keeps each distinct selected physical occurrence as its own repair card, prioritizes handwritten fault text in the combined reason, retains existing repair card identity/progress, and avoids duplicate cards on an identical repeated scan. The selected-only merged preview sits below the review rows so checkbox toggles no longer move other rows or the Import action. No model-provider, fleet-record, cloud-sync, or permission changes were made during publication.
 

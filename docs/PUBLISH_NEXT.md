@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 243 is live as Sites Version 234 (Down Sheet scanner),
-deployed 2026-12-28 04:21:04.358118 UTC from 0c474ea82c07c4c48da3efd3810501f7a7f12384.
+**STATUS: NONE PENDING.** Application release 243 is live as Sites Version 235 (incremental further-diagnosis tag),
+deployed 2026-12-28 05:23:16.645619 UTC from 0405d9a9cc504e3d727bb9c9cbfe8306e7d31d3c.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is Sites 233 / application 242 at `3eab6869824a8cdf782189a756ec919c53a37aef`.
+Previous-live rollback is Sites 234 / application 243 at `0c474ea82c07c4c48da3efd3810501f7a7f12384`.
 Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-234--application-243---2026-12-28).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-235--application-243---2026-12-28).
 
 ## Remaining device checks
+
+On a physical phone in isolated synthetic data, check Further diagnosis required below Additional Details. Save, reopen and clear; check amber Focus/Share Page tag, orange plain-text marker, and no carry into Save & Add Another. No actual maintenance records should be modified for QA.
 
 On an isolated device, review a synthetic sheet with repeated printed and handwritten bus rows. Verify the merged preview appears only when multiple occurrences are checked and does not move selection targets. Review original wording and uncertain digits before importing; never replace the actual Down Sheet for QA.
 
