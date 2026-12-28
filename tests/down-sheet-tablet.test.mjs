@@ -64,7 +64,7 @@ test("Chromium: the real Down Sheet replaces navigation only on tablets, without
     const asset=await readFile(new URL("../dist/client"+path,import.meta.url));
     res.setHeader("Content-Type",path.endsWith(".css")?"text/css":"text/javascript");
     res.end(asset);
-   }else if(path==="/down-sheet"||path==="/defect-log"){
+   }else if(path==="/down-sheet"||path==="/defect-log"||path==="/recent-defects"){
     const response=await render(path);
     res.writeHead(response.status,{
      "Content-Type":"text/html",
@@ -362,6 +362,53 @@ test("Chromium: the real Down Sheet replaces navigation only on tablets, without
   assert.equal(await evalPage(visible(panel)),true);
   assert.deepEqual(await evalPage(`[...document.querySelectorAll("${panel} a")].map(a=>a.getAttribute("href"))`),TRACKER_PAGES.filter(page=>page.href!=="/lists").map(page=>page.href));
   assert.equal(await evalPage(visible(".down-header-pair button[aria-label]")),false);
+  // Native local operator setup, review, save and reload on a phone-sized screen.
+  await viewport(390,844,true);
+  await call("Page.navigate",{url:origin+"/recent-defects"});
+  await wait(visible(".op-account-form"));
+  const typeInput=async(selector,value)=>evalPage(`{const el=document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event("input",{bubbles:true}));}`);
+  const clickText=async(label)=>evalPage(`[...document.querySelectorAll(".op-workspace button")].find(b=>b.textContent.trim()===${JSON.stringify(label)}).click()`);
+  await typeInput(".op-account-form input","Synthetic driver");
+  await click(".op-account-form button[type=submit]");
+  await wait(visible(".op-report-actions"));
+  await clickText("+ Describe a problem");
+  await typeInput(".op-form input[inputmode=numeric]","99005");
+  const selectCategory=async value=>evalPage(`{const el=document.querySelector(".op-form select");el.value=${JSON.stringify(value)};el.dispatchEvent(new Event("change",{bubbles:true}));}`);
+  assert.equal(await evalPage("document.querySelector('.op-form select').options[1].textContent"),"Burning smell / smoke");
+  await selectCategory("burning-smoke");
+  await wait(`document.querySelector(".op-form").innerText.includes("Visible smoke")`);
+  assert.match(await evalPage("document.querySelector('.op-form').innerText"),/notify dispatch.*do not investigate/s);
+  await clickText("Visible smoke");
+  assert.match(await evalPage("document.querySelector('.op-form').innerText"),/From what area\?/);
+  assert.doesNotMatch(await evalPage("document.querySelector('.op-form').innerText"),/What did it smell like/);
+  await clickText("Review report");
+  await wait(visible(".op-error"));
+  assert.match(await evalPage("document.querySelector('.op-error').textContent"),/Not sure/);
+  await clickText("Rear of bus / engine area");
+  await clickText("Black");
+  await clickText("Burning smell and smoke");
+  assert.doesNotMatch(await evalPage("document.querySelector('.op-form [aria-pressed=true][type=button]')?.textContent||''"),/Black|Rear of bus/);
+  assert.equal(await evalPage(`[...document.querySelectorAll(".op-options button[aria-pressed=true]")].length`),1);
+  await clickText("Overhead vents");
+  await clickText("Burning plastic / electrical smell");
+  await clickText("White / gray");
+  await clickText("Review report");
+  await wait(visible(".op-review"));
+  const reviewText=await evalPage("document.querySelector('.op-review').innerText");
+  assert.match(reviewText,/Burning smell and smoke/);
+  assert.match(reviewText,/Area: Overhead vents/);
+  assert.match(reviewText,/Smell: Burning plastic \/ electrical smell/);
+  assert.match(reviewText,/Smoke color: White \/ gray/);
+  await click(".op-confirm input");
+  await clickText("Save report");
+  await wait(`document.querySelector(".op-record")?.innerText.includes("Area: Overhead vents")`);
+  assert.equal(await evalPage(visible(".op-fixed-button")),false);
+  await call("Page.navigate",{url:origin+"/recent-defects"});
+  await wait(`document.querySelector(".op-record")?.innerText.includes("Smoke color: White / gray")`);
+  assert.match(await evalPage("document.querySelector('.op-record').innerText"),/Burning smell and smoke/);
+  await evalPage(`Object.defineProperty(navigator,"share",{configurable:true,value:async payload=>{window.operatorSharedText=payload.text}})`);
+  await clickText("Share report");
+  assert.match(await evalPage("window.operatorSharedText"),/Bus 99005.*Area: Overhead vents.*Smoke color: White \/ gray/s);
  }finally{
   socket?.close();
   browser.kill();
