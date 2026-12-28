@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createLocalOperatorClient,canonicalLocalDraft,prepareLocalSubmission,sameLocalSubmission,matchesLocalImageType,OPERATOR_LOCAL_DB,OPERATOR_LOCAL_VERSION} from '../src/lib/operator-reporting/local-client.ts';
-import {freshDraft,MAX_PHOTO_BYTES,canConfirmParkedFix,visibleReports,DEFAULT_OPERATOR_SETTINGS} from '../src/lib/operator-reporting/model.ts';
+import {freshDraft,MAX_PHOTO_BYTES,operatorReportSymptom,operatorReportAnswers,canConfirmParkedFix,visibleReports,DEFAULT_OPERATOR_SETTINGS} from '../src/lib/operator-reporting/model.ts';
 const profileId='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000002',requestId='20000000-0000-4000-8000-000000000001';
 const epoch=Date.parse('2026-12-25T02:05:00.000Z');
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRhoAAAAASUVORK5CYII=','base64');
@@ -118,4 +118,37 @@ test('dispatcher cannot mark an operator observation fixed',async()=>{
  await client.submitReport(profileId,{...freshDraft("guided"),busNumber:"17501",category:"exterior",symptom:"Exterior light"},requestId);
  await assert.rejects(client.confirmParkedFix(profileId,requestId,true),{code:"not_operator"});
  client.close();
+});
+
+test('burning smell and smoke reports retain location and direct observations; older sensory reports still reload',async()=>{
+ const factory=fakeFactory(),client=createLocalOperatorClient({factory,clock:()=>epoch,newId:()=>profileId});
+ await client.createProfile("Test operator","operator");
+ const legacy={...freshDraft("guided"),busNumber:"99001",category:"sensory",symptom:"Burning or unusual smell",answers:["Rear"]};
+ const legacySmoke={...legacy,symptom:"Smoke"};
+ await client.submitReport(profileId,legacy,requestId);
+ await client.submitReport(profileId,legacySmoke,"20000000-0000-4000-8000-000000000002");
+ const burning={...freshDraft("guided"),busNumber:"99001",category:"burning-smoke",symptom:"Burning smell and smoke",answers:["Area: Rear passenger area","Smell: Burning rubber","Smoke color: White / gray"]};
+ const id="20000000-0000-4000-8000-000000000003";
+ assert.throws(()=>canonicalLocalDraft({...burning,answers:[]},0),/Not sure/);
+ assert.throws(()=>canonicalLocalDraft({...burning,answers:[...burning.answers,"Area: Front passenger area"]},0),/Not sure/);
+ assert.throws(()=>canonicalLocalDraft({...burning,symptom:"Visible smoke"},0),/Review the smell/);
+ assert.throws(()=>canonicalLocalDraft({...burning,answers:["Area: Not sure","Smoke color: Invalid"]},0),/Review the smell/);
+ assert.equal(canonicalLocalDraft({...burning,answers:["Area: Not sure"]},0).answers.at(-1),"Area: Not sure");
+ const saved=await client.submitReport(profileId,burning,id);
+ assert.equal(saved.category,"sensory");
+ assert.equal(saved.symptom,"Smoke");
+ assert.deepEqual(saved.answers,["Observation: Burning smell and smoke",...burning.answers]);
+ assert.equal(operatorReportSymptom(saved),burning.symptom);
+ assert.deepEqual(operatorReportAnswers(saved),burning.answers);
+ assert.deepEqual(await client.submitReport(profileId,burning,id),saved);
+ assert.equal(canConfirmParkedFix(saved),false);
+ await assert.rejects(client.confirmParkedFix(profileId,id,true),{code:"not_parked_check"});
+ client.close();
+ const reloaded=createLocalOperatorClient({factory,clock:()=>epoch});
+ const reports=await reloaded.listReports(profileId);
+ assert.equal(reports.length,3);
+ assert.deepEqual(reports.find(r=>r.id===id),saved);
+ assert.equal(reports.find(r=>r.id===requestId).symptom,legacy.symptom);
+ assert.equal(reports.find(r=>r.id==="20000000-0000-4000-8000-000000000002").symptom,"Smoke");
+ reloaded.close();
 });

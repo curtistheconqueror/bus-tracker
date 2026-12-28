@@ -4,6 +4,7 @@
 import type {DamageMark} from "../defects/bodywork-location.ts";
 import {CLIMATE_SYMPTOMS,climateAnswersProblem} from "./climate.ts";
 import {INTERLOCK_SYMPTOMS,interlockAnswersProblem} from "./interlock.ts";
+import {SMOKE_SYMPTOMS,smokeAnswersProblem,hasVisibleSmoke} from "./burning-smoke.ts";
 
 export type ReportSource = "guided" | "damage" | "card";
 export type CardType = "pretrip" | "ibs";
@@ -18,10 +19,11 @@ export const CARD_TYPES = {
  ibs:{label:"IBS inspection report",hint:"Checked items indicate problems. Confirm marked rows and comments."},
 } as const;
 export const SYMPTOMS = [
+ {id:"burning-smoke",label:"Burning smell / smoke",options:SMOKE_SYMPTOMS,question:"From what area?",answers:[]},
  {id:"driving",label:"Jerks, shakes or loses power",options:["Jerking / hesitation","Slow acceleration","Shaking / vibration","Loses power"],question:"When does it happen?",answers:["Accelerating","Braking","Turning","Idling","At cruising speed"]},
  {id:"shutdown",label:"Bus shuts down or won't start",options:["Shut down while driving","Shut down while stopped","Will not start","Starts then shuts down"],question:"What did you notice?",answers:["Warning light","Engine sounded unusual","Lost electrical power","Happened more than once"]},
  {id:"brakes",label:"Braking or steering",options:["Pulls left","Pulls right","Jerks when braking","Brakes feel weak or unusual","Steering feels difficult"],question:"When does it happen?",answers:["Light braking","Hard braking","Turning","Driving straight"]},
- {id:"sensory",label:"Noise, smell or leak",options:["Unusual noise","Burning or unusual smell","Fluid on the ground","Smoke"],question:"Where did you notice it?",answers:["Front","Middle","Rear","Inside","Outside"]},
+ {id:"sensory",label:"Noise, other smell or leak",options:["Unusual noise","Unusual smell (not burning)","Burning or unusual smell","Fluid on the ground","Smoke"],question:"Where did you notice it?",answers:["Front","Middle","Rear","Inside","Outside"]},
  {id:"lights",label:"Warning light or message",options:["Stop engine","Check engine","Low air","ABS / brakes","Other warning"],question:"What was it doing?",answers:["Red light","Yellow light","Flashing / beeping","Stays on"]},
  {id:"doors",label:"Doors, ramp or accessibility",options:["Door won't open","Door won't close","Ramp won't deploy","Ramp won't stow","Kneeler / wheelchair restraint"],question:"Where?",answers:["Front door","Rear door","Ramp","Other"]},
  {id:"interlock",label:"Bus won’t move / door safety (interlocks)",options:INTERLOCK_SYMPTOMS,question:"What happened?",answers:[]},
@@ -38,6 +40,33 @@ export function freshDraft(source:ReportSource):ReportDraft{
  return {busNumber:"",source,category:source==="damage"?"exterior":"",symptom:"",answers:[],details:"",damageMarks:[],cardType:source==="card"?"pretrip":null};
 }
 export function matchingCategory(id:string){return SYMPTOMS.find(item=>item.id===id)}
+/* The old sensory strings are still valid for stored reports: readReport
+   validates the original payload. Hide only their choices in the new form. */
+export function selectableOperatorSymptoms(group:typeof SYMPTOMS[number]):readonly string[]{
+ return group.id==="sensory"?group.options.filter(value=>value!=="Burning or unusual smell"&&value!=="Smoke"):group.options;
+}
+/* Older installed versions validate the saved category and symptom on each
+   read. Encode the new guided choices into the already-supported sensory
+   record, with precise observation wording in the existing answer array.
+   A cached old client still displays the observations instead of rejecting
+   the entire device's report list. */
+const OBSERVATION_PREFIX="Observation: ";
+function compatibleSensorySymptom(symptom:string){return hasVisibleSmoke(symptom)?"Smoke":"Burning or unusual smell"}
+export function storedOperatorDraft(draft:ReportDraft):ReportDraft{
+ if(draft.category==="burning-smoke")return {...draft,category:"sensory",symptom:compatibleSensorySymptom(draft.symptom),answers:[OBSERVATION_PREFIX+draft.symptom,...draft.answers]};
+ if(draft.category==="sensory"&&draft.symptom==="Unusual smell (not burning)")return {...draft,symptom:"Burning or unusual smell",answers:[OBSERVATION_PREFIX+draft.symptom,...draft.answers]};
+ return draft;
+}
+export function operatorReportSymptom(report:Pick<ReportDraft,"category"|"symptom"|"answers">):string{
+ if(report.category!=="sensory")return report.symptom;
+ const marker=report.answers.find(a=>a.startsWith(OBSERVATION_PREFIX))?.slice(OBSERVATION_PREFIX.length);
+ if(marker&&(SMOKE_SYMPTOMS.some(s=>s===marker)||marker==="Unusual smell (not burning)")&&compatibleSensorySymptom(marker)===report.symptom)return marker;
+ return report.symptom;
+}
+export function operatorReportAnswers(report:Pick<ReportDraft,"category"|"symptom"|"answers">):string[]{
+ const label=operatorReportSymptom(report);
+ return label!==report.symptom?report.answers.filter(a=>a!==OBSERVATION_PREFIX+label):report.answers;
+}
 /** FleetStep's fleet numbers are text: four or five digits at this property.
  * Never pad, coerce to a number, strip internal characters, or truncate a paste.
  */
@@ -57,6 +86,10 @@ export function validateDraft(draft:ReportDraft,photoCount:number):string|null{
  if(!operatorBusNumber(draft.busNumber))return "Enter the four- or five-digit bus number.";
  const group=matchingCategory(draft.category);
  if(!group||!group.options.some(item=>item===draft.symptom))return "Choose what happened.";
+ const observation=operatorReportSymptom(draft);
+ if(draft.category==="burning-smoke"||(draft.category==="sensory"&&SMOKE_SYMPTOMS.some(item=>item===observation)&&observation!==draft.symptom)){
+  const problem=smokeAnswersProblem(operatorReportAnswers(draft),observation);if(problem)return problem;
+ }
  if(draft.category==="interlock"){const problem=interlockAnswersProblem(draft.answers);if(problem)return problem;}
  if(draft.category==="climate"){const problem=climateAnswersProblem(draft.answers);if(problem)return problem;}
  if(draft.symptom==="Other symptom"&&!draft.details.trim())return "Describe what happened.";

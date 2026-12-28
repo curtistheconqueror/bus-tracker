@@ -2,7 +2,7 @@
  * Shop Cloud records, network calls, or automatic record deletion.
  * IndexedDB transactions atomically store a report and its image evidence.
  */
-import {DEFAULT_OPERATOR_SETTINGS,MAX_CARD_PHOTOS,canConfirmParkedFix,reportIsRecent,matchingCategory,operatorBusNumber,validateDraft,validatePhoto,visibleReports,type OperatorReport,type ReportDraft} from "./model.ts";
+import {DEFAULT_OPERATOR_SETTINGS,MAX_CARD_PHOTOS,canConfirmParkedFix,reportIsRecent,matchingCategory,operatorBusNumber,storedOperatorDraft,validateDraft,validatePhoto,visibleReports,type OperatorReport,type ReportDraft} from "./model.ts";
 import {MAX_DAMAGE_MARKS,readDamageMarks,exactDamageMark,type DamageMark} from "../defects/bodywork-location.ts";
 
 export const OPERATOR_LOCAL_DB="fleetstep-operator-device-local-v1";
@@ -70,7 +70,7 @@ export function canonicalLocalDraft(draft:ReportDraft,photoCount:number):ReportD
  const marks=canonicalMarks(draft.damageMarks);if(marks===null||((draft.source==="damage"||marks.length>0)&&draft.category!=="exterior"))return fail("Review the damage map before saving.","invalid_report");
  const group=matchingCategory(draft.category);if(!group)return fail("Choose what happened.","invalid_report");
  const p=validateDraft(draft,photoCount);if(p)return fail(p,"invalid_report");
- return {busNumber:operatorBusNumber(draft.busNumber)!,category:group.id,source:draft.source,symptom:draft.symptom,answers:[...draft.answers],details:draft.details,damageMarks:marks,cardType:draft.cardType};
+ return storedOperatorDraft({busNumber:operatorBusNumber(draft.busNumber)!,category:group.id,source:draft.source,symptom:draft.symptom,answers:[...draft.answers],details:draft.details,damageMarks:marks,cardType:draft.cardType});
 }
 function photoMeta(raw:unknown):PhotoMeta{
  const r=record(raw);if(typeof r.type!=="string"||typeof r.size!=="number"||!Number.isInteger(r.size)||validatePhoto({type:r.type,size:r.size})!==null||r.type!==r.type.toLowerCase()||typeof r.digest!=="string"||!SHA.test(r.digest))return corrupt();return {type:r.type,size:r.size,digest:r.digest};
