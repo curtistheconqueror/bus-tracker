@@ -1,4 +1,4 @@
-import {defectLabel,type StructuredDefect} from "./repair-catalog.ts";
+import {defectLabel,FURTHER_DIAGNOSIS_LABEL,requiresFurtherDiagnosis,type StructuredDefect} from "./repair-catalog.ts";
 import {defectPartsText,normalizeDefectParts} from "./defect-parts.ts";
 /* The same words the card on screen uses, because a shared list that says
    "offsite-3" reads as a typo to somebody who does not have the app open.
@@ -96,6 +96,7 @@ export function fixedShareText(repairs:FixedShareRepair[],window:string,stamp:st
   return [
    index+1+". "+repairHeading(repair),
    "   "+defectLabel(repair.defect),
+   ...(requiresFurtherDiagnosis(repair.defect)?["   🟠 "+FURTHER_DIAGNOSIS_LABEL]:[]),
    /* EVERY LINE INDENTED, not just the first. `actionTaken` is a free-text
       textarea and goes in raw; indenting only the first line let a note
       containing its own numbered list mint a convincing entry. Measured by a
@@ -135,6 +136,7 @@ export function fixedShareHtml(repairs:FixedShareRepair[],window:string,stamp:st
   const meta=repairMeta(repair);
   return "<article><header><span class=\"i\">"+(index+1)+"</span>"+
    "<span class=\"d\">"+escapeHtml(defectLabel(repair.defect))+"</span></header>"+
+   (requiresFurtherDiagnosis(repair.defect)?"<p class=\"diagnosis-tag\">"+FURTHER_DIAGNOSIS_LABEL+"</p>":"")+
    "<p class=\"b\">"+escapeHtml(repairHeading(repair))+"</p>"+
    "<p class=\"f\">"+escapeHtml(String(repair.defect.actionTaken||"").trim()||NO_DETAILS)+"</p>"+
    (meta?"<p class=\"t\">"+escapeHtml(meta)+"</p>":"")+"</article>";
@@ -156,6 +158,7 @@ export function fixedShareHtml(repairs:FixedShareRepair[],window:string,stamp:st
   ".d{font-size:16px;font-weight:600}"+
   ".b{margin:0 0 4px;font-size:12px;font-weight:800;letter-spacing:.6px;color:#0b47a1}"+
   ".f{margin:0;font-size:14px}"+
+  ".diagnosis-tag{display:table;margin:4px 0;padding:3px 7px;border:1px solid #d6a159;border-radius:5px;background:#fff1d6;color:#864600;font-size:13px;font-weight:800}"+
   ".t{margin:4px 0 0;font-size:11px;color:#5b6883}"+
   ".empty{background:#fff;border-radius:8px;padding:16px;text-align:center;color:#5b6883}"+
   "footer{margin-top:16px;font-size:11px;color:#5b6883;text-align:center}"+

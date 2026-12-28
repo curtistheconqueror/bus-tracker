@@ -375,7 +375,11 @@ export function saveDefectLogRecord(
  const changed=location!==(prior?recordedDamageLocation(prior):"")||before.length!==marks.length||before.some((mark,i)=>!exactDamageMark(mark,marks[i]));
  const damageMapEditedAt=changed?nextDamageMapRevision(revision,now):revision||undefined;
  if(changed&&!damageMapEditedAt)return {fleet,downEntries,error:"damage-map-revision-unavailable" as const};
- const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),createdAt:isServiceHandoff(incoming)?prior?.createdAt||now:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
+ // An untouched checkbox in an older/open draft must not overwrite a newer
+ // tag. A deliberate false is different from an absent field on a legacy record.
+ const diagnosisFlag=original?.id===incoming.id&&original.furtherDiagnosisRequired===incoming.furtherDiagnosisRequired
+  ?prior?.furtherDiagnosisRequired:typeof incoming.furtherDiagnosisRequired==="boolean"?incoming.furtherDiagnosisRequired:prior?.furtherDiagnosisRequired;
+ const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,furtherDiagnosisRequired:diagnosisFlag,damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),createdAt:isServiceHandoff(incoming)?prior?.createdAt||now:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
  const defects=existing?current.map(item=>item.id===defect.id?defect:item):[...current,defect];
  const existingDown=downEntries.find(entry=>entry.defectId===defect.id);
  let nextDown=downEntries;

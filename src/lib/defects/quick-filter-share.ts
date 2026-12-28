@@ -1,4 +1,4 @@
-import {defectLabel} from "./repair-catalog.ts";
+import {defectLabel,FURTHER_DIAGNOSIS_LABEL,requiresFurtherDiagnosis} from "./repair-catalog.ts";
 /* One string for whose garage this is — it was typed into four share modules. */
 import {SITE_ORGANIZATION,SITE_ORGANIZATION_CAPS} from "../settings/site-identity.ts";
 import {quickFilterDefects,quickFilterFallbackLabel,type QuickFilterBus,type QuickFilterKey} from "./quick-filters.ts";
@@ -140,16 +140,16 @@ export function quickFilterOptionsForBus(busId:string,options:QuickFilterShareOp
 function defectLines(bus:QuickFilterShareBus,key:QuickFilterKey,options:QuickFilterShareOptions={}){
  options=quickFilterOptionsForBus(bus.id,options);
  const defects=quickFilterDefects(bus,key,options.now||new Date().toISOString(),{maxAgeMinutes:options.maxAgeMinutes??null,initials:options.initials||""});
- if(!defects.length)return [quickFilterFallbackLabel(key)];
- const seen=new Set<string>(),lines:string[]=[];
+ const lines=new Map<string,{line:string;diagnosis:boolean}>();
  for(const defect of defects){
   const line=defectLabel(defect).trim();
+  if(!line)continue;
   const fingerprint=line.toLowerCase().replace(/\s+/g," ");
-  if(!line||seen.has(fingerprint))continue;
-  seen.add(fingerprint);
-  lines.push(line);
+  const previous=lines.get(fingerprint);
+  // Preserve the tag if identical share wording has more than one record.
+  lines.set(fingerprint,{line:previous?.line||line,diagnosis:Boolean(previous?.diagnosis||requiresFurtherDiagnosis(defect))});
  }
- return lines.length?lines:[quickFilterFallbackLabel(key)];
+ return lines.size?[...lines.values()]:[{line:quickFilterFallbackLabel(key),diagnosis:false}];
 }
 
 /* Plain text, for pasting into a message.
@@ -162,7 +162,7 @@ export function quickFilterShareText(label:string,buses:QuickFilterShareBus[],ke
  if(!buses.length)return heading+"\n\nNo buses currently match this filter.";
  return [heading,...buses.map(bus=>{
   const area=shareAreaLabel(bus.l);
-  return ["Bus "+bus.n+(area?"  ·  "+area:"")+(options.addedBusIds?.has(bus.id)?"  ·  Added (all dates)":""),...defectLines(bus,key,options).map(line=>"   "+line)].join("\n");
+  return ["Bus "+bus.n+(area?"  ·  "+area:"")+(options.addedBusIds?.has(bus.id)?"  ·  Added (all dates)":""),...defectLines(bus,key,options).map(({line,diagnosis})=>"   "+line+(diagnosis?" — 🟠 "+FURTHER_DIAGNOSIS_LABEL:""))].join("\n");
  })].join("\n\n");
 }
 
@@ -182,7 +182,7 @@ function escapeHtml(value:string){
 export function quickFilterShareHtml(label:string,buses:QuickFilterShareBus[],key:QuickFilterKey,stamp:string,options:QuickFilterShareOptions={}){
  const cards=buses.length?buses.map(bus=>{
   const area=shareAreaLabel(bus.l);
-  const lines=defectLines(bus,key,options).map(line=>"<li>"+escapeHtml(line)+"</li>").join("");
+  const lines=defectLines(bus,key,options).map(({line,diagnosis})=>"<li>"+escapeHtml(line)+(diagnosis?" <span class=\"diagnosis-tag\">"+FURTHER_DIAGNOSIS_LABEL+"</span>":"")+"</li>").join("");
   return "<article><header><span class=\"n\">"+escapeHtml(bus.n)+"</span>"+
    (area?"<span class=\"a\">"+escapeHtml(area)+"</span>":"")+(options.addedBusIds?.has(bus.id)?"<span class=\"a\">Added (all dates)</span>":"")+"</header><ul>"+lines+"</ul></article>";
  }).join(""):"<p class=\"empty\">No buses currently match this filter.</p>";
@@ -200,6 +200,7 @@ export function quickFilterShareHtml(label:string,buses:QuickFilterShareBus[],ke
   ".n{font-size:22px;font-weight:800;color:#0b47a1}"+
   ".a{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#5b6883}"+
   "ul{margin:0;padding-left:18px}li{margin:3px 0}"+
+  ".diagnosis-tag{display: inline-block;padding:3px 7px;border:1px solid #d6a159;border-radius:5px;background:#fff1d6;color:#864600;font-size:13px;font-weight:800}"+
   ".empty{background:#fff;border-radius:8px;padding:16px;text-align:center;color:#5b6883}"+
   "footer{margin-top:16px;font-size:11px;color:#5b6883;text-align:center}"+
   "</style></head><body><header class=\"top\"><small>"+SITE_ORGANIZATION_CAPS+" · DEFECT LOG</small>"+

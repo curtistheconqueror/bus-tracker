@@ -253,6 +253,38 @@ test("Chromium: the real Down Sheet replaces navigation only on tablets, without
   await openPage("/defect-log");
   assert.equal(await evalPage(visible(pages)),false);
   assert.equal(await evalPage(visible(".defect-log-app nav[data-tracker-nav]")),true);
+  // The actual mobile defect editor, not a standalone checkbox fixture.
+  // Only synthetic local records; no shared data or cloud calls.
+  await viewport(390,844,true);
+  const diagnosisNow=new Date().toISOString();
+  const diagnosisFleet=serializeFleetPayload([{id:"qa-diagnosis-bus",n:"99003",s:"defect",l:"bay-12",defects:[{id:"qa-diagnosis",category:"Brakes",issue:"Other brake repair",details:"Intermittent noise",state:"open",operability:"service",source:"defect-log",createdAt:diagnosisNow,updatedAt:diagnosisNow}]}]);
+  await evalPage(`localStorage.setItem("pace-board-v1",${JSON.stringify(diagnosisFleet)})`);
+  await call("Page.navigate",{url:origin+"/defect-log"});
+  await wait(`document.querySelector(".log-group-header")?.innerText.includes("Brakes")`);
+  await click(".log-group-header");
+  await wait(visible(".grouped-defect-main"));
+  await click(".grouped-defect-main");
+  const check=".further-diagnosis-check input",tag=".grouped-defect-main .further-diagnosis-tag";
+  await wait(visible(check));
+  assert.equal(await evalPage(`document.querySelector("${check}").checked`),false);
+  const bounds=await evalPage(`{const label=document.querySelector(".further-diagnosis-check"); const r=label.getBoundingClientRect();({height:r.height,after:label.previousElementSibling.classList.contains("description-label"),before:label.nextElementSibling.classList.contains("work-state-picker")})}`);
+  assert.ok(bounds.after&&bounds.before&&bounds.height>=44&&bounds.height<64,JSON.stringify(bounds));
+  await click(check);
+  await wait(`document.querySelector("${check}").checked`);
+  await click(".log-editor-actions .save-log");
+  await wait("!document.querySelector('.log-editor')");
+  await wait(`JSON.parse(localStorage.getItem('pace-board-v1')).buses.find(b=>b.id==='qa-diagnosis-bus')?.defects[0].furtherDiagnosisRequired===true`);
+  if(!await evalPage(visible(".grouped-defect-main")))await click(".log-group-header");
+  await wait(visible(tag));
+  assert.equal(await evalPage(`getComputedStyle(document.querySelector("${tag}")).color`),"rgb(134, 70, 0)");
+  await click(".grouped-defect-main");
+  await wait(`document.querySelector("${check}")?.checked`);
+  await click(check);
+  await wait(`!document.querySelector("${check}").checked`);
+  await click(".log-editor-actions .save-log");
+  await wait("!document.querySelector('.log-editor')");
+  await wait(`JSON.parse(localStorage.getItem('pace-board-v1')).buses.find(b=>b.id==='qa-diagnosis-bus')?.defects[0].furtherDiagnosisRequired===false`);
+  assert.equal(await evalPage(visible(tag)),false);
   await openPage();
   // A subsequent authoritative scan sees additional ink for an already
   // present bus. Exercise the real review/import UI against isolated storage.

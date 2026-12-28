@@ -86,6 +86,9 @@ export type StructuredDefect={
  category:string;
  issue:string;
  details:string;
+ /* A follow-up request, not a diagnosis, work state, or availability decision.
+    Explicit false preserves a deliberate clear through transfers. */
+ furtherDiagnosisRequired?:boolean;
  // Paired with a generated final Details line; older clients still see the location.
  damageLocation?:string;
  damageMark?:DamageMark;
@@ -1327,11 +1330,14 @@ export function normalizeDefects(value:unknown,legacyText="",identity="bus"):Str
      a number on its own has nothing to belong to and would sit in storage where
      no screen ever displays it. */
   const diagLight=hasDiagLightField(category)?normalizeDiagLight(defect.diagLight):undefined;
-  return {...defect,id:defect.id||identity+"-defect-"+index,category,issue,details:typeof defect.details==="string"?defect.details:defect.details==null?"":String(defect.details),operability:defect.operability==="down"?"down":"service",state,conditionNotDuplicated:Boolean(defect.conditionNotDuplicated),symptoms:normalizedSymptoms(defect.symptoms),...fluidsPatch(defect,category,issue),...reportAttemptsPatch(defect),quantity:typeof defect.quantity==="number"?defect.quantity:undefined,repairHours:normalizeRepairHours(defect.repairHours),diagnosticHours:normalizeRepairHours(defect.diagnosticHours),estimateHours:normalizeRepairHours(defect.estimateHours),workStates:normalizeWorkStates(defect.workStates),downSheetRecommendation:normalizeWorkStateStamp(defect.downSheetRecommendation),finding:normalizeFinding(defect.finding),diagLight:diagLight,alarmCode:diagLight?normalizeAlarmCode(defect.alarmCode)||undefined:undefined} as StructuredDefect;
+  return {...defect,id:defect.id||identity+"-defect-"+index,category,issue,details:typeof defect.details==="string"?defect.details:defect.details==null?"":String(defect.details),operability:defect.operability==="down"?"down":"service",state,furtherDiagnosisRequired:typeof defect.furtherDiagnosisRequired==="boolean"?defect.furtherDiagnosisRequired:undefined,conditionNotDuplicated:Boolean(defect.conditionNotDuplicated),symptoms:normalizedSymptoms(defect.symptoms),...fluidsPatch(defect,category,issue),...reportAttemptsPatch(defect),quantity:typeof defect.quantity==="number"?defect.quantity:undefined,repairHours:normalizeRepairHours(defect.repairHours),diagnosticHours:normalizeRepairHours(defect.diagnosticHours),estimateHours:normalizeRepairHours(defect.estimateHours),workStates:normalizeWorkStates(defect.workStates),downSheetRecommendation:normalizeWorkStateStamp(defect.downSheetRecommendation),finding:normalizeFinding(defect.finding),diagLight:diagLight,alarmCode:diagLight?normalizeAlarmCode(defect.alarmCode)||undefined:undefined} as StructuredDefect;
  });
  const legacy=legacyText.trim();
  return legacy?[{id:identity+"-legacy-defect",category:"Miscellaneous",issue:"Driver-reported defect",details:legacy,operability:"service",state:"open"}]:[];
 }
+
+export const FURTHER_DIAGNOSIS_LABEL="Further diagnosis required";
+export function requiresFurtherDiagnosis(defect:Pick<StructuredDefect,"furtherDiagnosisRequired">){return defect.furtherDiagnosisRequired===true}
 
 export function isUnresolved(defect:StructuredDefect){return defect.state!=="completed"}
 /* A bus genuinely held back from B12 without going on the Down Sheet, as
