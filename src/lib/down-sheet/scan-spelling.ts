@@ -94,3 +94,16 @@ export function knownMechanicNames(entries:{assignedTo?:string}[]):string[]{
   }
  return [...names];
 }
+
+/* Repair descriptions are evidence, not a spelling contest. The finite list
+   above is not a dictionary: valid words outside it (SEAT, TRACKING) were
+   changed to different mechanical meanings. Only observed OCR mistakes may
+   be corrected in the written reason; ambiguous words remain editable as
+   read. Mechanic names still use the shop-name vocabulary separately. */
+const REASON_OCR_FIXES:Record<string,string>={tiros:"tires",chian:"chain",presure:"pressure"};
+export function correctScannedReason(text:string):string{
+ return text.replace(/\b[A-Za-z]+\b/g,word=>{
+  const replacement=REASON_OCR_FIXES[word.toLowerCase()];
+  return replacement?matchCase(word,replacement):word;
+ }).replace(/\blowe(?=\s+radius\s+rod\b)/gi,word=>matchCase(word,"lower"));
+}

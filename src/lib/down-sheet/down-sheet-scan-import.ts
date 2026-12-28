@@ -1,5 +1,5 @@
 import {DOWN_SHEET_INSPECTION_PATTERN,DOWN_SHEET_OFF_PROPERTY_PATTERN,DOWN_SHEET_VENDORS,downSheetScheduledOnly,isDownSheetReasonPlaceholder} from "./down-sheet-view.ts";
-import {correctScannedText} from "./scan-spelling.ts";
+import {correctScannedReason,correctScannedText} from "./scan-spelling.ts";
 import {reconcileScannedRepair} from "./scan-catalog-match.ts";
 import {perBusReason,printedLineConflicts} from "./scan-multi-bus.ts";
 
@@ -20,6 +20,7 @@ export type ScannedDownSheetRow={
  operationalStatus:string;
  confidence:number;
  reviewNote:string;
+ writing?:"printed"|"handwritten"|"uncertain";
 };
 
 export type ReviewedScanRow=ScannedDownSheetRow&{
@@ -30,6 +31,7 @@ export type ReviewedScanRow=ScannedDownSheetRow&{
  repeatedCount:number;
 };
 
+export type ScanObservation={category:string;repair:string;reason:string};
 export type ScanImportRecord={
  busId:string;
  busNumber:string;
@@ -40,6 +42,7 @@ export type ScanImportRecord={
  section:"Pending"|"Accident"|"Scheduled Repair"|"Inspection"|"Vendor Repair"|"Roadcall"|"Other";
  shift:"1st"|"2nd"|"3rd";
  operationalStatus:ScanStatus;
+ observations:ScanObservation[];
 };
 
 const SECTIONS=new Set(["Pending","Accident","Scheduled Repair","Inspection","Vendor Repair","Roadcall","Other"]);
@@ -124,6 +127,16 @@ export function isMarginRow(row:{lineNumber?:string}){
    overwrite what was read. */
 const LINE_SHARED_FIELDS=["reason","assignedTo","category","repair"] as const;
 
+/* Explicit provenance from new reads; older responses used the margin
+   marker or a handwriting review note. Do not infer from scan order. */
+export function isHandwrittenRow(row:ScannedDownSheetRow){
+ return row.writing==="handwritten"||(row.writing==null&&(isMarginRow(row)||/\bhandwritten\b/i.test(row.reviewNote||"")));
+}
+
+function annotationOnly(row:ScannedDownSheetRow){
+ return isDownSheetReasonPlaceholder(row.reason)||/^circled(?:\s*[-–—:]\s*no (?:wording|reason|defect)(?: was)? written|\s*[-–—:]\s*no reason)?$/i.test(clean(row.reason));
+}
+
 function printedLineKey(row:ScannedDownSheetRow){
  if(isMarginRow(row))return "";
  const line=String(row.lineNumber??"").replace(/\D/g,"");
@@ -184,7 +197,7 @@ export function reviewScannedRows(rows:ScannedDownSheetRow[],fleet:ScanFleetBus[
   /* Corrected before anybody reads it, and still editable afterwards. A margin
      row is capped below the review threshold whatever the model claimed: it was
      handwritten and unnumbered, and those are the rows that come back wrong. */
-  const confidence=isMarginRow(row)?Math.min(Number(row.confidence)||0,0.6):row.confidence;
+  const confidence=isMarginRow(row)||isHandwrittenRow(row)||row.writing==="uncertain"?Math.min(Number(row.confidence)||0,0.6):row.confidence;
   /* A BUS KEEPS ITS OWN WORDS OFF A SHARED LINE. The IDOT line writes each
      bus's state in brackets after its number — 15504(FAILED-READY),
      17544(PART IN STOCK) — and the scan prompt's "repeat the line's wording on
@@ -192,7 +205,8 @@ export function reviewScannedRows(rows:ScannedDownSheetRow[],fleet:ScanFleetBus[
      That is the whole content of the line; IDOT is just its heading. Run after
      the sibling fill, so a row that inherited the full line narrows to its own
      bus, and a no-op on every ordinary row, which names no bus at all. */
-  const reason=correctScannedText(perBusReason(row.reason,row.busNumber),vocabulary);
+  const rawReason=perBusReason(row.reason,row.busNumber);
+  const reason=correctScannedReason(rawReason);
   /* The written words decide the catalog pick, and they decide it HERE so the
      review screen shows what will actually be filed. It used to show something
      else: a repair the scan chose from outside the category it named could not
@@ -212,6 +226,8 @@ export function reviewScannedRows(rows:ScannedDownSheetRow[],fleet:ScanFleetBus[
      silently. The row is still ticked: under a genuine OFF PROPERTY heading the
      location column is often blank, and making a foreman re-tick that whole
      band would cost more than it saves. */
+  if(reason!==rawReason)notes.push(`Original scan wording: ${rawReason}`);
+  if(annotationOnly({...row,reason})&&isHandwrittenRow(row))notes.push("No explicit repair written — check the paper");
   const offSite=normalizedSection(clean(row.section)||reason)==="Vendor Repair";
   const named=DOWN_SHEET_VENDORS.some(([pattern])=>pattern.test(row.assignedTo||""))
    ||DOWN_SHEET_OFF_PROPERTY_PATTERN.test([row.assignedTo,reason,row.section].filter(Boolean).join(" "));
@@ -289,27 +305,50 @@ function normalizedStatus(value:string):ScanStatus{
 
 function combineUnique(values:string[]){return [...new Set(values.map(clean).filter(Boolean))].join(" / ")}
 
+/* A repeat is a second observation, not a reason to let the earliest
+   printed row win. A genuine fault precedes inspection-only or annotation
+   rows; among actual faults, explicit handwritten additions go first. Keep
+   every nonblank written reason, including the printed one unless deselected. */
+function primaryRank(row:ReviewedScanRow){
+ if(annotationOnly(row))return 3;
+ if(downSheetScheduledOnly({busNumber:row.busNumber,customReason:row.reason,section:row.section})||
+  (normalizedSection(row.section)==="Inspection"&&/^IDOT(?:\s*[-–—:]?\s*(?:prep|ready))?$/i.test(clean(row.reason))))return 2;
+ return isHandwrittenRow(row)?0:1;
+}
+
 export function mergeReviewedRows(rows:ReviewedScanRow[]):ScanImportRecord[]{
  const selected=rows.filter(row=>row.selected&&row.fleetMatch==="matched"&&row.busId);
  const grouped=new Map<string,ReviewedScanRow[]>();
  for(const row of selected)grouped.set(row.busId,[...(grouped.get(row.busId)||[]),row]);
  return [...grouped.values()].map(group=>{
-  const first=group[0];
-  /* Everything written about the bus decides its section, not only the first
-     row's share of it. A bus that is on the sheet twice — once for a PM and
-     once for a fault — must be filed by the fault, and reading only the first
-     row would file it by whichever the model happened to return first. */
-  const reason=combineUnique(group.map(row=>row.reason));
+  const first=group[0],ordered=[...group].sort((a,b)=>primaryRank(a)-primaryRank(b)),primary=ordered[0];
+  const meaningful=ordered.filter(row=>!annotationOnly(row));
+  const orderedReason=ordered.some(row=>primaryRank(row)===0)?ordered:group;
+  const written=orderedReason.filter(row=>!annotationOnly(row));
+  const reason=combineUnique((written.length?written:orderedReason).map(row=>row.reason));
+  const assignedTo=combineUnique(group.map(row=>row.assignedTo));
+  /* Handwriting changes the primary repair, never erases the bus's
+     explicitly stated vendor/accident/roadcall disposition or assignment. */
+  const protective=["Vendor Repair","Accident","Roadcall"].map(section=>group.find(row=>normalizedSection(row.section)===section)).find(Boolean);
+  const primarySection=normalizedSection(primary.section);
+  const chosenSection=protective?.section||(normalizedSection(first.section)==="Inspection"&&primaryRank(primary)<2
+   ? primarySection==="Inspection"?"Pending":primary.section
+   : first.section);
+  const statuses=group.map(row=>normalizedStatus(row.operationalStatus));
+  const observations:ScanObservation[]=[];
+  const seenObservations=new Set<string>();
+  for(const row of meaningful.length?meaningful:[primary]){
+   const observation={category:clean(row.category)||"Miscellaneous",repair:clean(row.repair)||"Driver-reported defect",reason:clean(row.reason)};
+   const key=JSON.stringify(Object.values(observation).map(value=>value.toLowerCase().replace(/\s+/g," ")));
+   if(!seenObservations.has(key)){seenObservations.add(key);observations.push(observation)}
+  }
   return {
-   busId:first.busId,
-   busNumber:first.busNumber,
-   reason,
-   assignedTo:combineUnique(group.map(row=>row.assignedTo)),
-   category:clean(first.category)||"Miscellaneous",
-   repair:clean(first.repair)||"Driver-reported defect",
-   section:sectionForScannedRow(first.section,reason),
+   busId:first.busId,busNumber:first.busNumber,reason,assignedTo,observations,
+   category:clean(primary.category)||"Miscellaneous",
+   repair:clean(primary.repair)||"Driver-reported defect",
+   section:sectionForScannedRow(chosenSection,reason),
    shift:normalizedShift(first.shift),
-   operationalStatus:normalizedStatus(first.operationalStatus),
+   operationalStatus:statuses.includes("out")?"out":statuses.includes("shop")?"shop":normalizedStatus(first.operationalStatus),
   };
  });
 }

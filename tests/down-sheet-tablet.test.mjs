@@ -9,6 +9,7 @@ import {test} from "node:test";
 import postcss from "postcss";
 import {TRACKER_PAGES} from "../src/lib/settings/tracker-pages.ts";
 import {render} from "./helpers/setup.mjs";
+import {serializeFleetPayload,serializeDownSheetPayload} from "../src/lib/storage/storage.ts";
 
 const read=name=>readFile(new URL("../app/down-sheet/"+name,import.meta.url),"utf8");
 
@@ -40,7 +41,7 @@ test("the tablet override is bounded and the Down Sheet ships a closed disclosur
  ]);
 });
 
-test("Chromium: the real Down Sheet replaces navigation only on tablets, without changing Scan or Share",{timeout:85000},async t=>{
+test("Chromium: the real Down Sheet replaces navigation only on tablets, without changing Scan or Share, and imports distinct reviewed repairs",{timeout:120000},async t=>{
  const candidates=process.env.CHROME_BIN?[process.env.CHROME_BIN]:["google-chrome","chromium","chromium-browser"];
  const chrome=candidates.find(bin=>spawnSync(bin,["--version"],{timeout:4000}).status===0);
  if(!chrome){
@@ -49,10 +50,16 @@ test("Chromium: the real Down Sheet replaces navigation only on tablets, without
   return;
  }
  const profile=await mkdtemp(join(tmpdir(),"fleet-tablet-browser-"));
+ const printed={pageNumber:1,lineNumber:"23",busNumber:"99001",reason:"Farebox needs display",assignedTo:"QA",category:"Tech Services",repair:"Farebox - Other farebox defect",section:"Scheduled Repair",shift:"3rd",operationalStatus:"out",confidence:.9,reviewNote:"",writing:"printed"};
+ const handwritten={...printed,lineNumber:"margin",reason:"Front C/S air bag / Front lower radius rod / rear accessory tank leaking",assignedTo:"",category:"Pneumatic System",repair:"Leaking air bag - Front C/S",section:"Pending",writing:"handwritten"};
  const server=createServer(async(req,res)=>{
   try{
    const path=new URL(req.url,"http://localhost").pathname;
-   if(path.startsWith("/assets/")){
+   if(path==="/api/down-sheet-scan"&&req.method==="POST"){
+    req.resume();
+    res.writeHead(200,{"Content-Type":"application/json"});
+    res.end(JSON.stringify({rows:[printed,handwritten]}));
+   }else if(path.startsWith("/assets/")){
     const asset=await readFile(new URL("../dist/client"+path,import.meta.url));
     res.setHeader("Content-Type",path.endsWith(".css")?"text/css":"text/javascript");
     res.end(asset);
@@ -245,6 +252,36 @@ test("Chromium: the real Down Sheet replaces navigation only on tablets, without
   await openPage("/defect-log");
   assert.equal(await evalPage(visible(pages)),false);
   assert.equal(await evalPage(visible(".defect-log-app nav[data-tracker-nav]")),true);
+  await openPage();
+  // A subsequent authoritative scan sees additional ink for an already
+  // present bus. Exercise the real review/import UI against isolated storage.
+  const now=new Date().toISOString(),priorCard={id:"qa-printed-card",category:printed.category,repair:printed.repair,details:printed.reason,done:false,estimateEnabled:true};
+  const fixtureFleet=serializeFleetPayload([{id:"qa-scan-bus",n:"99001",s:"out",l:"cng-east",down:true,defects:[]}]);
+  const fixtureSheet=serializeDownSheetPayload([{id:"qa-scan-entry",busId:"qa-scan-bus",busNumber:"99001",category:printed.category,repair:printed.repair,customReason:printed.reason,repairItems:[priorCard],section:"Scheduled Repair",assignmentType:"Mechanic",assignedTo:"QA",shift:"3rd",workflow:"Scheduled",operationalStatus:"out",createdAt:now,updatedAt:now,history:[]}]);
+  await evalPage(`{localStorage.setItem("pace-board-v1",${JSON.stringify(fixtureFleet)});localStorage.setItem("pace-down-sheet-v1",${JSON.stringify(fixtureSheet)})}`);
+  await viewport(390,844,true);
+  const readAndImport=async()=>{
+   await call("Page.navigate",{url:origin+"/down-sheet?scan=down-sheet"});
+   await wait(visible(".scan-modal"));
+   await evalPage(`{window.confirm=()=>true;window.alert=()=>{};const input=document.querySelector('.scan-file-input[multiple]');const files=new DataTransfer();files.items.add(new File(["fixture"],"sheet.jpg",{type:"image/jpeg"}));input.files=files.files;input.dispatchEvent(new Event("change",{bubbles:true}));}`);
+   await wait("!document.querySelector('.scan-read').disabled");
+   await click(".scan-read");
+   await wait(visible(".scan-merged-result"));
+   assert.match(await evalPage("document.querySelector('.scan-merged-result').innerText"),/Pneumatic System.*Front C\/S/s);
+   assert.match(await evalPage("document.querySelector('.scan-merged-result').innerText"),/Farebox needs display/);
+   await click(".scan-modal .save-repair");
+   await wait("!document.querySelector('.scan-modal')");
+   await wait("JSON.parse(localStorage.getItem('pace-down-sheet-v1')).entries.find(e=>e.busId==='qa-scan-bus')?.repairItems?.length===2");
+   const entry=await evalPage("JSON.parse(localStorage.getItem('pace-down-sheet-v1')).entries.find(e=>e.busId==='qa-scan-bus')");
+   assert.equal(entry.category,"Pneumatic System");
+   assert.equal(entry.repairItems[0].id,"qa-printed-card");
+   assert.equal(entry.repairItems[1].repair,"Leaking air bag - Front C/S");
+   assert.match(entry.repairItems[1].details,/rear accessory tank leaking/);
+   assert.equal(entry.repairItems.length,2);
+  };
+  await readAndImport();
+  await readAndImport();
+  await viewport(1024,768,true);
   await openPage();
   await evalPage('window.dispatchEvent(new CustomEvent("pace-show-welcome"))');
   await chooseWelcomeMode("lite");

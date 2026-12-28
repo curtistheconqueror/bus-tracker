@@ -1042,3 +1042,9 @@ html.down-editor-open,body.down-editor-open{overflow:hidden;overscroll-behavior:
    RECOMMENDED and UNASSIGNED broke mid-word beside it - found in review. */
 .down-tab.set>.down-tab-icon{display:none}
 .down-tab.set{overflow-wrap:normal}
+
+/* The row's own catalog choice and the merged bus that will be saved are
+   distinct; show the result once beside the first selected occurrence. */
+.scan-merged-result{grid-column:1/-1;margin:4px 0 0;padding:10px 12px;border-left:3px solid #1767ae;background:#eaf3fb;color:#17385f;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.scan-merged-result b,.scan-merged-result span{display:block}
+.scan-merged-result span{margin-top:3px;color:#344d67}
