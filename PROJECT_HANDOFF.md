@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-26
+Updated: 2026-12-28
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 233 (application release 242, pull-to-refresh)
-Live feature checkpoint: commit 3eab6869824a8cdf782189a756ec919c53a37aef
+Live release: Sites Version 234 (application release 243, Down Sheet scanner)
+Live feature checkpoint: commit 0c474ea82c07c4c48da3efd3810501f7a7f12384
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 234 / application 243 preserves handwritten and repeated bus entries from Down Sheet photo scans. The review keeps each distinct selected physical occurrence as its own repair card, prioritizes handwritten fault text in the combined reason, retains existing repair card identity/progress, and avoids duplicate cards on an identical repeated scan. The selected-only merged preview sits below the review rows so checkbox toggles no longer move other rows or the Import action. No model-provider, fleet-record, cloud-sync, or permission changes were made during publication.
+
+[PR #96](https://github.com/curtistheconqueror/bus-tracker/pull/96), final tested head `2d918e7b9ced64a7a4f3631301600fe1f3884ef1`, merge `e8700b1dc3b10d727bf5c03bae138ecca721d277`, exact tree `ddca9eb0c0b662afb6a51573772bc9f1c62725e8`. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/52222392989) passed all 561 tests with zero failures or skips, lint/build and isolated PostgreSQL validation. Both reviewer findings independently reproduced on the previous head; real Chromium regression verifies stable rows and import action at 320, 375, 390, 768, 1024 and 1280px and correct merged-preview selection. Synthetic import and repeat-scan test preserve separate repair cards. Live map, Defect Log, Recent Defects and Down Sheet returned 200; relevant assets byte-match the deployed build. Two authorized original pages were re-read through the live endpoint (HTTP 200 each, unchanged pinned Haiku 5.5 route; 29 + 30 = 59 rows). All six handwritten fault rows were returned; a circled number without a fault was not made into a separate repair. Exact live-response replay on isolated synthetic fleet IDs confirmed separate printed and handwritten cards, preserved prior card identity, and repeat-safe import. Low-confidence bus numbers and catalog suggestions still require human review; no actual maintenance records were imported or changed. Raw photos and OCR output are not in the repository.
+
+Deployment `appgdep_6b31e3a9d2ec81918e27f0660a5d5f64` succeeded 2026-12-28 04:21:04.358118 UTC, environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_7569f6325eac8191a83363c84095b4f4`, exact source `0c474ea82c07c4c48da3efd3810501f7a7f12384`. Immediate rollback: Sites 233 / application 242, source `3eab6869824a8cdf782189a756ec919c53a37aef`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_7e352c031a34819193f739465fea60f2`.
+
+### Previous publication — Sites 233 / application 242
 
 Sites 233 / application 242 adds installed-app pull-to-refresh, an icon-only app refresh, and a distinct Defect Feed filter-reset icon. Refresh is blocked during unsaved edits or pending confirmations; normal browser tabs retain native behavior. No records, sync rules, or environment settings changed.
 
