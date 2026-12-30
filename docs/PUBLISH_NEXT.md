@@ -1,16 +1,16 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 243 is live as Sites Version 237 (incremental Tech Services missing-device choices),
-deployed 2026-12-30 05:14:04.670106 UTC from 810758762e7c47706ad4e05b040d991ff59ee1a9.
+**STATUS: NONE PENDING.** Application release 244 is live as Sites Version 238 (Parts directory), deployed 2026-12-30 23:09:41.558298 UTC from 370ad1e69e67130926a5878944445dee2a2a4d29.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is Sites 236 / application 243 at `6d5901bb2b3de3f3a2ee0f275a27f4e6a91b3fc6`.
-Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
+Previous-live rollback is Sites 237 / application 243 at `810758762e7c47706ad4e05b040d991ff59ee1a9`. Retain environment revision 13 and existing Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-237--application-243---2026-12-30).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-238--application-244---2026-12-30).
 
 ## Remaining device checks
+
+On a physical phone, refresh and open More → Parts. Check saved part numbers and Kneeler module 010416, search, and Copy All. Test edits and backup/restore only with isolated synthetic records. GitHub Actions was queued during publication; check eventual CI status.
 
 On an isolated phone browser, open Defect Log → Tech Services and confirm the six missing-device choices. Search NO DASH CAM, NO IBM MONITOR and NO FAREBOX POWER, then save/reopen/share only synthetic records. Review scanner contrast cases without changing real records. Tire positions remain a separate PR.
 

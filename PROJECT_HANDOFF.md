@@ -4,8 +4,8 @@ Updated: 2026-12-30
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 237 (application release 243, incremental Tech Services missing-device choices)
-Live feature checkpoint: commit 810758762e7c47706ad4e05b040d991ff59ee1a9
+Live release: Sites Version 238 (application release 244, Parts directory)
+Live feature checkpoint: commit 370ad1e69e67130926a5878944445dee2a2a4d29
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 238 / application 244. Parts directory: a device-local searchable reference with manual adding/editing and Copy All; automatically learns saved repair and remembered parts without claiming inventory counts. Part numbers retain leading zeros; Kneeler module 010416 is the only new predefined entry. Previously learned numbers are retained independently of repair cleanup; master backup/restore includes the directory and old backups do not erase it. Offline shell v9 includes /parts. No fleet records, cloud permissions, schema, environment, or access changed.
+
+[PR #100](https://github.com/curtistheconqueror/bus-tracker/pull/100) merged at `b9a4d197d0515cda64227390797251bed597786a`, exact tree `70ae20e9c7bb05f887cdee2215e5c6cabb5ea72d`. Curtis approved publication and directed release during the GitHub Actions runner-assignment incident. Exact merge checkout passed lint and build; 579/580 tests in the local full suite, with one unrelated layout fixture timing out in the substitute Chromium shell dump-dom transport. The same unmodified fixture passed using real Chromium CDP navigation and DOM inspection; all 580 tests individually passed, including the Parts phone/desktop browser regression. No migration changes; prior baseline migration check passed. Hosted CI was still queued at publication. Live /parts, /, /defect-log, /down-sheet, /fixed-repairs and /recent-defects returned HTTP 200; Parts, navigation and share assets plus service worker v9 matched the deployment build byte-for-byte. Physical phone records were not inspected or modified.
+
+Deployment `appgdep_6b358f2f45548191a7d7795cbfd51c4b` succeeded 2026-12-30 23:09:41.558298 UTC; environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_98fbea7c2b448191a64580d8512c180f`; Sites source `370ad1e69e67130926a5878944445dee2a2a4d29`. Immediate rollback Sites 237/application 243, `810758762e7c47706ad4e05b040d991ff59ee1a9`, saved `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_e98984057e7c81918d0e31b3d75cbd02`.
+
+### Previous publication — Sites 237 / application 243
 
 Sites 237 / application 243 (incremental) adds six Tech Services choices for physically missing equipment: Farebox, Ventra, CUBIC Screen, IBS Screen, Dash cam, and Camera / DVR. Existing fault choices and saved identities are unchanged. Exact Quick Search aliases expose missing equipment without misclassifying a no-power or display symptom. Explicit scanner absence wording is distinguished from absent power, image or display; ambiguous wording stays in fault/review handling and original reasons are preserved. Six manual choices passed save/reopen, display and text/HTML sharing checks; repeated printed/handwritten row regressions passed. The separate tire-position PR #76 is not included. No migration, fleet record, secrets, access or environment changes.
 
