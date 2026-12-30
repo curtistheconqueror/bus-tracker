@@ -1,0 +1,46 @@
+.parts-app{min-height:100vh;background:#e8eef6;color:#12315b;font-family:Arial,Helvetica,sans-serif;padding-bottom:28px}
+.parts-header{height:auto;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;background:var(--app-header-fill,linear-gradient(90deg,#041d47,#1d3459));color:var(--app-header-text,#fff);text-align:left;text-shadow:none}
+.parts-title{flex:0 0 auto;min-width:0}
+.parts-title h1{font-size:27px;line-height:1.15;margin:4px 0 0}
+.parts-header nav{display:flex;flex:1 1 auto;flex-wrap:wrap;justify-content:flex-end;gap:4px;height:auto;min-width:0;position:static;background:transparent;overflow:visible}
+.parts-header nav a{border:1px solid color-mix(in srgb,currentColor 32%,transparent);border-radius:6px;padding:10px 12px;color:inherit;font-size:11px;text-decoration:none;text-align:center;font-weight:800}
+.parts-header nav a.active{background:var(--app-header-text,#fff);color:var(--app-header,#041d47)}
+.parts-body{width:min(840px,100%);box-sizing:border-box;margin:0 auto;padding:18px 14px}
+.parts-toolbar{display:flex;align-items:end;gap:12px}
+.parts-toolbar label,.parts-editor label{display:grid;gap:6px;min-width:0;font-size:12px;font-weight:700;color:#4b607c}
+.parts-search{flex:1}
+.parts-app input{box-sizing:border-box;min-width:0;width:100%;height:46px;padding:0 12px;background:white;color:#142b4c;border:1px solid #bbc8d9;border-radius:8px;font:400 16px Arial,Helvetica,sans-serif}
+.parts-app input:read-only{background:#f2f6fa}
+.parts-app :is(.parts-row,.parts-editor,.parts-toolbar,.parts-list-title) button{min-height:44px;padding:8px 14px;border:1px solid #c1ccda;border-radius:8px;background:#fff;color:#12559a;font:700 13px Arial,Helvetica,sans-serif;cursor:pointer;white-space:nowrap}
+.parts-app :is(.parts-editor,.parts-toolbar) .parts-add{background:#13724b;color:#fff;border-color:#13724b}
+.parts-app button:disabled{opacity:.55;cursor:not-allowed}
+.parts-scope{margin:10px 0 15px;font-size:12px;color:#53677e}
+.parts-directory,.parts-editor{border:1px solid #cbd5e1;border-radius:12px;background:#fff;overflow:hidden}
+.parts-list-title{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:#f5f8fc;border-bottom:1px solid #dbe3ed}
+.parts-list-title h2,.parts-editor h2{margin:0;font-size:16px;font-weight:800;color:#183b67}
+.parts-list-title>div{display:flex;align-items:center;gap:8px}
+.parts-list-title span{font-size:12px;color:#566b86;font-weight:700;white-space:nowrap}
+.parts-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #e1e7ef}
+.parts-row:last-child{border-bottom:0}
+.parts-identity{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;text-align:left}
+.parts-identity strong{font-size:17px;font-weight:750;color:#1a3659;line-height:1.25}
+.parts-number{font-size:15px;color:#1262ad;font-weight:800;letter-spacing:.03em}
+.parts-identity small{font-size:12px;color:#53677d}
+.parts-editor{display:grid;gap:13px;padding:16px;margin-bottom:14px}
+.parts-actions{display:flex;gap:8px;justify-content:flex-start}
+.parts-empty,.parts-warning,.parts-saved{padding:12px 14px;margin:0 0 12px;border-radius:7px;font-size:13px;line-height:1.4;text-align:left}
+.parts-empty{margin:0;color:#53677e}
+.parts-warning{background:#fff0d7;color:#8b430c}
+.parts-saved{background:#e2f5e9;color:#195937}
+.parts-app :is(button,input):focus-visible{outline:3px solid #1b78c4;outline-offset:2px}
+@media(max-width:800px){
+ .parts-app{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+ .parts-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:12px}
+ .parts-title{display:contents}
+ .fleetstep-shell .parts-header h1{grid-column:1;grid-row:2;align-self:center}
+ .parts-header nav{grid-row:1;grid-column:2}
+ .fleetstep-shell .parts-header>.app-refresh{grid-column:2;grid-row:2;justify-self:end;width:44px;min-width:44px}
+ .parts-body{padding:14px 10px}
+ .parts-toolbar{gap:8px}
+ .parts-list-title,.parts-row{padding:12px}
+}

@@ -12,6 +12,7 @@ Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site
 | /down-sheet | Shift maintenance planning, repair estimates, assignments, photo import, and Down Sheet history |
 | /defect-log | Mobile-first capture of operator and mechanic findings that may not belong on the Down Sheet |
 | /fixed-repairs | Completed repair history, fix details, parts, verification, and technician records |
+| /parts | Device-local searchable part-number reference, including saved repairs and remembered parts |
 | /lists | Independent Fleet Campaigns, reusable report formats, completion tracking, and text sharing |
 | /recent-defects | Device-local Transportation workspace; separate operator observations and read-only seven-day lookup of locally stored maintenance records marked Operator Reported |
 

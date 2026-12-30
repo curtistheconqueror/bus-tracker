@@ -9,7 +9,7 @@ const css=await readFile(new URL("../src/components/shared/tracker-nav.css",impo
 test("compact navigation partitions the canonical routes without losing secondary pages",()=>{
  const primary=JSON.parse(nav.match(/const PRIMARY=(\[[^;]+\]);/)[1]);
  assert.deepEqual(primary,["/","/down-sheet","/defect-log"]);
- assert.deepEqual(TRACKER_PAGES.filter(page=>!primary.includes(page.href)).map(page=>page.href),["/fixed-repairs","/lists","/incidents","/shop-talk","/settings"]);
+ assert.deepEqual(TRACKER_PAGES.filter(page=>!primary.includes(page.href)).map(page=>page.href),["/fixed-repairs","/parts","/lists","/incidents","/shop-talk","/settings"]);
  assert.match(nav,/const morePages=pages\.filter\(page=>!PRIMARY\.includes\(page\.href\)\)/);
  assert.match(nav,/page\.href==="\/lists"&&hiddenInLite\(mode,"campaignsPage"\)/);
  assert.match(nav,/pages\.map\(page=><option/);

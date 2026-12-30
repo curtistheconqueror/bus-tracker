@@ -1116,7 +1116,7 @@ test("a hold rides MASTER EXPORT but never a share",async()=>{
  /* The clone keeps it — asserted on the payload builder, which passes `buses`
     through verbatim, and on the absence of any filter being added later. */
  const source=await readFile(new URL("../src/lib/storage/fleet-backup.ts",import.meta.url),"utf8");
- assert.match(source,/payload=\{kind:"pace-south-fleet-board-backup",version:6,exportedAt:exportedAt\.toISOString\(\),buses,/,
+ assert.match(source,/payload=\{kind:"pace-south-fleet-board-backup",version:7,exportedAt:exportedAt\.toISOString\(\),buses,/,
   "MASTER EXPORT passes the buses through unfiltered, holds included");
  /* Checked against the CODE, not the comments: the comment below deliberately
     names MAP_EXCLUDED to explain why it is not used here, and the first cut of

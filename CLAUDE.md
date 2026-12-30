@@ -237,6 +237,7 @@ the records
 
 what the shop has taught it
   pace-parts-memory-v1             learned part numbers
+  pace-parts-directory-v1          part reference observations and manual names; backed up, never synced
   pace-findings-memory-v1          learned causes, per symptom
   pace-scan-notes-v1               notes for the next scan, 500 chars
   pace-ptr-v1                      PATH TO REPAIR: how to approach a repair, per repair
