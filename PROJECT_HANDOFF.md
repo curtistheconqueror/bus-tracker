@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-28
+Updated: 2026-12-30
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 236 (application release 243, incremental operator burning smell/smoke)
-Live feature checkpoint: commit 6d5901bb2b3de3f3a2ee0f275a27f4e6a91b3fc6
+Live release: Sites Version 237 (application release 243, incremental Tech Services missing-device choices)
+Live feature checkpoint: commit 810758762e7c47706ad4e05b040d991ff59ee1a9
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 237 / application 243 (incremental) adds six Tech Services choices for physically missing equipment: Farebox, Ventra, CUBIC Screen, IBS Screen, Dash cam, and Camera / DVR. Existing fault choices and saved identities are unchanged. Exact Quick Search aliases expose missing equipment without misclassifying a no-power or display symptom. Explicit scanner absence wording is distinguished from absent power, image or display; ambiguous wording stays in fault/review handling and original reasons are preserved. Six manual choices passed save/reopen, display and text/HTML sharing checks; repeated printed/handwritten row regressions passed. The separate tire-position PR #76 is not included. No migration, fleet record, secrets, access or environment changes.
+
+[PR #99](https://github.com/curtistheconqueror/bus-tracker/pull/99), corrected head `45ef4394fe178fddc0119fc2b693347f36222a64`, merged `cccb42625a965f03430facf4936c3e8be2e2d532`, tree `8276e5ade73129ace0c898df677c1f77bb0ecb4f`. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/52679848553) ran the exact PR merge tree and passed all 573 tests, zero failures/skips, lint and build. The deployment build tree matches the tested source. Map, Defect Log, Down Sheet, Recent Defects and Fixed Repairs returned HTTP 200; live defect-search, page and catalog-related JavaScript byte-matched the build. The corrected picker has not been separately checked on a physical phone; no real fleet records changed.
+
+Deployment `appgdep_6b349314ee948191bf47850bd3705068` succeeded 2026-12-30 05:14:04.670106 UTC; environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_e98984057e7c81918d0e31b3d75cbd02`; exact Sites source `810758762e7c47706ad4e05b040d991ff59ee1a9`. Immediate rollback: Sites 236 / application 243, source `6d5901bb2b3de3f3a2ee0f275a27f4e6a91b3fc6`, saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_1f3a53e10694819199118e3910ba1479`.
+
+### Previous publication — Sites 236 / application 243
 
 Sites 236 / application 243 (incremental) promotes Burning smell / smoke to the first operator symptom choice, with burning smell, visible smoke, or both. The guided follow-up asks From what area? (Not sure is valid), with optional odor and smoke-color descriptions and a dispatch/emergency reminder. No operator driving test or fixed confirmation is offered. The original sensory category and symptom strings remain the persisted format with a precise observation marker, so existing reports and the previous app version remain readable. Operator observations stay device-local and distinct from mechanic records. No production record, backend, cloud sync, access, or runtime setting changes.
 

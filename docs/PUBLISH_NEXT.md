@@ -1,16 +1,18 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 243 is live as Sites Version 236 (incremental operator burning smell/smoke),
-deployed 2026-12-28 21:08:31.663429 UTC from 6d5901bb2b3de3f3a2ee0f275a27f4e6a91b3fc6.
+**STATUS: NONE PENDING.** Application release 243 is live as Sites Version 237 (incremental Tech Services missing-device choices),
+deployed 2026-12-30 05:14:04.670106 UTC from 810758762e7c47706ad4e05b040d991ff59ee1a9.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is Sites 235 / application 243 at `0405d9a9cc504e3d727bb9c9cbfe8306e7d31d3c`.
+Previous-live rollback is Sites 236 / application 243 at `6d5901bb2b3de3f3a2ee0f275a27f4e6a91b3fc6`.
 Retain the environment revision 13 scanner mode and the map-aware Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-236--application-243---2026-12-28).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-237--application-243---2026-12-30).
 
 ## Remaining device checks
+
+On an isolated phone browser, open Defect Log → Tech Services and confirm the six missing-device choices. Search NO DASH CAM, NO IBM MONITOR and NO FAREBOX POWER, then save/reopen/share only synthetic records. Review scanner contrast cases without changing real records. Tire positions remain a separate PR.
 
 On a physical phone, open Recent Defects and Describe a problem; confirm Burning smell / smoke is first and the area choices and safety reminder are visible. Use isolated synthetic reports for save/reload/share checks. Do not reproduce a real safety event or upload real records for testing.
 
