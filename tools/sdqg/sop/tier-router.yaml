@@ -1,0 +1,142 @@
+# SD-QG tier router. NEW (not in the original SOP). Read by a script BEFORE the model sees anything.
+# Inputs, all computed from git at the pinned head (B3), never from PR text:
+#   files[]        changed paths (renames give both old and new path)
+#   status[]       A/M/D/R per file
+#   added_lines    lines added across the diff
+#   removed_lines  lines removed
+#   added_text     the text of every added line
+#   repo           bus-tracker | KEYDENZA | tradenificent | <other>
+#   request        what was asked: gate | regate | deploy | last_gate | routine_pr | direct_push
+# Evaluation order: full_if -> light_only_if -> standard. First match wins. Then add triggers.
+# Globs use ** = any depth, case-insensitive. Regexes are case-insensitive.
+#
+# bus-tracker copy: this repository is public, so the risk paths that name files
+# in the private trading repository were left out of this copy. None of them can
+# match a file in bus-tracker, so the tier this picks for bus-tracker is unchanged.
+# Lines marked "bus-tracker copy" below are stricter than the SOP's router.
+
+version: 2026-11-20
+default_tier: standard
+on_error: full                      # T6: any input that cannot be computed
+
+full_if:                             # ANY one fires -> full
+  risk_paths:                        # trading, sync/storage, auth, shared controls, data, deploy
+    - "**/order*"
+    - "**/broker*"
+    - "**/bot/**"
+    - "**/agents/**"
+    - "**/Desk*"
+    - "**/mcp/**"
+    - "**/auth/**"
+    - "**/*token*"
+    - "**/middleware*"
+    - "**/*secret*"
+    - "**/.env*"
+    - "supabase/**"
+    - "**/supabase*"
+    - "**/*.sql"
+    - "**/migrations/**"
+    - "**/storage*"
+    - "**/*sync*"
+    - "**/save*"
+    - "**/cloud/**"
+    - "**/fleet-backup*"
+    - "**/section-transfer*"
+    - "**/sw.js"
+    - "app/api/**"
+    - "**/api/**"
+    - "src/components/**"            # shared controls (T11)
+    - "**/combo-field*"
+    - "**/bus-selector*"
+    - "**/*picker*"
+    - ".github/**"
+    - "tools/sdqg/**"                # bus-tracker copy: the checker and its rules (a change to the gate is full)
+    - "**/.gitattributes"            # bus-tracker copy: can change how git shows a diff
+    - "**/package.json"
+    - "**/package-lock.json"
+    - "**/pnpm-lock.yaml"
+    - "**/yarn.lock"
+    - "**/requirements*.txt"
+    - "**/pyproject.toml"
+    - "**/poetry.lock"
+    - "**/Dockerfile*"
+    - "**/hosting.json"
+    - "**/wrangler.*"
+    - "**/vercel.json"
+    - "**/netlify.toml"
+    - "**/tsconfig*.json"
+    - "**/eslint.config.*"
+  added_text_regex:                  # money, storage, auth, injection, secrets, network writes
+    # Applied to added lines of CODE files only (not *.md/*.txt/*.css/*.scss), so a doc that
+    # mentions "token" or a CSS `fill:` does not force full. Docs get H10 and secrets get PM2 instead.
+    - "localStorage|sessionStorage|indexedDB|setItem\\(|removeItem\\("
+    - "[\"'`]pace-[a-z0-9-]+-v[0-9]+[\"'`]"  # storage key literal, any quote (never rename, CLAUDE.md)
+    - "method:\\s*['\"`](POST|PUT|PATCH|DELETE)|\\bsendBeacon\\s*\\("
+    - "\\.(insert|update|upsert|delete|rpc)\\("
+    - "\\b(eval|new Function|exec|execSync|spawn|child_process)\\b"
+    - "innerHTML|dangerouslySetInnerHTML|document\\.write|postMessage"
+    - "process\\.env|SERVICE_ROLE|service_role|sk_|eyJ|Bearer |Authorization|rejectUnauthorized"
+    - "password|secret|api[_-]?key|token"
+    - "\\b(qty|quantity|contracts|max_contracts|flatten|cancel|fill|kill.?switch|max.?loss)\\b"
+    - "pull_request_target|permissions:\\s*write-all"
+  size:
+    changed_lines_over: 400          # added + removed
+    files_over: 15
+  status:
+    any_deleted_or_renamed_source: true   # not docs: deletions feed K2 and storage readers
+  request_in: [deploy, last_gate]    # T8
+  repo_rules:
+    tradenificent: []                # this copy omits the trading repo's own paths (see the note at the top)
+  escalation_from_review: true       # T4/T5: the model returned [ESCALATE: full]
+
+light_only_if:                       # ALL must hold, else standard
+  changed_lines_at_most: 30
+  files_at_most: 3
+  every_file_in_class: [docs_plain, styles, comment_only_code]
+  classes:
+    docs_plain:                       # NOT policy docs (those are standard + H10)
+      globs: ["**/*.md", "**/*.txt", "**/*.rst"]
+      except: ["**/SECURITY*", "**/CONTRIBUTING*", "**/PRIVACY*", "**/CLAUDE.md", "**/AGENTS.md",
+               "**/DEPLOY*", "**/PUBLISH_NEXT*", "**/RELEASES*", "**/README*", "**/*TEMPLATE*", ".github/**", ".claude/**"]
+    styles:
+      globs: ["**/*.css", "**/*.scss"]
+    comment_only_code:                 # every added/removed line is blank or a comment
+      globs: ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.py"]
+      # bus-tracker copy: stricter than the SOP's "^\s*(//|/\*|\*|\*/|#|$)", which let a TS
+      # private field (#x = ...) or code after a closing */ count as a comment. Python comments
+      # that start with a letter right after # now read as code (stricter, so standard tier).
+      # A line that starts with a bare * also reads as code: in a diff it can be the inside of
+      # a block comment or the second line of "a\n  * 3", and the router cannot tell which.
+      # A /* that does not close on its line, or a bare */, reads as code too: wrapping code
+      # in /* and */ turns it off, which is not a comment-only change. A multi-line doc
+      # comment therefore routes standard (stricter).
+      line_must_match: "^\\s*(?:$|//|/\\*(?:(?!\\*/).)*\\*/\\s*$|#(?![A-Za-z_$]))"
+  no_prior_fail_on_this_pr: true     # T7
+  request_in: [gate, routine_pr, direct_push]
+
+standard_extra_if:                   # informational: these cannot be light; they are standard unless full_if fired
+  - "any non-test source change"
+  - "tests/** or *.test.* changed (D2 tests rule, K7, N3/N4)"
+  - "policy docs changed (H10 is Major-capable)"
+
+triggers:                            # add modules at ANY tier
+  J-layout:
+    globs: ["**/*.css", "**/*.scss", "**/*.tsx", "**/*.jsx", "**/*.html", "app/**", "**/components/**", "**/_components/**"]
+  C3-browser-guard:
+    when_any: ["J-layout loaded", "e2e or Playwright test run", "**/sw.js changed", "tier == full"]
+  H10-doc-claims:
+    globs: ["**/*.md", "docs/**", "**/CLAUDE.md", "**/AGENTS.md", "**/*TEMPLATE*", ".github/**"]
+    also: ["tier == full"]
+  D3-tradenificent:
+    when_any: ["repo == tradenificent", "tier == full"]
+  L-regate:
+    when_any: ["request == regate", "interdiff supplied", "prior SD-QG verdict on this PR"]
+  M-deploy-gate:
+    when_any: ["request in [deploy, last_gate]"]
+  P-github-review:
+    when_any: ["request == routine_pr", "request == direct_push", "a review will be posted"]
+  repo-learnings:
+    bus-tracker: repo/Q2-bus-tracker.md
+    KEYDENZA: repo/Q3-keydenza.md
+    tradenificent: repo/Q4-tradenificent.md
+    other: none                      # say "no repo learnings exist" in Evidence
