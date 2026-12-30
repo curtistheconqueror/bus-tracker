@@ -1,4 +1,6 @@
-import {reconcileScannedRepair} from "../src/lib/down-sheet/scan-catalog-match.ts";
+import {catalogPickFromWords,reconcileScannedRepair} from "../src/lib/down-sheet/scan-catalog-match.ts";
+import {readFleetPayload,serializeFleetPayload} from "../src/lib/storage/storage.ts";
+import {quickFilterShareHtml} from "../src/lib/defects/quick-filter-share.ts";
 /* the defect catalog, the Defect Log and what is deferred. */
 
 import assert from "node:assert/strict";
@@ -3851,14 +3853,88 @@ test("a device that is gone from the bus can be written up as missing, not only 
  }
 });
 
-test("a dead device is never read off the sheet as a missing one", () => {
- for(const [words,repair] of [["NO FAREBOX POWER","Farebox - No power"],["NO CUBIC SCREEN DISPLAY","CUBIC Screen - Screen black"],["NO IBS MONITOR DISPLAY","IBS Screen - Screen black"],["NO VENTRA READER POWER","Ventra - INOP (general)"],["NO CAMERA / DVR POWER","Signs, Cameras and Other - Camera / DVR system"]])
-  assert.equal(reconcileScannedRepair("Tech Services",repair,words).repair,repair,words);
- /* Four devices share the tail, so it names none of them by itself. */
- assert.equal(reconcileScannedRepair("Tech Services","Ventra - INOP (general)","VENTRA MISSING FROM BUS").repair,"Ventra - INOP (general)");
+test("a dead device is never read off the sheet as a missing one, even when the scanner selected missing", () => {
+ const cases=[
+  ["NO FAREBOX POWER","Farebox - No power","Farebox - Missing from bus"],
+  ["NO CUBIC SCREEN DISPLAY","CUBIC Screen - Screen black","CUBIC Screen - Missing from bus"],
+  ["NO IBS MONITOR DISPLAY","IBS Screen - Screen black","IBS Screen - Missing from bus"],
+  ["NO VENTRA READER POWER","Ventra - INOP (general)","Ventra - Missing from bus"],
+  ["NO CAMERA / DVR POWER","Signs, Cameras and Other - Camera / DVR system","Signs, Cameras and Other - Camera / DVR missing"],
+  ["NO DASH CAM POWER","Signs, Cameras and Other - Dash cam","Signs, Cameras and Other - Dash cam missing"],
+  ["DASH CAM MISSING IMAGE","Signs, Cameras and Other - Dash cam","Signs, Cameras and Other - Dash cam missing"],
+  ["NO DASH CAM / POWER","Signs, Cameras and Other - Dash cam","Signs, Cameras and Other - Dash cam missing"],
+  ["NO DASH CAM / NO POWER TO IT","Signs, Cameras and Other - Dash cam","Signs, Cameras and Other - Dash cam missing"],
+ ];
+ for(const [words,repair,missing] of cases){
+  assert.deepEqual(reconcileScannedRepair("Tech Services",repair,words),{category:"Tech Services",repair,corrected:false},words);
+  assert.deepEqual(reconcileScannedRepair("Tech Services",missing,words),{category:"Tech Services",repair,corrected:true},words);
+  assert.notEqual(catalogPickFromWords(words,"Tech Services")?.repair,missing,words);
+ }
+ /* Generic OCR needles must not file a named device under a different box. */
+ assert.equal(reconcileScannedRepair("Tech Services","Ventra - Missing from bus","VENTRA NO POWER").repair,"Ventra - INOP (general)");
+ assert.equal(reconcileScannedRepair("Tech Services","CUBIC Screen - Missing from bus","CUBIC SCREEN BLACK").repair,"CUBIC Screen - Screen black");
+ assert.equal(reconcileScannedRepair("Tech Services","Ventra - Missing from bus","FAREBOX NO POWER / VENTRA NOT WORKING").repair,"Farebox - No power");
+ assert.equal(reconcileScannedRepair("Tech Services","Ventra - Missing from bus","FAREBOX NO POWER / VENTRA NO POWER").repair,"Farebox - No power");
+ assert.equal(reconcileScannedRepair("Tech Services","Ventra - Missing from bus","FAREBOX MISSING FROM BUS / VENTRA NO POWER").repair,"Farebox - Missing from bus");
+ assert.equal(reconcileScannedRepair("Tech Services","Farebox - Missing from bus","NO FAREBOX").repair,"Farebox - INOP (general)");
+ assert.equal(reconcileScannedRepair("Tech Services","Farebox - Missing from bus","MISSING FROM BUS").repair,"Signs, Cameras and Other - Other Tech Services");
+ assert.equal(reconcileScannedRepair("Tech Services","IBS Screen - Missing from bus","NO IBM MONITOR").repair,"Signs, Cameras and Other - Other Tech Services");
+});
+
+test("explicit absence reaches the correct device; quick search aliases are manual and exact",()=>{
+ const cases=[
+  ["FAREBOX MISSING FROM BUS","Farebox - INOP (general)","Farebox - Missing from bus"],
+  ["VENTRA MISSING FROM BUS","Ventra - INOP (general)","Ventra - Missing from bus"],
+  ["CUBIC SCREEN MISSING FROM BUS","CUBIC Screen - Screen black","CUBIC Screen - Missing from bus"],
+  ["IBS MONITOR NOT INSTALLED","IBS Screen - INOP (general)","IBS Screen - Missing from bus"],
+  ["NO DASH CAM","Signs, Cameras and Other - Dash cam","Signs, Cameras and Other - Dash cam missing"],
+  ["CAMERA / DVR MISSING","Signs, Cameras and Other - Camera / DVR system","Signs, Cameras and Other - Camera / DVR missing"],
+ ];
+ for(const [words,generic,repair] of cases){
+  assert.deepEqual(reconcileScannedRepair("Tech Services",generic,words),{category:"Tech Services",repair,corrected:true},words);
+  assert.deepEqual(reconcileScannedRepair("Tech Services",repair,words),{category:"Tech Services",repair,corrected:false},words);
+  assert.deepEqual(catalogPickFromWords(words,"Tech Services"),{category:"Tech Services",repair},words);
+ }
+ /* The same tail identifies four devices, so an explicit Ventra report must
+    never be interpreted as the absence of a farebox. */
+ assert.equal(reconcileScannedRepair("Tech Services","Farebox - Missing from bus","VENTRA MISSING FROM BUS").repair,"Ventra - Missing from bus");
  /* Typing just the device name must not put "Missing" under the Enter key. */
  for(const query of ["farebox","ventra","cubic","ibs","dash cam","camera","cubic screen"])
   assert.ok(!/missing/i.test(searchCatalog(query)[0].value),query+" -> "+searchCatalog(query)[0].value);
+ assert.equal(searchCatalog("NO DASH CAM")[0].value,"Signs, Cameras and Other - Dash cam missing");
+ assert.equal(searchCatalog("NO IBM MONITOR")[0].value,"IBS Screen - Missing from bus");
+ assert.equal(searchCatalog("NO FAREBOX")[0].value,"Farebox - No power");
+ assert.equal(searchCatalog("NO FAREBOX")[1].value,"Farebox - Missing from bus");
+ assert.deepEqual(searchCatalog("NO FAREBOX POWER").map(row=>row.value),["Farebox - No power"]);
+ for(const query of ["NO DASH CAM POWER","NO IBS MONITOR DISPLAY","NO IBM MONITOR DISPLAY"])
+  assert.ok(!searchCatalog(query).some(row=>/missing/i.test(row.value)),query);
+});
+
+test("all six manual missing-device choices survive save, serialized reopen, feed and both share forms",()=>{
+ const now="2026-12-29T22:00:00.000Z";
+ const category="Tech Services",issues=REPAIR_OPTIONS[category].filter(issue=>/Missing from bus|Dash cam missing|Camera \/ DVR missing/.test(issue));
+ assert.equal(issues.length,6);
+ let fleet=[{id:"missing-test",n:"17501",s:"service",l:"road-1",defects:[]}];
+ for(const [index,issue] of issues.entries()){
+  const saved=saveDefectLogRecord(fleet,[],fleet[0].id,{id:"m"+index,category,issue,details:"",state:"open",operability:"service",source:"defect-log",createdAt:now,reportedBy:"QA"},false,now);
+  assert.equal(saved.error,null,issue);
+  fleet=saved.fleet;
+ }
+ const reopened=readFleetPayload(serializeFleetPayload(fleet));
+ assert.equal(reopened.valid,true);
+ const records=defectLogRecords(reopened.buses,[]);
+ assert.equal(records.length,6);
+ const normalized=normalizeDefects(reopened.buses[0].defects);
+ assert.deepEqual(normalized.map(defect=>defect.issue),issues);
+ const text=quickFilterShareText("Defects Logged",reopened.buses,"logged",{now});
+ const html=quickFilterShareHtml("Defects Logged",reopened.buses,"logged",now,{now});
+ for(const issue of issues){
+  const record=records.find(record=>record.defect.issue===issue);
+  assert.ok(record,issue);
+  assert.equal(defectLabel(record.defect),category+" — "+issue);
+  assert.ok(text.includes(category+" — "+issue),issue);
+  assert.ok(html.includes(category+" — "+issue),issue);
+ }
 });
 
 test("Tech Services is grouped the way the shop's check-off sheets are, and every old wording still lands", () => {

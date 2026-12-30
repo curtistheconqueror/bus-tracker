@@ -149,6 +149,16 @@ export function scoreOption(haystack:string,terms:string[]):number{
 /* An empty query is not "no results", it is "show me everything" — that is the
    whole point of the field opening on a tap. `limit` keeps the list from being
    500 rows long on a phone; the ranking makes the cut meaningful. */
+/* Exact mechanic shorthand only. Offer the missing-device choice in manual
+   search without treating "no farebox" as a diagnosis or stealing matches for
+   longer queries about missing power, image, or display. */
+const MISSING_QUERY_ALIASES:Record<string,string>={
+ "no dash cam":"Signs, Cameras and Other - Dash cam missing",
+ "no ibm monitor":"IBS Screen - Missing from bus",
+ "no ibs monitor":"IBS Screen - Missing from bus",
+ "no farebox":"Farebox - Missing from bus",
+};
+
 export function searchCatalog(query:string,rows:CatalogOption[]=CATALOG_OPTIONS,limit=40):CatalogOption[]{
  const terms=searchTerms(query);
  if(!terms.length)return rows.slice(0,limit);
@@ -160,7 +170,10 @@ export function searchCatalog(query:string,rows:CatalogOption[]=CATALOG_OPTIONS,
  /* Catalog order breaks every tie, so the same query always returns the same
     list in the same order. A picker that reshuffles is a picker nobody trusts. */
  scored.sort((a,b)=>b.score-a.score||a.order-b.order);
- return scored.slice(0,limit).map(entry=>entry.row);
+ const ranked=scored.map(entry=>entry.row),alias=MISSING_QUERY_ALIASES[terms.join(" ")];
+ const extra=alias?rows.find(row=>row.category==="Tech Services"&&row.value===alias):undefined;
+ if(extra&&!ranked.includes(extra))ranked.splice(Math.min(1,ranked.length),0,extra);
+ return ranked.slice(0,limit);
 }
 
 export function searchCategories(query:string,rows:CategoryOption[]=CATEGORY_OPTIONS):CategoryOption[]{
