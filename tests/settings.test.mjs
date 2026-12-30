@@ -208,7 +208,7 @@ test("Fixed Repairs is a fourth offline workflow with carried defect data and ed
      and ~165px at 390, at the same 48px height. */
   assert.match(fixedCss,/\.fixed-repairs-app \.fixed-card-actions\{width:100%;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(fixedCss,/\.fixed-repairs-app \.fixed-card-actions button:first-child\{grid-column:auto\}/);
-  assert.match(worker,/CORE_PAGES = \["\/", "\/down-sheet", "\/defect-log", "\/fixed-repairs", "\/lists", "\/incidents", "\/shop-talk", "\/settings", "\/recent-defects"\]/);
+  assert.match(worker,/CORE_PAGES = \["\/", "\/down-sheet", "\/defect-log", "\/fixed-repairs", "\/parts", "\/lists", "\/incidents", "\/shop-talk", "\/settings", "\/recent-defects"\]/);
   /* Checked against the real route list rather than a second copy of it, so
      adding a page and forgetting the service worker fails here instead of
      going unnoticed until a phone loses signal in a bay and that page is
@@ -226,7 +226,7 @@ test("Fixed Repairs is a fourth offline workflow with carried defect data and ed
      one never asks for it again. The new icon in Version 186 changed
      favicon.svg and the manifest without renaming either, which is why that
      release bumped this line too. */
-  assert.match(worker,/CACHE_NAME = "pace-bus-tracker-shell-v8"/);
+  assert.match(worker,/CACHE_NAME = "pace-bus-tracker-shell-v9"/);
   assert.match(catalog,/completedBy\?:string/);
   assert.match(catalog,/conditionNotDuplicated\?:boolean/);
   const response=await render("/fixed-repairs");
@@ -234,7 +234,7 @@ test("Fixed Repairs is a fourth offline workflow with carried defect data and ed
   assert.match(await response.text(),/Fixed Repairs/);
 });
 
-test("every page draws the same eight links from one list",async()=>{
+test("every page draws the same nine links from one list",async()=>{
  const nav=await readFile(new URL("../src/components/shared/tracker-nav.tsx",import.meta.url),"utf8");
  const {TRACKER_PAGES,otherPages}=await import("../src/lib/settings/tracker-pages.ts");
  const pagesSource=await readFile(new URL("../src/lib/settings/tracker-pages.ts",import.meta.url),"utf8");
@@ -243,8 +243,8 @@ test("every page draws the same eight links from one list",async()=>{
     TRACKER in its own nav while every other page called it FACILITY MAP. One
     list, one name. */
  assert.deepEqual(TRACKER_PAGES.map(page=>page.label),
-  ["FACILITY MAP","DOWN SHEET","DEFECT LOG","FIXED REPAIRS","FLEET CAMPAIGNS","INCIDENTS","SHOP TALK","⚙ SETTINGS"]);
- assert.deepEqual(TRACKER_PAGES.map(page=>page.href),["/","/down-sheet","/defect-log","/fixed-repairs","/lists","/incidents","/shop-talk","/settings"]);
+  ["FACILITY MAP","DOWN SHEET","DEFECT LOG","FIXED REPAIRS","PARTS","FLEET CAMPAIGNS","INCIDENTS","SHOP TALK","⚙ SETTINGS"]);
+ assert.deepEqual(TRACKER_PAGES.map(page=>page.href),["/","/down-sheet","/defect-log","/fixed-repairs","/parts","/lists","/incidents","/shop-talk","/settings"]);
  assert.notEqual(TRACKER_PAGES.length%3,1,
   "a phone draws three across, and the last row must never strand a single tab on its own");
  /* Checked on the data, not the source: the file's own comment records the old
@@ -259,7 +259,7 @@ test("every page draws the same eight links from one list",async()=>{
  // Every page renders it, marking itself, and none still carries a hand-written copy.
  const pages=[["app/page.tsx","/"],["app/down-sheet/page.tsx","/down-sheet"],["app/defect-log/page.tsx","/defect-log"],
   ["app/incidents/page.tsx","/incidents"],["app/shop-talk/page.tsx","/shop-talk"],
-  ["app/fixed-repairs/page.tsx","/fixed-repairs"],["app/lists/page.tsx","/lists"],["app/settings/page.tsx","/settings"]];
+  ["app/fixed-repairs/page.tsx","/fixed-repairs"],["app/parts/page.tsx","/parts"],["app/lists/page.tsx","/lists"],["app/settings/page.tsx","/settings"]];
  for(const [file,active] of pages){
   const source=await readFile(new URL("../"+file,import.meta.url),"utf8");
   assert.match(source,new RegExp('<TrackerNav[^>]*active="'+active.replace(/\//g,"\\/")+'"'),file+" marks itself as current");
@@ -269,7 +269,7 @@ test("every page draws the same eight links from one list",async()=>{
 
  // The map's desktop menu is the same list minus the map, with counts attached.
  const other=otherPages({"/defect-log":7,"/down-sheet":2});
- assert.deepEqual(other.map(page=>page.href),["/down-sheet","/defect-log","/fixed-repairs","/lists","/incidents","/shop-talk","/settings"]);
+ assert.deepEqual(other.map(page=>page.href),["/down-sheet","/defect-log","/fixed-repairs","/parts","/lists","/incidents","/shop-talk","/settings"]);
  assert.equal(other.find(page=>page.href==="/defect-log").count,7);
  assert.equal(other.find(page=>page.href==="/lists").count,undefined,"no count is no count, not zero");
 });
@@ -288,7 +288,7 @@ test("the command bar carries the other pages behind one trigger",async()=>{
   assert.ok(!page.includes('className="'+gone+'"'),gone+" should be inside the PAGES menu now");
  assert.match(page,/<PageMenu pages=\{otherPages\(/);
   const navPages=await readFile(new URL("../src/lib/settings/tracker-pages.ts",import.meta.url),"utf8");
- for(const href of ["/down-sheet","/defect-log","/fixed-repairs","/lists","/settings"])
+ for(const href of ["/down-sheet","/defect-log","/fixed-repairs","/parts","/lists","/settings"])
   assert.ok(navPages.includes('href:"'+href+'"'),"the menu must still reach "+href);
  // the counts come along: the reason to glance at the bar is to see what is waiting
  assert.match(page,/"\/down-sheet":actualDownSet\.size/);

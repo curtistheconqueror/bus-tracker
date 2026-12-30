@@ -13,6 +13,7 @@ export const TRACKER_PAGES:readonly TrackerPage[]=[
  {href:"/down-sheet",label:"DOWN SHEET"},
  {href:"/defect-log",label:"DEFECT LOG"},
  {href:"/fixed-repairs",label:"FIXED REPAIRS"},
+ {href:"/parts",label:"PARTS"},
  {href:"/lists",label:"FLEET CAMPAIGNS"},
  /* The two surfaces that are about PEOPLE AND PLACES rather than about buses,
     added the night Curtis slipped on oil in the shop.

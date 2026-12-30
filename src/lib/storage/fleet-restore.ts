@@ -18,6 +18,7 @@
    app that asks. Merging is what the per-section transfers are for. */
 
 import {BOARD_SETTINGS_STORAGE_KEY,DEFECT_LOG_SETTINGS_STORAGE_KEY,DOWN_SHEET_SETTINGS_STORAGE_KEY,DOWN_SHEET_STORAGE_KEY,FLEET_STORAGE_KEY,writeFleetStorageResult,writeSetting} from "./storage.ts";
+import {PARTS_DIRECTORY_KEY,readDirectory} from "../defects/parts-directory.ts";
 import {PARTS_MEMORY_STORAGE_KEY,normalizePartsMemory} from "../defects/parts-memory.ts";
 import {BUS_LISTS_STORAGE_KEY,BUS_LIST_TEMPLATES_STORAGE_KEY,normalizeBusLists,normalizeBusListTemplates} from "../fleet/bus-lists.ts";
 import {FINDINGS_MEMORY_STORAGE_KEY,normalizeFindingsMemory} from "../defects/findings-memory.ts";
@@ -38,6 +39,7 @@ export type FleetBackup={
  downSheetSettings?:unknown;
  defectLogSettings?:unknown;
  partsMemory?:unknown;
+ partsDirectory?:unknown;
  busLists?:unknown;
  busListTemplates?:unknown;
  findingsMemory?:unknown;
@@ -72,7 +74,7 @@ export function readFleetBackup(text:string):FleetBackupRead{
  const rest=legacy?{}:envelope as Record<string,unknown>;
  return {ok:true,backup:{buses,legacy,
   settings:rest.settings,downSheet:rest.downSheet,downSheetSettings:rest.downSheetSettings,
-  defectLogSettings:rest.defectLogSettings,partsMemory:rest.partsMemory,
+  defectLogSettings:rest.defectLogSettings,partsMemory:rest.partsMemory,partsDirectory:rest.partsDirectory,
   busLists:rest.busLists,busListTemplates:rest.busListTemplates,findingsMemory:rest.findingsMemory,
   pathToRepairs:rest.pathToRepairs,repairHours:rest.repairHours,sheetLedger:rest.sheetLedger,heatChecks:rest.heatChecks}};
 }
@@ -106,14 +108,16 @@ export function restoreFleetBackup(storage:Storage,backup:FleetBackup):FleetRest
  const restored=["board"];
  const put=(key:string,value:unknown,label:string,shape:(value:unknown)=>unknown=(value)=>value)=>{
   if(value===undefined||value===null)return;
-  writeSetting(storage,key,JSON.stringify(shape(value)));
-  restored.push(label);
+  if(writeSetting(storage,key,JSON.stringify(shape(value))).ok)restored.push(label);
  };
  put(BOARD_SETTINGS_STORAGE_KEY,backup.settings,"map settings");
  put(DOWN_SHEET_STORAGE_KEY,backup.downSheet,"down sheet");
  put(DOWN_SHEET_SETTINGS_STORAGE_KEY,backup.downSheetSettings,"down sheet settings");
  put(DEFECT_LOG_SETTINGS_STORAGE_KEY,backup.defectLogSettings,"defect log settings");
  put(PARTS_MEMORY_STORAGE_KEY,backup.partsMemory,"remembered parts",normalizePartsMemory);
+ if(backup.partsDirectory!=null&&readDirectory(JSON.stringify(backup.partsDirectory)).valid){
+  put(PARTS_DIRECTORY_KEY,backup.partsDirectory,"parts directory");
+ }
  put(BUS_LISTS_STORAGE_KEY,backup.busLists,"campaigns",normalizeBusLists);
  put(BUS_LIST_TEMPLATES_STORAGE_KEY,backup.busListTemplates,"campaign templates",normalizeBusListTemplates);
  put(FINDINGS_MEMORY_STORAGE_KEY,backup.findingsMemory,"remembered findings",normalizeFindingsMemory);
