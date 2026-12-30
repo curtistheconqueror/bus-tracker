@@ -1,3 +1,4 @@
+import {reconcileScannedRepair} from "../src/lib/down-sheet/scan-catalog-match.ts";
 /* the defect catalog, the Defect Log and what is deferred. */
 
 import assert from "node:assert/strict";
@@ -3839,6 +3840,25 @@ test("an alarm number never survives without the lamp it belongs to", async () =
  assert.equal(moved.category,"Operator/Driver Controls");
  assert.equal(moved.diagLight,undefined,"a lamp must not survive a migration into a category without one");
  assert.equal(moved.alarmCode,undefined);
+});
+
+test("a device that is gone from the bus can be written up as missing, not only as broken", () => {
+ for(const [group,item] of [["Farebox","Missing from bus"],["Ventra","Missing from bus"],["CUBIC Screen","Missing from bus"],["IBS Screen","Missing from bus"],["Signs, Cameras and Other","Dash cam missing"],["Signs, Cameras and Other","Camera / DVR missing"]]){
+  const issue=group+" - "+item;
+  assert.ok(REPAIR_OPTION_GROUPS["Tech Services"][group].includes(item),issue+" must be in its group");
+  assert.ok(REPAIR_OPTIONS["Tech Services"].includes(issue),issue+" must be pickable");
+  assert.deepEqual(migrateRepairIdentity("Tech Services",issue),{category:"Tech Services",issue});
+ }
+});
+
+test("a dead device is never read off the sheet as a missing one", () => {
+ for(const [words,repair] of [["NO FAREBOX POWER","Farebox - No power"],["NO CUBIC SCREEN DISPLAY","CUBIC Screen - Screen black"],["NO IBS MONITOR DISPLAY","IBS Screen - Screen black"],["NO VENTRA READER POWER","Ventra - INOP (general)"],["NO CAMERA / DVR POWER","Signs, Cameras and Other - Camera / DVR system"]])
+  assert.equal(reconcileScannedRepair("Tech Services",repair,words).repair,repair,words);
+ /* Four devices share the tail, so it names none of them by itself. */
+ assert.equal(reconcileScannedRepair("Tech Services","Ventra - INOP (general)","VENTRA MISSING FROM BUS").repair,"Ventra - INOP (general)");
+ /* Typing just the device name must not put "Missing" under the Enter key. */
+ for(const query of ["farebox","ventra","cubic","ibs","dash cam","camera","cubic screen"])
+  assert.ok(!/missing/i.test(searchCatalog(query)[0].value),query+" -> "+searchCatalog(query)[0].value);
 });
 
 test("Tech Services is grouped the way the shop's check-off sheets are, and every old wording still lands", () => {

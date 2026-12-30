@@ -42,7 +42,9 @@ import {migrateRepairIdentity,REPAIR_OPTIONS} from "../defects/repair-catalog.ts
 
 export type CatalogPick={category:string;repair:string};
 
-const GENERIC_NEEDLES=new Set(["broken","loose","missing","damaged","paint","trace"]);
+/* "Missing from bus" is the tail of four devices, so the words alone do not say
+   which one is gone: "VENTRA MISSING FROM BUS" would file as the farebox. */
+const GENERIC_NEEDLES=new Set(["broken","loose","missing","damaged","paint","trace","missing from bus"]);
 
 /* Both sides of the comparison go through this, so "u-joints" on the sheet and
    "U-Joints" in the catalog meet as "u joints", and "A/C BELT" meets "a c
