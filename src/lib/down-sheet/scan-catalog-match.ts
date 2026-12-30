@@ -42,7 +42,9 @@ import {migrateRepairIdentity,REPAIR_OPTIONS} from "../defects/repair-catalog.ts
 
 export type CatalogPick={category:string;repair:string};
 
-const GENERIC_NEEDLES=new Set(["broken","loose","missing","damaged","paint","trace"]);
+/* "Missing from bus" is the tail of four devices, so the words alone do not say
+   which one is gone: "VENTRA MISSING FROM BUS" would file as the farebox. */
+const GENERIC_NEEDLES=new Set(["broken","loose","missing","damaged","paint","trace","missing from bus"]);
 
 /* Both sides of the comparison go through this, so "u-joints" on the sheet and
    "U-Joints" in the catalog meet as "u joints", and "A/C BELT" meets "a c
@@ -50,10 +52,76 @@ const GENERIC_NEEDLES=new Set(["broken","loose","missing","damaged","paint","tra
    it least. */
 function flatten(value:unknown){return String(value??"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()}
 
+/* Equipment absence is a stronger claim than an inoperative device. Keep the
+   shared catalog labels, but require an explicit absence clause before a scan
+   may select any of the new missing-device choices. The owner's standalone
+   "NO DASH CAM" is an absence report; bare "NO FAREBOX" can mean a fault. */
+const MISSING_DEVICES=[
+ {repair:"Farebox - Missing from bus",names:["farebox"],fault:"Farebox - INOP (general)"},
+ {repair:"Ventra - Missing from bus",names:["ventra","ventra reader"],fault:"Ventra - INOP (general)"},
+ {repair:"CUBIC Screen - Missing from bus",names:["cubic screen"],fault:"CUBIC Screen - Screen black"},
+ {repair:"IBS Screen - Missing from bus",names:["ibs screen","ibs monitor","mdt screen","mdt monitor"],fault:"IBS Screen - INOP (general)"},
+ {repair:"Signs, Cameras and Other - Dash cam missing",names:["dash cam"],fault:"Signs, Cameras and Other - Dash cam"},
+ {repair:"Signs, Cameras and Other - Camera / DVR missing",names:["camera dvr","camera","dvr"],fault:"Signs, Cameras and Other - Camera / DVR system"},
+];
+const missingDevice=(repair:string)=>MISSING_DEVICES.find(device=>device.repair===repair);
+
+/* Match whole clauses, not a substring like "dash cam missing" in "dash cam
+   missing image". Keep the Camera / DVR device name together; the other slash
+   characters can distinguish separate faults, just as on handwritten sheets. */
+function deviceClauses(reason:string){
+ return String(reason||"").replace(/camera\s*\/\s*dvr/gi,"camera dvr")
+  .split(/[\/;,\n&]+/).map(flatten).filter(Boolean);
+}
+function explicitMissingNeedles(reason:string):Needle[]{
+ const clauses=deviceClauses(reason);
+ const result:Needle[]=[];
+ for(const [index,needle] of clauses.entries())for(const device of MISSING_DEVICES){
+  /* A slash or comma can be a broken-up symptom, not a second device. */
+  if(/^(?:no )?(power|display|image|signal|video|feed|connection|fuse|screen)(?: (?:to|from|on|at) it)?$/.test(clauses[index+1]||""))continue;
+  if(device.names.some(name=>[
+   `${name} missing`,`${name} is missing`,`${name} missing from bus`,`${name} missing from the bus`,
+   `${name} physically missing`,`${name} physically absent`,`${name} not installed`,`${name} removed from bus`,
+   `missing ${name}`,
+  ].includes(needle))||(device.repair==="Signs, Cameras and Other - Dash cam missing"&&needle==="no dash cam")){
+   result.push({category:"Tech Services",repair:device.repair,needle});
+  }
+ }
+ return result;
+}
+
+/* If the model proposes missing but the description does not justify it, do
+   not introduce a physical absence. Use a device-specific existing fault when
+   the words identify it, otherwise leave the report in neutral Tech Services
+   for review with the verbatim reason. */
+function deviceFaultFallback(device:typeof MISSING_DEVICES[number],reason:string):string{
+ const written=flatten(reason);
+ if(!device.names.some(name=>positionOf(name,written)>=0))return "Signs, Cameras and Other - Other Tech Services";
+ if(device.fault==="Farebox - INOP (general)"&&/\bpower\b/.test(written))return "Farebox - No power";
+ if(device.fault==="IBS Screen - INOP (general)"&&/\b(display|blank|black)\b/.test(written))return "IBS Screen - Screen black";
+ /* A CUBIC Screen has no generic INOP entry. Only a screen/display symptom
+    supports Screen black; unrelated or uncertain CUBIC notes stay neutral. */
+ if(device.fault==="CUBIC Screen - Screen black"&&!/\b(display|blank|black)\b/.test(written))return "Signs, Cameras and Other - Other Tech Services";
+ return device.fault;
+}
+
+/* The ordinary catalog matcher intentionally uses generic symptom tails like
+   "no power" or "screen black". In rejecting a missing-device guess those
+   tails must not send Ventra to Farebox, or CUBIC to IBS. Scope the fallback to
+   a clause that actually names the guessed device alongside the same symptom;
+   an independent earlier fault belonging to another device is not overridden. */
+function genericFaultOnNamedDevice(device:typeof MISSING_DEVICES[number],pick:CatalogPick,reason:string){
+ const symptom=needleFor(pick.repair);
+ if(pick.category!=="Tech Services"||!["no power","screen black","blank black screen"].includes(symptom))return false;
+ const clause=deviceClauses(reason).find(part=>positionOf(symptom,part)>=0);
+ return Boolean(clause&&device.names.some(name=>positionOf(name,clause)>=0)
+  &&!MISSING_DEVICES.some(other=>other!==device&&other.names.some(name=>positionOf(name,clause)>=0)));
+}
+
 /* The distinctive tail of a catalog name. "Farebox - No power" is written on a
    sheet as "no power"; nobody writes the category prefix. */
 function needleFor(repair:string){
- if(/[()]/.test(repair))return "";
+ if(/[()]/.test(repair)||missingDevice(repair))return "";
  const tail=repair.includes(" - ")?repair.slice(repair.lastIndexOf(" - ")+3):repair;
  const needle=flatten(tail);
  if(needle.length<5||/^other\b/.test(needle)||GENERIC_NEEDLES.has(needle))return "";
@@ -97,6 +165,7 @@ function positionOf(needle:string,written:string){
 /* Is the scan's own pick one the words support? If so it read the same row a
    person did and nothing here should touch it. */
 export function repairNamedInWords(repair:string,reason:string){
+ if(missingDevice(repair))return explicitMissingNeedles(reason).some(item=>item.repair===repair);
  const needle=needleFor(String(repair||""));
  return Boolean(needle)&&positionOf(needle,flatten(reason))>=0;
 }
@@ -111,7 +180,7 @@ export function catalogPickFromWords(reason:string,preferredCategory=""):Catalog
  const written=flatten(reason);
  if(!written)return null;
  let best:{at:number;item:Needle}|null=null;
- for(const item of NEEDLES){
+ for(const item of [...NEEDLES,...explicitMissingNeedles(reason)]){
   const at=positionOf(item.needle,written);
   if(at<0)continue;
   if(!best||at<best.at||(at===best.at&&item.needle.length>best.item.needle.length)){best={at,item};continue}
@@ -133,6 +202,19 @@ export function reconcileScannedRepair(category:string,repair:string,reason:stri
  const named=String(category||"").trim(),chosen=String(repair||"").trim();
  const list=REPAIR_OPTIONS[named];
  const consistent=Boolean(list&&list.includes(chosen));
+ const missing=missingDevice(chosen),explicit=explicitMissingNeedles(reason);
+ /* A generic device pick can name the same words and otherwise prevent the
+    more specific, explicit missing choice from ever winning reconciliation. */
+ if(named==="Tech Services"&&!missing){
+  const supported=explicit.find(item=>missingDevice(item.repair)?.fault===chosen);
+  if(supported)return {category:supported.category,repair:supported.repair,corrected:true};
+ }
+ if(missing&&!explicit.some(item=>item.repair===chosen)){
+  const fromWords=catalogPickFromWords(reason,named);
+  if(fromWords&&!genericFaultOnNamedDevice(missing,fromWords,reason))return {...fromWords,corrected:true};
+  return {category:"Tech Services",repair:deviceFaultFallback(missing,reason),corrected:true};
+ }
+
  if(!repairNamedInWords(chosen,reason)){
   const fromWords=catalogPickFromWords(reason,named);
   if(fromWords&&(fromWords.category!==named||fromWords.repair!==chosen))return {...fromWords,corrected:true};

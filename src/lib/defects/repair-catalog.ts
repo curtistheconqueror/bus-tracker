@@ -323,7 +323,7 @@ export const REPAIR_OPTIONS:Record<string,string[]>={
     "Group - Item", so they keep their stored identity exactly and the twelve
     live records under them are untouched. Nothing is retired: every old wording
     reads as its new home. */
- "Tech Services":["Farebox - INOP (general)","Farebox - No power","Farebox - Blank / black screen","Farebox - Bill transport INOP","Farebox - Coin Bypass","Farebox - Coin mech INOP","Farebox - Coin off line","Farebox - Coin bin missing","Farebox - Unlocked / won't lock","Farebox - Can't unlock top / coin bypass reset","Farebox - Won't probe & open","Farebox - Loose from floor mounts","Farebox - Other farebox defect","Ventra - INOP (general)","Ventra - Other Ventra defect","CUBIC Screen - BUS ER","CUBIC Screen - MV ER","CUBIC Screen - Screen black","IBS Screen - INOP (general)","IBS Screen - Screen black","IBS Screen - Run box no display","Signs, Cameras and Other - Destination Sign","Signs, Cameras and Other - Dash cam","Signs, Cameras and Other - Camera / DVR system","Signs, Cameras and Other - Other Tech Services"],
+ "Tech Services":["Farebox - INOP (general)","Farebox - No power","Farebox - Blank / black screen","Farebox - Bill transport INOP","Farebox - Coin Bypass","Farebox - Coin mech INOP","Farebox - Coin off line","Farebox - Coin bin missing","Farebox - Unlocked / won't lock","Farebox - Can't unlock top / coin bypass reset","Farebox - Won't probe & open","Farebox - Loose from floor mounts","Farebox - Missing from bus","Farebox - Other farebox defect","Ventra - INOP (general)","Ventra - Missing from bus","Ventra - Other Ventra defect","CUBIC Screen - BUS ER","CUBIC Screen - MV ER","CUBIC Screen - Screen black","CUBIC Screen - Missing from bus","IBS Screen - INOP (general)","IBS Screen - Screen black","IBS Screen - Run box no display","IBS Screen - Missing from bus","Signs, Cameras and Other - Destination Sign","Signs, Cameras and Other - Dash cam","Signs, Cameras and Other - Dash cam missing","Signs, Cameras and Other - Camera / DVR system","Signs, Cameras and Other - Camera / DVR missing","Signs, Cameras and Other - Other Tech Services"],
  "Amerex":["Fire Suppression - FIRE alarm (system discharged)","Fire Suppression - Heat sensor communication fault","Fire Suppression - Trouble Mod 1 Roof 1","Fire Suppression - Trouble Mod 1 Roof 2","Fire Suppression - Trouble Mod 1 Engine","Fire Suppression - Trouble Mod 2 Roof 1","Fire Suppression - Trouble Mod 2 Roof 2","Fire Suppression - Trouble Mod 2 Engine","Fire Suppression - Control head no power","Fire Suppression - Other Fire Suppression Trouble","Gas Concentration - Trace","Gas Concentration - Significant Leak","Gas Concentration - Other Gas Concentration Alert","CNG - Check CNG valves light","CNG - PRD cap missing","CNG - PRD leaking","CNG - No modules detected","CNG - Other CNG defect"],
  "Fuel Delivery":["Fuel leak","Low fuel pressure","Fuel pump","Injector","Fuel filter","Fuel control fault","Other fuel repair"],
  "Bus Accessories":["Doors - Front door","Doors - Front door will not open","Doors - Front door will not close","Doors - Front door opens / closes slowly","Doors - Rear door","Doors - Rear door will not open","Doors - Rear door will not close","Doors - Rear door opens / closes slowly","Doors - Door controls","Doors - Interlock","Doors - Other door defect","Ramp, Lift and Kneeler - Wheelchair ramp","Ramp, Lift and Kneeler - Ramp not working","Ramp, Lift and Kneeler - Ramp no power","Ramp, Lift and Kneeler - Ramp will not deploy","Ramp, Lift and Kneeler - Ramp will not stow","Ramp, Lift and Kneeler - Ramp will not lock","Ramp, Lift and Kneeler - Ramp does not fully cycle","Ramp, Lift and Kneeler - Kneeler","Ramp, Lift and Kneeler - Kneeler not functioning correctly","Ramp, Lift and Kneeler - Kneeler sits too high","Ramp, Lift and Kneeler - Wheelchair lift","Ramp, Lift and Kneeler - Other ramp, lift or kneeler defect","Wheelchair Securement - Q'STRAINT switch (curbside)","Wheelchair Securement - Q'STRAINT switch (roadside)","Wheelchair Securement - Securement straps / retractor (curbside)","Wheelchair Securement - Securement straps / retractor (roadside)","Wheelchair Securement - Flip-up bench seat (curbside)","Wheelchair Securement - Flip-up bench seat (roadside)","Wheelchair Securement - Occupant lap / shoulder belt","Wheelchair Securement - Other securement defect","Stop Request - Stop request INOP (curbside)","Stop Request - Stop request INOP (roadside)","Stop Request - Stop request INOP (wheelchair area - curbside)","Stop Request - Stop request INOP (wheelchair area - roadside)","Stop Request - Stop request pull cord / line - broken (curbside)","Stop Request - Stop request pull cord / line - broken (roadside)","Stop Request - Stop request chime / tone","Stop Request - Stop request sign / light","Stop Request - Other stop request defect","Bike Rack - Arm replacement","Bike Rack - Loose / pivots","Wipers and Washers - Wiper blade (curbside)","Wipers and Washers - Wiper blade (roadside)","Wipers and Washers - Wiper motor (curbside)","Wipers and Washers - Wiper motor (roadside)","Wipers and Washers - Washer not spraying","Wipers and Washers - Washer nozzle (curbside)","Wipers and Washers - Washer nozzle (roadside)","Wipers and Washers - Washer pump","Wipers and Washers - Washer reservoir / leaking","Wipers and Washers - Other wiper or washer defect"],
@@ -972,9 +972,9 @@ export const REPAIR_OPTION_GROUPS:Record<string,Record<string,string[]>>={
     choice. The CUBIC Screen group keeps the two error wordings the shop already
     uses; the sweep sheet's DT and MV columns are those two devices. */
  "Tech Services":{
-  "Farebox":["INOP (general)","No power","Blank / black screen","Bill transport INOP","Coin Bypass","Coin mech INOP","Coin off line","Coin bin missing","Unlocked / won't lock","Can't unlock top / coin bypass reset","Won't probe & open","Loose from floor mounts","Other farebox defect"],
-  "Ventra":["INOP (general)","Other Ventra defect"],
-  "CUBIC Screen":["BUS ER","MV ER","Screen black"],
+  "Farebox":["INOP (general)","No power","Blank / black screen","Bill transport INOP","Coin Bypass","Coin mech INOP","Coin off line","Coin bin missing","Unlocked / won't lock","Can't unlock top / coin bypass reset","Won't probe & open","Loose from floor mounts","Missing from bus","Other farebox defect"],
+  "Ventra":["INOP (general)","Missing from bus","Other Ventra defect"],
+  "CUBIC Screen":["BUS ER","MV ER","Screen black","Missing from bus"],
   /* RUN BOX NO DISPLAY, Curtis's own wording: "we need to add a run box defect
      to the tech services portion and it will go in the fourth sub category...
      I think run box no display might be the best one." He named a POSITION,
@@ -983,8 +983,17 @@ export const REPAIR_OPTION_GROUPS:Record<string,Record<string,string[]>>={
      which sorts or filters the group keys. Why that group is the fourth is not
      something he said and not something the code can show, so it is not
      claimed here. */
-  "IBS Screen":["INOP (general)","Screen black","Run box no display"],
-  "Signs, Cameras and Other":["Destination Sign","Dash cam","Camera / DVR system","Other Tech Services"],
+  /* MISSING IS NOT BROKEN. Curtis: "add additional defects like NO DASH CAM,
+     NO IBM Monitor... sometimes they are just missing". Each device that can
+     be gone from a bus says so in its own group, rather than being written up
+     as INOP or left to the free text.
+
+     Worded "Missing from bus", never "No <device>": the scan and typed-command matchers
+     look for a wording's tail in the shop's own words, so "No farebox" claimed
+     "NO FAREBOX POWER" and filed a dead box as a gone one. A tail that repeats
+     the device name also became the first search hit for that name. */
+  "IBS Screen":["INOP (general)","Screen black","Run box no display","Missing from bus"],
+  "Signs, Cameras and Other":["Destination Sign","Dash cam","Dash cam missing","Camera / DVR system","Camera / DVR missing","Other Tech Services"],
  },
  "Amerex":{
   "Fire Suppression":["FIRE alarm (system discharged)","Heat sensor communication fault","Trouble Mod 1 Roof 1","Trouble Mod 1 Roof 2","Trouble Mod 1 Engine","Trouble Mod 2 Roof 1","Trouble Mod 2 Roof 2","Trouble Mod 2 Engine","Control head no power","Other Fire Suppression Trouble"],
