@@ -1,14 +1,16 @@
 # Publish next
 
-**STATUS: NONE PENDING.** Application release 244 is live as Sites Version 239 (incremental sharing button polish), deployed 2026-12-31 03:53:03.257158 UTC from fed24e42f22ff6344875a11c97e022a79f5aaf29.
+**STATUS: NONE PENDING.** Application release 244 is live as Sites Version 240 (repair date windows and recurrence), deployed 2026-12-31 07:33:39.011452 UTC from 1b7a2fcd1e84ddb431aff5e1b67443d125a39d79.
 
 Site: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
 
-Previous-live rollback is Sites 238 / application 244 at `370ad1e69e67130926a5878944445dee2a2a4d29`. Retain environment revision 13 and existing Shop Cloud trigger.
+Previous-live rollback is Sites 239 / application 244 at `fed24e42f22ff6344875a11c97e022a79f5aaf29`. Retain environment revision 13 and existing Shop Cloud trigger.
 
-Publication evidence is in [RELEASES.md](RELEASES.md#sites-239--application-244---2026-12-31).
+Publication evidence is in [RELEASES.md](RELEASES.md#sites-240--application-244---2026-12-31).
 
 ## Remaining device checks
+
+On an isolated phone browser with synthetic records, verify Check Engine Light and Farebox Quick Lists at 48H and 7D, then compare all three share formats. Verify fixed/removed reports can be logged anew, active duplicates require a deliberate choice, and counted-return Undo refuses intervening saves. Do not change or share real fleet records for QA.
 
 On a physical phone refresh, open Defects Logged from Defect Log, and confirm both SHARE TEXT and SHARE PAGE are matching buttons beside each other and Copy List is separate below. Confirm actual share sheet only on synthetic records; never send real shop records for QA.
 

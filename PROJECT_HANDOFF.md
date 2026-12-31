@@ -4,8 +4,8 @@ Updated: 2026-12-31
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 239 (application release 244, incremental share-button polish)
-Live feature checkpoint: commit fed24e42f22ff6344875a11c97e022a79f5aaf29
+Live release: Sites Version 240 (application release 244, repair date windows and recurrence)
+Live feature checkpoint: commit 1b7a2fcd1e84ddb431aff5e1b67443d125a39d79
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 240 / application 244 (incremental). Repair Quick Lists support ALL, SHIFT (when configured), 1H, 4H, 8H, 24H, 48H, 3D and 7D; restricted lists and all three share formats match open repair records by original logged date, not last update. Check Engine Light is explicit. Fixed and removed reports are eligible for a fresh entry; active duplicates require an explicit Count this return then Save & Close, or Log as new defect. Separate reports keep their distinct identity through cleanup and transfer. Stale selections are refused, small accepted damage-map corrections remain possible, and counted-return Undo Last cannot replace intervening fleet or Down Sheet saves. No real fleet records, schema, access, environment or hosting changes.
+
+[PR #102](https://github.com/curtistheconqueror/bus-tracker/pull/102), reviewed head `41bbe377f114633912328e8cde99b96577a15a56`, merge `2fb040b186550aaec907276fa74269bd01bad494`, tree `720abe365fa5cb2366c9efcff75a818b885d331b`. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/52914157304) checked out merge candidate `123bd8b47087baffc984bf2380a2c58e0e155f6a` with the identical tree: 591 passed, zero failed/skipped, lint/build and isolated PostgreSQL passed. [CodeRabbit](https://github.com/curtistheconqueror/bus-tracker/pull/102#issuecomment-8243635573) completed final exact-head review at 07:22 UTC after six findings were fixed with regression coverage; no actionable comments and no open defects remain. User approved both features and publication after checks. Live /, /parts, /defect-log, /down-sheet, /fixed-repairs, /recent-defects returned 200; deployed page JS and CSS byte-identical. Physical iPhone records were not accessed or modified.
+
+Deployment `appgdep_6b36054d137881918687528f744a0327` succeeded 2026-12-31 07:33:39.011452 UTC; environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_d3b1cac7c9348191a9570221aa12878f`; Sites source `1b7a2fcd1e84ddb431aff5e1b67443d125a39d79`, same exact tested tree. Immediate rollback Sites 239/application 244, `fed24e42f22ff6344875a11c97e022a79f5aaf29`, saved `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_872d6fee881881918477547d67b2833f`.
+
+### Previous publication — Sites 239 / application 244
 
 Sites 239 / application 244 (incremental). Visual-only Defect Log quick-filter share polish: SHARE TEXT and SHARE PAGE are matching primary buttons side by side; COPY LIST is a separate outlined full-width action below. Selection count, filters, leave-out/put-back, disabled states, text, file and clipboard handlers remain unchanged. No record, schema, access, environment or hosting changes.
 
