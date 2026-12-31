@@ -670,6 +670,23 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await wait(label(drawer+" .quick-filter-head strong","3"));
    assert.equal(await evalPage(`document.querySelectorAll("${drawer} .quick-filter-bus-card:not(.left-out)").length`),3);
    assert.ok(await evalPage(`{const r=document.querySelector("${drawer} .quick-filter-results");r.scrollWidth<=r.clientWidth&&document.documentElement.scrollWidth<=innerWidth}`),"phone drawer fits");
+   // Both formats must have the same visible weight, size, and row, and
+   // Copy List stays a distinct clipboard action underneath. Check actual
+   // computed layout at the user's phone size and a narrow mobile width.
+   for(const [width,height] of [[320,844],[390,844],[667,375],[1280,900]]){
+    await viewport(width,height,width<761);
+    const layout=await evalPage(`{const box=document.querySelector("${drawer} .quick-filter-share-actions"), buttons=[...box.querySelectorAll("button")];return buttons.map(b=>{const r=b.getBoundingClientRect(),s=getComputedStyle(b);return {text:b.textContent,top:r.top,left:r.left,right:r.right,bottom:r.bottom,width:r.width,height:r.height,background:s.backgroundColor,color:s.color,border:s.border,borderRadius:s.borderRadius}})}`);
+    const [text,page,copy]=layout;
+    assert.deepEqual(layout.map(b=>b.text),["SHARE TEXT","SHARE PAGE","COPY LIST"]);
+    assert.ok(Math.abs(text.width-page.width)<1&&Math.abs(text.height-page.height)<1&&Math.abs(text.top-page.top)<1&&text.right<=page.left,"formats must share a row with equal dimensions at "+width+": "+JSON.stringify(layout));
+    assert.equal(text.background,page.background);
+    assert.equal(text.color,page.color);
+    assert.equal(text.border,page.border);
+    assert.equal(text.borderRadius,page.borderRadius);
+    assert.ok(copy.top>=text.bottom&&copy.width>text.width&&copy.background!==text.background,"copy is a distinct secondary action");
+    if(width<=760)assert.ok(text.height>=44&&page.height>=44&&copy.height>=44,"all phone actions remain touch-sized");
+   }
+   await viewport(320,844,true);
    // Actual hit-testing, not just DOM presence: the last row and share
    // controls must be reachable at short mobile viewports and landscape.
    for(const [width,height] of [[667,375],[320,480]]){
