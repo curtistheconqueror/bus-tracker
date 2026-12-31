@@ -3309,7 +3309,9 @@ test("saving fixed with a part asks for the number and flags it when left for la
  // The patch is passed INTO the save rather than set on state first. Setting it
  // and then saving would write the defect as it was a render earlier, dropping
  // the number on the very save that asked for it.
- assert.match(logPage,/const validateAndSave=\(complete:boolean,patch:Partial<StructuredDefect>=\{\},parts\?:\{rows:DefectPart\[\];used:boolean\},addAnother=false\)=>\{const patched=\{\.\.\.value\.defect,\.\.\.patch\};const defect=parts\?withDefectParts\(patched,parts\.rows,parts\.used\):patched/,
+ const validateStart=logPage.indexOf("const validateAndSave="),validateEnd=logPage.indexOf("const submit=",validateStart);
+ assert.ok(validateStart>=0&&validateEnd>validateStart);
+ assert.match(logPage.slice(validateStart,validateEnd),/const patched=\{\.\.\.value\.defect,\.\.\.patch\};const defect=parts\?withDefectParts\(patched,parts\.rows,parts\.used\):patched/,
   "the spread happens first and the assembler last, so a deleted key stays deleted");
  /* DRIVEN, because the gate above is a shape and this is the behaviour: the
     assembled record spread over the stored one brings the array back. */
@@ -7122,7 +7124,7 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
     indexOf("if(!counted)return;"), which returns -1 once the spelling moves,
     and -1 is less than any real index: it passed for the wrong reason rather
     than failing. */
- const guardAt=body.search(/if\(!result\.counted\)return result;/);
+ const guardAt=body.search(/if\(!result\.counted\)\{setFleet\(latestFleet\);setDownEntries\(latestDown\);return result\}/);
  assert.ok(guardAt>=0,"a refused press returns before anything is written");
  assert.ok(guardAt<body.indexOf("persist("),"and before the write");
  assert.ok(guardAt<body.indexOf("setUndoSnapshot"),"and before the snapshot");
@@ -10161,8 +10163,9 @@ test("the Settings switch and the Defect Log read one key, and the form cannot g
   const at=page.indexOf('className="'+button+'"');
   assert.ok(at>0,button+" is still drawn under exactly that class");
   const tag=page.slice(at,page.indexOf(">",at));
-  assert.match(tag,/disabled=\{Boolean\(recentDuplicate\)\}/,
-   button+"'s disabled condition is the duplicate check alone");
+  const normal=button==="save-log-middle"||button==="save-log";
+  assert.match(tag,normal?/disabled=\{staleDecision\|\|\(Boolean\(recentDuplicate\)&&!returnSelected\)\}/:/disabled=\{staleDecision\|\|Boolean\(recentDuplicate\)\}/,
+   button+"'s disabled condition comes from the duplicate decision, never the coach");
  }
 });
 
