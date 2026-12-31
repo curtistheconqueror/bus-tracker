@@ -1,11 +1,11 @@
 # Fleet Maintenance Bus Tracker - Current Project Handoff
 
-Updated: 2026-12-30
+Updated: 2026-12-31
 Repository: C:\Users\curti\pace-south-bus-tracker
 Branch: main
 Live application: https://pace-south-bus-tracker.curtistheconqueror.chatgpt.site/
-Live release: Sites Version 238 (application release 244, Parts directory)
-Live feature checkpoint: commit 370ad1e69e67130926a5878944445dee2a2a4d29
+Live release: Sites Version 239 (application release 244, incremental share-button polish)
+Live feature checkpoint: commit fed24e42f22ff6344875a11c97e022a79f5aaf29
 
 ## Read this first
 
@@ -23,6 +23,14 @@ The project is an offline-capable fleet maintenance operations application with 
 7. Shop Talk — device-local hazards, heads-ups and suggestions, retaining handled notes.
 
 ## Latest publication
+
+Sites 239 / application 244 (incremental). Visual-only Defect Log quick-filter share polish: SHARE TEXT and SHARE PAGE are matching primary buttons side by side; COPY LIST is a separate outlined full-width action below. Selection count, filters, leave-out/put-back, disabled states, text, file and clipboard handlers remain unchanged. No record, schema, access, environment or hosting changes.
+
+[PR #101](https://github.com/curtistheconqueror/bus-tracker/pull/101), exact reviewed head `9b7d77a804494b6635322c97fe10db7eddc5b73d`, merge `239a192fb8971d063542decc673c30b802d850a5`, tree `83bd6afacf4e9b6df690747abce95f0c18c76ad4`. [CI](https://github.com/curtistheconqueror/bus-tracker/actions/runs/52896050249) checked out merge candidate `403045da61d0cdd7158f07717927165a9233a999` and passed all 580 tests, zero failures/skips, lint, build and isolated PostgreSQL migration. Local focused checks: 170 passed, including matching computed dimensions, color and borders at 320, 390, 667 and 1280 pixels, touch targets and share payloads. [Manual CodeRabbit review](https://github.com/curtistheconqueror/bus-tracker/pull/101#issuecomment-8243316958) explicitly covered the exact head and found no actionable comments; billing warning remains, no payment or renewal initiated. Live /, /parts, /defect-log, /down-sheet, /fixed-repairs and /recent-defects returned HTTP 200; exact built share-related page JS and CSS matched the live assets. No physical-phone records were accessed or modified.
+
+Deployment `appgdep_6b35d199229c8191b59ccad81c95425e` succeeded 2026-12-31 03:53:03.257158 UTC; environment revision 13 unchanged. Saved version `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_872d6fee881881918477547d67b2833f`; Sites source `fed24e42f22ff6344875a11c97e022a79f5aaf29`. Immediate rollback Sites 238/application 244, `370ad1e69e67130926a5878944445dee2a2a4d29`, saved `appgprj_6a6f71ee10748191be94e962b3e665c2~appgver_98fbea7c2b448191a64580d8512c180f`.
+
+### Previous publication — Sites 238 / application 244
 
 Sites 238 / application 244. Parts directory: a device-local searchable reference with manual adding/editing and Copy All; automatically learns saved repair and remembered parts without claiming inventory counts. Part numbers retain leading zeros; Kneeler module 010416 is the only new predefined entry. Previously learned numbers are retained independently of repair cleanup; master backup/restore includes the directory and old backups do not erase it. Offline shell v9 includes /parts. No fleet records, cloud permissions, schema, environment, or access changed.
 
