@@ -260,7 +260,8 @@ export function mergeDuplicateDefects<TBus extends DuplicateBus,TEntry extends S
   const anchored=anchoredByBus.get(bus.id)||new Set<string>();
   const byFingerprint=new Map<string,StructuredDefect[]>();
   for(const defect of current){
-   if(!isUnresolved(defect)||isServiceHandoff(defect))continue;
+   // A removed log report or a deliberate new complaint is separate history.
+   if(!isUnresolved(defect)||defect.defectLogHiddenAt||defect.intentionalSeparateReport===true||isServiceHandoff(defect))continue;
    const fingerprint=defectFingerprint(defect);
    if(!comparable(fingerprint))continue;
    byFingerprint.set(fingerprint,[...(byFingerprint.get(fingerprint)||[]),defect]);

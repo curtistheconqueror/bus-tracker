@@ -178,7 +178,7 @@ export function mergeDefectLog<T extends TransferBus>(local:T[],payload:Transfer
   const at=matchIndex(index,bus);
   if(at<0){report.unmatched.push(String(bus?.n??bus?.id??"unknown"));continue}
   const current=next[at] as TransferBus;
-  const mine=Array.isArray(current.defects)?current.defects as {id?:string;details?:string;damageMapEditedAt?:unknown;damageLocation?:unknown;damageMark?:unknown;damageMarks?:unknown;furtherDiagnosisRequired?:boolean}[]:[];
+  const mine=Array.isArray(current.defects)?current.defects as {id?:string;details?:string;damageMapEditedAt?:unknown;damageLocation?:unknown;damageMark?:unknown;damageMarks?:unknown;furtherDiagnosisRequired?:boolean;intentionalSeparateReport?:true}[]:[];
   const theirs=Array.isArray(bus.defects)?bus.defects as typeof mine:[];
   const merged=mine.slice();
   const positions=new Map(mine.map((defect,position)=>[String(defect?.id??""),position]));
@@ -195,6 +195,7 @@ export function mergeDefectLog<T extends TransferBus>(local:T[],payload:Transfer
     // Legacy snapshots lacking this optional field do not explicitly clear it.
     const prior=merged[position];
     merged[position]=typeof kept.furtherDiagnosisRequired!=="boolean"&&typeof prior.furtherDiagnosisRequired==="boolean"?{...kept,furtherDiagnosisRequired:prior.furtherDiagnosisRequired}:kept;
+    if(prior.intentionalSeparateReport===true&&merged[position].intentionalSeparateReport!==true)merged[position]={...merged[position],intentionalSeparateReport:true};
    }
   }
   next[at]={...current,defects:merged,...("pendingRepair" in bus?{pendingRepair:bus.pendingRepair}:{})} as T;

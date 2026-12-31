@@ -607,7 +607,7 @@ test("Defect Log groups multiple repairs per bus and streamlines phone entry", a
   assert.match(picker,/<ComboField label="BUS" className="wide bus-combo" coach=\{coach\} browseFirst typeAs="numeric"/);
   assert.doesNotMatch(picker,/autoFocus/);
   assert.match(page,/<BusSelector /,"and the Defect Log uses it rather than its own copy");
-  assert.match(page,/className="save-log-middle" disabled=\{Boolean\(recentDuplicate\)\}>\{saveLabel\}/);
+  assert.match(page,/className="save-log-middle" disabled=\{staleDecision\|\|\(Boolean\(recentDuplicate\)&&!returnSelected\)\}>\{returnSelected\?"SAVE & CLOSE":saveLabel\}/);
   assert.match(page,/className="close-log-middle" onClick=\{close\}>CLOSE/);
   assert.doesNotMatch(page,/className="log-header-save/);
   /* Curtis's E: the Down Sheet decision is asked under the defect it is about,
@@ -7102,7 +7102,7 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
  const body=page.slice(start,page.indexOf("\n };",start));
  assert.equal(body.includes("saveDefectLogRecord"),false,
   "counting a return must not go through the save path that closes Down Sheet entries");
- assert.match(body,/persist\(nextFleet,downEntries\)/,"the Down Sheet entries are passed through untouched");
+ assert.match(body,/persist\(nextFleet,latestDown\)/,"the current Down Sheet entries are passed through untouched");
  /* The stamp goes on the STORED defect, not the copy the banner is holding, so
     a form left open cannot write back a tally it read before somebody added to
     it. */
@@ -7112,7 +7112,7 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
     the suite. applyReportReturn re-reads the defect out of the fleet it is
     given, which is what "the stored one" means here, and its own test proves
     it touches that defect and no other. */
- assert.match(body,/applyReportReturn\(fleet,busId,defect\.id,new Date\(\)\.toISOString\(\),settings\.defaultInitials\)/);
+ assert.match(body,/applyReportReturn\(latestFleet,busId,defect\.id,new Date\(\)\.toISOString\(\),settings\.defaultInitials\)/);
  /* A press the debounce refused writes nothing and takes no undo snapshot — an
     UNDO offering to reverse a change nobody made is worse than the fumbled tap. */
  /* THE RULE, not the statement. A press the debounce refused must not write
@@ -7137,10 +7137,11 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
     and records which of the four outcomes happened so the banner can say it.
     Matched on the call, not on the whole handler body, which has now been
     re-pinned three times for no behavioural reason. */
- assert.match(page,/className="count-return" onClick=\{\(\)=>\{const result=countReturn\(value\.busId,recentDuplicate\);/);
+ assert.match(page,/className="count-return" aria-pressed=\{returnSelected\} onClick=\{\(\)=>\{setDuplicateDecision/);
+ assert.match(page,/if\(returnSelected&&duplicateMatch\)\{if\(complete\|\|addAnother\)return;const result=countReturn\(value\.busId,duplicateMatch\);if\(result\.counted\)\{close\(\);return\}/);
  /* And the banner still refuses the duplicate — this adds a way to record the
     return, it does not re-open the door to a second record. */
- assert.match(page,/<button type="submit" className="save-log-middle" disabled=\{Boolean\(recentDuplicate\)\}/);
+ assert.match(page,/<button type="submit" className="save-log-middle" disabled=\{staleDecision\|\|\(Boolean\(recentDuplicate\)&&!returnSelected\)\}/);
 });
 
 test("one location table, not five",async()=>{
@@ -9088,7 +9089,7 @@ test("a re-report is visible where it happens, and the count it claims is one it
     whose result it discarded, so an unwritable board still produced
     "COUNTED - reported x3" beside a chip reading x2. */
  const handler=logPage.slice(logPage.indexOf("const countReturn="),logPage.indexOf("const showExistingDefect="));
- assert.match(handler,/const written=persist\(nextFleet,downEntries\);/);
+ assert.match(handler,/const written=persist\(nextFleet,latestDown\);/);
  assert.match(handler,/if\(!written\.ok\)return \{counted:false[^}]*reason:"not-saved"\}/,"a refused write is reported as one");
  assert.ok(handler.indexOf("persist(nextFleet")<handler.indexOf("setUndoSnapshot"),
   "and UNDO is not offered for a change nobody managed to make");

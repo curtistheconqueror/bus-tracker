@@ -16,14 +16,15 @@
    that a repair is not working, so it has to be honest in both directions:
    never count twice for one press, and never report a count it did not make. */
 
-import {normalizeDefects,recordReportAttempt,reportAttemptCount,lastReportAttemptAt,type StructuredDefect} from "./repair-catalog.ts";
+import {isUnresolved,normalizeDefects,recordReportAttempt,reportAttemptCount,lastReportAttemptAt,type StructuredDefect} from "./repair-catalog.ts";
+import {isExpiredServiceHandoff} from "./service-handoff.ts";
 
 /* The reasons a press can fail to count, each distinct because they need
    different words on the screen. An earlier version stamped "too-soon" on
    every non-change, so a bus that was no longer on the board told somebody
    their return had "already been counted a moment ago" — a false statement
    about their own data, in place of an honest "that bus is gone". */
-export type ReportReturnRefusal="too-soon"|"no-bus"|"no-defect"|"not-saved"|"bad-time";
+export type ReportReturnRefusal="too-soon"|"no-bus"|"no-defect"|"not-active"|"not-saved"|"bad-time";
 export type ReportReturnResult={
  counted:boolean;
  /* How many RETURNS are stored — the original report is not one of them. */
@@ -46,8 +47,11 @@ export function applyReportReturn<T extends FleetLike>(fleet:T[],busId:string,de
  const bus=fleet.find(item=>item.id===busId);
  if(!bus)return {fleet,result:{counted:false,returns:0,at:null,reason:"no-bus"}};
 
- const current=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id).find(defect=>defect.id===defectId);
- if(!current)return {fleet,result:{counted:false,returns:0,at:null,reason:"no-defect"}};
+ const matching=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id).filter(defect=>defect.id===defectId);
+ if(!matching.length)return {fleet,result:{counted:false,returns:0,at:null,reason:"no-defect"}};
+ const eligible=(defect:StructuredDefect)=>isUnresolved(defect)&&!defect.defectLogHiddenAt&&!isExpiredServiceHandoff(defect,Date.parse(at));
+ const current=matching.find(eligible);
+ if(!current)return {fleet,result:{counted:false,returns:0,at:null,reason:"not-active"}};
 
  /* recordReportAttempt also returns the record unchanged for a stamp it
     cannot parse, and reporting that as "already counted a moment ago" is the
@@ -70,7 +74,7 @@ export function applyReportReturn<T extends FleetLike>(fleet:T[],busId:string,de
  const written=fleet.map(item=>item.id!==busId?item:{...item,
   defects:normalizeDefects(item.defects,item.pendingRepair||"",item.id)
    .map(defect=>{
-    if(defect.id!==defectId)return defect;
+    if(defect.id!==defectId||!eligible(defect))return defect;
     if(stamped)return recordReportAttempt(defect,at,by);
     stamped=true;
     return next;
@@ -96,6 +100,7 @@ export function reportTotal(defect:{reportAttempts?:{at:string}[]}){
 export function refusalMessage(reason:ReportReturnRefusal){
  if(reason==="too-soon")return "ALREADY COUNTED a moment ago. One press is one return.";
  if(reason==="no-bus")return "That bus is no longer on the board. Nothing was counted.";
+ if(reason==="not-active")return "This defect was fixed or removed. Log a new defect instead.";
  if(reason==="not-saved")return "NOT COUNTED \u2014 this device could not save the board.";
  if(reason==="bad-time")return "NOT COUNTED \u2014 this device's clock gave an unreadable time.";
  return "That defect is no longer on this bus. Nothing was counted.";
@@ -142,6 +147,7 @@ export function refusalHeadline(reason:ReportReturnRefusal){
  if(reason==="too-soon")return "ALREADY COUNTED";
  if(reason==="no-bus")return "BUS IS GONE";
  if(reason==="no-defect")return "DEFECT IS GONE";
+ if(reason==="not-active")return "DEFECT NOT ACTIVE";
  if(reason==="bad-time")return "BAD CLOCK TIME";
  return "NOT SAVED";
 }

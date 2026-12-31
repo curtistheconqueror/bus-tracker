@@ -180,15 +180,15 @@ test("ALREADY LOGGED can reach the record it is blocking on", async () => {
  ]);
  // The banner named an existing defect and gave no way to reach it, which is
  // fine until that defect is one the log is not drawing — then it is a locked
- // door with the key on the other side. OPEN IT clears the hide flag and opens
- // the record, whatever put it out of sight.
+ // door with the key on the other side. OPEN IT now opens only a currently
+ // active visible defect, and never resurrects removed or fixed repairs.
  assert.match(page, /className="open-existing-defect" onClick=\{\(\)=>showExisting\(value\.busId,recentDuplicate\)\}/);
  assert.match(page, /const showExistingDefect=\(busId:string,defect:StructuredDefect\)=>\{/);
- assert.match(page, /defectLogHiddenAt:undefined/);
- // It writes before it opens, and says so when the write is refused, rather
- // than opening a record the device never took.
+ assert.match(page, /activeDefectLogRecords\(defectLogRecords\(latestFleet,latestDown\)\)/);
+ // Opening an existing report is read-only; it must not unhide a stale one.
  const handler = page.slice(page.indexOf("const showExistingDefect="), page.indexOf("const removeFromLog="));
- assert.match(handler, /const written=persist\(revealed,downEntries\);\s*\n\s*if\(!written\.ok\)return;/);
+ assert.doesNotMatch(handler, /persist\(/);
+ assert.match(handler,/if\(!record\)\{/);
  assert.ok(handler.includes('setSearch("")'), "it opens a bus the search may be hiding, so the search stands down");
  assert.match(css, /\.open-existing-defect\{/);
  assert.match(css, /\.open-existing-defect\{min-height:44px/);

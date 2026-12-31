@@ -1975,3 +1975,11 @@ html.defect-editor-open,body.defect-editor-open{overflow:hidden;overscroll-behav
  .quick-filter-drawer>.time-window-chips:has(.time-window-row>button:nth-child(9))>.time-window-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));flex-basis:100%}
  .quick-filter-drawer>.time-window-chips:has(.time-window-row>button:nth-child(9)) .time-window-chip{min-height:42px}
 }
+
+/* A duplicate decision is explicit, and does not save on selection. */
+.log-as-new{flex-shrink:0;min-height:34px;border:1px solid #8a5200;border-radius:5px;background:#fff;color:#8a5200;padding:0 11px;font-family:inherit;font-size:8px;font-weight:900;cursor:pointer;white-space:nowrap}
+.log-as-new:hover,.log-as-new:focus-visible{background:#f6e4b8}
+.count-return[aria-pressed="true"]{background:#8a5200;color:#fff}
+.duplicate-choice-note{flex-basis:100%;display:flex;align-items:center;gap:8px;justify-content:space-between}
+.duplicate-choice-note button{min-height:34px;border:1px solid #8a5200;border-radius:5px;background:transparent;color:#8a5200;padding:0 10px;font-size:10px;font-weight:900;cursor:pointer}
+@media(max-width:760px){.log-as-new,.duplicate-choice-note button{min-height:44px;font-size:10px;padding:0 13px}.duplicate-defect-warning>span{flex-basis:100%}}

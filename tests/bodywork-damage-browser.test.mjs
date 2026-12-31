@@ -821,6 +821,70 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await click(drawer+" .quick-filter-close");
   });
 
+  await t.test("Duplicate editor: removed/fixed recur as new; active duplicate can count with save or log separately",async()=>{
+   const at=hours=>new Date(Date.now()-hours*3600000).toISOString();
+   const brake={...fixture,id:"old-brake",category:"Brakes",issue:"Brakes sticking / dragging",details:"Same complaint",operability:"down",state:"open",createdAt:at(48),updatedAt:at(48)};
+   const unrelated={...fixture,id:"unrelated",category:"Engine",issue:"Coolant leak",details:"Different complaint"};
+   const seedBus=async defects=>{
+    await seed(serializeFleetPayload([{id:"recurrence-test",n:"99615",s:"out",l:"garage-12",defects}]));
+    await viewport(390,844,true);
+    await wait(exists('.log-card-group:has(button[title="Focus bus 99615"])'));
+   };
+   const add=async()=>{
+    if(!await evalPage(exists(".grouped-defect-head")))await click(".log-card-group .log-group-header");
+    await click(".grouped-defect-head button:last-child");
+    await choose(category,"Brakes");
+    await option(issue,"Brakes sticking / dragging");
+    await note("Same complaint");
+   };
+   for(const old of [{...brake,defectLogHiddenAt:at(0)},{...brake,state:"completed",completedAt:at(0)}]){
+    await seedBus([old,unrelated]);
+    await add();
+    assert.equal(await evalPage(exists(".duplicate-defect-warning")),false,"removed/fixed reports must not prompt a return");
+    assert.equal(await evalPage('document.querySelector(".save-log").disabled'),false);
+    await click(".save-log");
+    await wait(`!document.querySelector(${q(editor)})`);
+    const saved=await reports();
+    assert.equal(saved.length,3);
+    assert.equal(saved.find(r=>r.id==="old-brake").state,old.state);
+    assert.equal(saved.find(r=>r.id!=="old-brake"&&r.category==="Brakes").reportAttempts,undefined);
+   }
+   await seedBus([brake,unrelated]);
+   await add();
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true);
+   await click(".count-return");
+   assert.equal((await reports())[0].reportAttempts,undefined,"selecting return is not a write");
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),false);
+   assert.equal(await evalPage('document.querySelector(".save-fixed-bottom").disabled'),true);
+   assert.equal(await evalPage('document.querySelector(".save-log-another").disabled'),true);
+   await click(".save-log");
+   await wait(`!document.querySelector(${q(editor)})`);
+   assert.equal((await reports()).length,2);
+   assert.equal((await reports())[0].reportAttempts.length,1);
+   await add();
+   await click(".log-as-new");
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),false);
+   await click(".save-log");
+   await wait(`!document.querySelector(${q(editor)})`);
+   const separate=await reports();
+   const fresh=separate.find(r=>r.category==="Brakes"&&r.id!=="old-brake");
+   assert.equal(fresh.intentionalSeparateReport,true);
+   assert.equal(fresh.reportAttempts,undefined);
+   assert.equal(separate.find(r=>r.id==="old-brake").reportAttempts.length,1);
+
+   // The user cannot accidentally write a return to a record that became
+   // fixed in another tab after the prompt, nor silently create a new one.
+   await add();
+   await click(".count-return");
+   await evalPage(`{const stored=JSON.parse(localStorage.getItem("pace-board-v1"));const r=stored.buses[0].defects.find(r=>r.id===${q(fresh.id)});r.state="completed";r.completedAt=new Date().toISOString();localStorage.setItem("pace-board-v1",JSON.stringify(stored));}`);
+   await click(".save-log");
+   await wait(exists(".log-editor"));
+   assert.equal((await reports()).length,3);
+   assert.equal((await reports()).find(r=>r.id===fresh.id).reportAttempts,undefined);
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true,"stale choice requires a new deliberate selection");
+   await click(".close-log-middle");
+  });
+
   await t.test("Fixed Repairs: selected parts share as text and Undo only changes the confirmed repair",async()=>{
    const finished=(id,issue,source,parts)=>({...fixture,id,issue,source,parts,state:"completed",completedAt:now,actionTaken:"Repaired "+issue});
    const repairA=finished("repair-a","Test Door","defect-log",[{id:"a",partNumber:"AA-778",partName:"Latch"},{id:"b",partNumber:"BB-779"}]);

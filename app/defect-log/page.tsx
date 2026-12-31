@@ -13,7 +13,7 @@ import "./defect-log.css";
 import {CHECK_ENGINE_SYMPTOMS,isCheckEngineIssue,isFluidTopUp,FLUID_TOP_UPS,normalizeFluids,lastReportAttemptAt,reportAttemptCount,normalizeReportAttempts,hasDiagLightField,normalizeDiagLight,DIAG_LIGHTS,DIAG_LIGHT_LABELS,type DiagLight,isDiagnosticDefect,MAX_REPAIR_HOURS,MINIMUM_DIAGNOSTIC_HOURS,normalizeDiagnosticHours,normalizeRepairHours,defaultDefectOperability,defectCountField,defectLabel,FURTHER_DIAGNOSIS_LABEL,requiresFurtherDiagnosis,defectNote,defectTsb,defectWorkStates,deferredMinutesElapsed,hasDeferredHistory,brakeTestFailed,brakeTestResult,BRAKE_TEST_KEY,type BrakeTestResult,isDownSheetRecommended,isHeldDeferred,isUnresolved,normalizeFinding,normalizeDefects,REPAIR_OPTIONS,repairCategoryLabel,repairIssueDisplayLabel,setDefectWorkState,setDownSheetRecommendation,WORK_STATES,workStateStampLabel,type DefectOperability,type DefectState,type StructuredDefect,type WorkStateKey} from "@/src/lib/defects/repair-catalog";
 import {applyReportReturn,refusalHeadline,refusalMessage,reportButtonState,reportTotal,type ReportReturnResult} from "@/src/lib/defects/report-returns";
 import {isServiceHandoffIssue,serviceHandoffExpiry} from "@/src/lib/defects/service-handoff";
-import {RECENT_DUPLICATE_WINDOW_LABEL,canUndoSavedDefect,activeDefectLogRecords,expiredServiceHandoffRecords,defectLogRecords,downSheetEntryLabel,findFleetDefect,groupDefectLogRecords,hideDefectLogRecords,isDefectLogCleanupCandidate,oldestActiveDefectLoggedAtByBus,recentDefectDuplicate,returnDefectLogBusToService,saveDefectLogRecord,unexplainedDownSheetEntries,type DefectLogDownEntry,type DefectLogFleetBus,type DefectLogRecord,locationLabel} from "@/src/lib/defects/defect-log-sync";
+import {RECENT_DUPLICATE_WINDOW_LABEL,canUndoSavedDefect,activeDefectLogRecords,expiredServiceHandoffRecords,defectLogRecords,downSheetEntryLabel,findFleetDefect,groupDefectLogRecords,hideDefectLogRecords,isDefectLogCleanupCandidate,oldestActiveDefectLoggedAtByBus,recentDefectDuplicate,returnDefectLogBusToService,saveDefectLogRecord,unexplainedDownSheetEntries,type DefectLogDownEntry,type DefectLogFleetBus,type DefectLogRecord,type SeparateReportOverride,locationLabel} from "@/src/lib/defects/defect-log-sync";
 import {useHeaderColor} from "@/src/components/shared/header-theme-live";
 /* THE ACCENT HAS ITS OWN INK, computed for the accent. `--log-header-text`
    was doing both jobs, which was harmless while it came from this page's
@@ -91,7 +91,7 @@ import {withDamageMarks,legacyDamageMark,storedDamageMarks,type DamageMark,BODYW
 import ComboField from "@/src/components/shared/combo-field";
 import {BROWSE_ALL,CATALOG_OPTIONS,frequentlyLoggedDefects,searchCatalogForCategory,searchCategories} from "@/src/lib/defects/defect-search.ts";
 import WelcomeGate from "@/src/components/shared/welcome-gate";
-type LogDraft={busId:string;defect:StructuredDefect;quickIssue:string;onDownSheet:boolean;rememberScope?:PartMemoryScope;isNew?:true;afterSave?:true};
+type LogDraft={busId:string;defect:StructuredDefect;quickIssue:string;onDownSheet:boolean;rememberScope?:PartMemoryScope;isNew?:true;afterSave?:true;separateReportOverride?:SeparateReportOverride};
 /* scanBatch marks a removal of a whole scan sweep. Undoing one is not a plain
    restore of the old fleet: the records have to come back stamped as new work,
    and the cloud ledger has to forget them, or the shop cloud keeps them deleted.
@@ -183,6 +183,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
     "it doesn't do anything... nothing happens on the screen so I don't know if
     anything happened." */
  const [returnNote,setReturnNote]=useState<{id:string;kind:"counted"|"refused";count:number;at:string|null;text:string}|null>(null);
+ const [duplicateDecision,setDuplicateDecision]=useState<{key:string;duplicateId:string;kind:"return"|"new"}|null>(null);
  /* Held so BULLET can put the caret back after it appends — see its onClick. */
  const detailsRef=useRef<HTMLTextAreaElement|null>(null);
  /* defaultOpen is not a DOM prop, so this panel stayed shut even on a record
@@ -473,7 +474,17 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
  const toggleCheckEngineSymptom=(symptom:string)=>updateDefect("symptoms",selectedSymptoms.includes(symptom)?selectedSymptoms.filter(item=>item!==symptom):[...selectedSymptoms,symptom]);
  const selectedBus=fleet.find(bus=>bus.id===value.busId),saveLabel=draft.isNew?"SAVE & CLOSE":"SAVE UPDATE";
  const canAddAnother=Boolean(draft.isNew&&value.defect.state!=="completed");
- const recentDuplicate=selectedBus&&value.quickIssue?recentDefectDuplicate(selectedBus,{...value.defect,...withDamageMarks(value.defect.category,value.quickIssue,value.defect.details.trim(),location,damageMarks)}):null;
+ const duplicateMatch=selectedBus&&value.quickIssue?recentDefectDuplicate(selectedBus,{...value.defect,...withDamageMarks(value.defect.category,value.quickIssue,value.defect.details.trim(),location,damageMarks)}):null;
+ // A choice belongs to this draft and matching record, not a different bus,
+ // symptom or damage location picked afterward. No storage write until Save.
+ const duplicateKey=JSON.stringify([value.busId,value.defect.id,value.defect.category,value.quickIssue,location,damageMarks]);
+ const decisionForDraft=duplicateDecision?.key===duplicateKey?duplicateDecision:null;
+ const staleDecision=Boolean(decisionForDraft&&decisionForDraft.duplicateId!==duplicateMatch?.id);
+ const chosenDecision=decisionForDraft&&!staleDecision?decisionForDraft.kind:null;
+ const newSelected=Boolean(draft.isNew&&duplicateMatch&&chosenDecision==="new");
+ const returnSelected=Boolean(duplicateMatch&&chosenDecision==="return");
+ const recentDuplicate=newSelected?null:duplicateMatch;
+ useEffect(()=>{setDuplicateDecision(null);setReturnNote(null)},[duplicateKey]);
  /* Tied to the defect it is about. Without this, counting a return on defect A
     and then changing the repair to one that duplicates defect B left B's
     banner carrying A's number. */
@@ -487,7 +498,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
     `src/lib/defects/form-coach.ts` rather than here — a rule computed inside a
     page.tsx has to be written a second time in the MCP route to be answerable.
     The live issue is `quickIssue`; `defect.issue` is not filled until a save. */
- const coach=coachOn&&!coachHidden?coachStep(
+ const coach=coachOn&&!coachHidden&&!returnSelected&&!staleDecision?coachStep(
   {busId:value.busId,category:value.defect.category,issue:value.quickIssue,count:value.defect.quantity,state:value.defect.state,existing:draft.defect.createdAt!==draft.defect.updatedAt},
   {requireInitials,completedBy:value.defect.completedBy||defaultInitials,
    savingAsFixed:false,
@@ -515,7 +526,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
     comment claims to have fixed. The same `{...existing,...incoming}` trap
     `saveDefectLogRecord` keeps an explicit field list for.
     So the assembler runs LAST, here, where nothing can spread over it. */
- const validateAndSave=(complete:boolean,patch:Partial<StructuredDefect>={},parts?:{rows:DefectPart[];used:boolean},addAnother=false)=>{const patched={...value.defect,...patch};const defect=parts?withDefectParts(patched,parts.rows,parts.used):patched;const completed=complete||defect.state==="completed";const initials=(defect.reportedBy||defaultInitials).trim().toUpperCase(),completedBy=(defect.completedBy||defaultInitials).trim().toUpperCase(),issue=value.quickIssue||defect.issue,details=defect.details.trim(),count=defect.quantity;/* ONE RULE, AND THE STEP-BY-STEP HELPER ASKS IT THE SAME QUESTION. This was five inline clauses here and a hand-written copy of the same list in form-coach.ts, and the two had already disagreed about two of them - see src/lib/defects/save-refusal.ts. The messages and their order are unchanged. */const refusal=saveRefusal({busId:value.busId,category:defect.category,issue,count,state:defect.state},{savingAsFixed:completed,requireInitials,completedBy,duplicateAt:recentDuplicate?(recentDuplicate.createdAt||recentDuplicate.updatedAt||"logged"):"",duplicateWhen:recentDuplicate?timeLabel(recentDuplicate.createdAt||recentDuplicate.updatedAt||""):"",duplicateWindow:RECENT_DUPLICATE_WINDOW_LABEL});if(refusal){alert(refusal.message);return}const now=new Date().toISOString(),finalIssue=issue&&issue!=="Manual entry"?issue:details?"Manual entry":"Unspecified issue",finalDraft:LogDraft={...value,onDownSheet:completed?false:value.onDownSheet,defect:{...defect,issue:finalIssue,...withDamageMarks(defect.category,issue,details,location,damageMarks),reportedBy:initials,completedBy:completed?completedBy:defect.completedBy,state:completed?"completed":defect.state,completedAt:completed?(defect.completedAt||now):"",deferredAt:completed?undefined:defect.deferredAt,deferredUntil:completed?undefined:defect.deferredUntil,deferredReturnedAt:completed?undefined:defect.deferredReturnedAt}};if(completed)saveFixed(finalDraft);else save(finalDraft,addAnother&&canAddAnother)};
+ const validateAndSave=(complete:boolean,patch:Partial<StructuredDefect>={},parts?:{rows:DefectPart[];used:boolean},addAnother=false)=>{if(staleDecision)return;if(returnSelected&&duplicateMatch){if(complete||addAnother)return;const result=countReturn(value.busId,duplicateMatch);if(result.counted){close();return}setReturnNote({id:duplicateMatch.id,kind:"refused",count:result.returns,at:result.at,text:refusalMessage(result.reason||"too-soon")});return}const patched={...value.defect,...patch};const defect=parts?withDefectParts(patched,parts.rows,parts.used):patched;const completed=complete||defect.state==="completed";const initials=(defect.reportedBy||defaultInitials).trim().toUpperCase(),completedBy=(defect.completedBy||defaultInitials).trim().toUpperCase(),issue=value.quickIssue||defect.issue,details=defect.details.trim(),count=defect.quantity;/* ONE RULE, AND THE STEP-BY-STEP HELPER ASKS IT THE SAME QUESTION. This was five inline clauses here and a hand-written copy of the same list in form-coach.ts, and the two had already disagreed about two of them - see src/lib/defects/save-refusal.ts. The messages and their order are unchanged. */const refusal=saveRefusal({busId:value.busId,category:defect.category,issue,count,state:defect.state},{savingAsFixed:completed,requireInitials,completedBy,duplicateAt:recentDuplicate?(recentDuplicate.createdAt||recentDuplicate.updatedAt||"logged"):"",duplicateWhen:recentDuplicate?timeLabel(recentDuplicate.createdAt||recentDuplicate.updatedAt||""):"",duplicateWindow:RECENT_DUPLICATE_WINDOW_LABEL});if(refusal){alert(refusal.message);return}const now=new Date().toISOString(),finalIssue=issue&&issue!=="Manual entry"?issue:details?"Manual entry":"Unspecified issue",finalDraft:LogDraft={...value,separateReportOverride:newSelected&&duplicateMatch?{busId:value.busId,draftId:value.defect.id,duplicateId:duplicateMatch.id}:undefined,onDownSheet:completed?false:value.onDownSheet,defect:{...defect,issue:finalIssue,...withDamageMarks(defect.category,issue,details,location,damageMarks),reportedBy:initials,completedBy:completed?completedBy:defect.completedBy,state:completed?"completed":defect.state,completedAt:completed?(defect.completedAt||now):"",deferredAt:completed?undefined:defect.deferredAt,deferredUntil:completed?undefined:defect.deferredUntil,deferredReturnedAt:completed?undefined:defect.deferredReturnedAt}};if(completed)saveFixed(finalDraft);else save(finalDraft,addAnother&&canAddAnother)};
  const submit=(event:React.FormEvent<HTMLFormElement>)=>{
   event.preventDefault();
   const submitter=(event.nativeEvent as SubmitEvent).submitter;
@@ -653,12 +664,16 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
         trust is worse than no number, and this one is meant to be evidence that
         a repair is not working. One press, one return. */}
     {recentDuplicate&&<p className="duplicate-defect-warning" role="alert" data-coach="duplicate">
-     <span><b>ALREADY LOGGED</b> {timeLabel(recentDuplicate.createdAt||recentDuplicate.updatedAt||"")} · Use the existing defect. A new report is allowed after {RECENT_DUPLICATE_WINDOW_LABEL}.
+     <span><b>ALREADY LOGGED</b> {timeLabel(recentDuplicate.createdAt||recentDuplicate.updatedAt||"")} · Count a return or log a separate defect.
       {reportAttemptCount(recentDuplicate)>0&&<i className="duplicate-return-tally"> CAME BACK {reportAttemptCount(recentDuplicate)}× SINCE</i>}</span>
      <button type="button" className="open-existing-defect" onClick={()=>showExisting(value.busId,recentDuplicate)}>OPEN IT</button>
-     <button type="button" className="count-return" onClick={()=>{const result=countReturn(value.busId,recentDuplicate);setReturnNote({id:recentDuplicate.id,kind:result.counted?"counted":"refused",count:result.returns,at:result.at,text:result.counted?"":refusalMessage(result.reason||"too-soon")})}} title="Records that this bus came back with the same complaint, with today's date, on the defect that is already open">+ COUNT THIS RETURN</button>
+     <button type="button" className="count-return" aria-pressed={returnSelected} onClick={()=>{setDuplicateDecision({key:duplicateKey,duplicateId:recentDuplicate.id,kind:"return"});setReturnNote(null)}} title="Select a return to save against this open defect">+ COUNT THIS RETURN</button>
+     {draft.isNew&&<button type="button" className="log-as-new" onClick={()=>{setDuplicateDecision({key:duplicateKey,duplicateId:recentDuplicate.id,kind:"new"});setReturnNote(null)}}>LOG AS NEW DEFECT</button>}
+     {returnSelected&&<b className="duplicate-choice-note">Return selected. Save &amp; Close records the return only. <button type="button" onClick={()=>setDuplicateDecision(null)}>CANCEL</button></b>}
      {returnNoteFor&&<b className={"duplicate-return-note"+(returnNoteFor.kind==="counted"?" counted":" refused")}>{returnNoteFor.kind==="counted"?"COUNTED \u00b7 REPORTED \u00d7"+(returnNoteFor.count+1)+(returnNoteFor.at?", latest "+timeLabel(returnNoteFor.at):""):returnNoteFor.text}</b>}
     </p>}
+    {staleDecision&&!duplicateMatch&&<p className="duplicate-defect-warning" role="alert"><span><b>EXISTING REPAIR CHANGED</b> · No return was saved. Continue only if you want a new defect.</span><button type="button" className="log-as-new" onClick={()=>setDuplicateDecision(null)}>CONTINUE AS NEW</button></p>}
+    {newSelected&&<p className="duplicate-defect-warning" role="status"><span><b>NEW DEFECT SELECTED</b> · Existing repair stays unchanged.</span><button type="button" className="count-return" onClick={()=>setDuplicateDecision(null)}>CANCEL</button></p>}
     {checkEngineMode&&<fieldset className="wide engine-symptom-picker"><legend>CHECK ENGINE SYMPTOMS — SELECT ALL THAT APPLY</legend><div>{CHECK_ENGINE_SYMPTOMS.map(symptom=><label className={selectedSymptoms.includes(symptom)?"selected":""} key={symptom}><input type="checkbox" checked={selectedSymptoms.includes(symptom)} onChange={()=>toggleCheckEngineSymptom(symptom)}/><span>{symptom}</span></label>)}</div><small>{selectedSymptoms.length?selectedSymptoms.length+" symptom"+(selectedSymptoms.length===1?"":"s")+" selected":"Choose one or more symptoms if known."} All selections save as one defect record.</small></fieldset>}
     {diagLightMode&&<fieldset className="wide diag-light-picker"><legend>HVAC DIAG LIGHT (OPTIONAL)</legend><div className="diag-light-choices">{DIAG_LIGHTS.map(light=><label className={"diag-light-"+light+(diagLight===light?" selected":"")} key={light}><input type="checkbox" checked={diagLight===light} onChange={()=>setDiagLight(light)}/><span>{DIAG_LIGHT_LABELS[light]}</span></label>)}<label className="diag-alarm-code">ALARM #<input inputMode="numeric" maxLength={2} placeholder="00" value={value.defect.alarmCode||""} onChange={event=>updateDefect("alarmCode",event.target.value.replace(/\D/g,"").slice(0,2))}/></label></div><small className={typedAlarmDigits.length===1?"diag-alarm-warning":undefined}>{
      /* A single digit is the trap. It sits in the field looking entered and
@@ -777,9 +792,9 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
     <label>WORK STATUS<select value={deferred?"open":value.defect.state} disabled={deferred} onChange={event=>updateDefect("state",event.target.value as DefectState)}><option value="open">Open</option><option value="in-progress">In Progress</option><option value="completed">Fixed</option></select>{deferred&&<small>Set to DEFERRED below. Uncheck it there to pick a work status.</small>}</label>
     <label>BUS AVAILABILITY<select value={value.defect.operability} onChange={event=>updateDefect("operability",event.target.value as DefectOperability)}><option value="service">May Stay In Service</option><option value="down">Remove From Service</option></select></label>
     <div className="save-log-middle-actions" aria-label="Defect form actions">
-     <button type="submit" className="save-log-middle" disabled={Boolean(recentDuplicate)}>{saveLabel}</button>
-     <button type="button" className="save-fixed-middle" disabled={Boolean(recentDuplicate)} onClick={()=>validateAndSave(true)}>SAVE AS FIXED</button>
-     <button type="button" className="save-fixed-part-middle" disabled={Boolean(recentDuplicate)} onClick={()=>setPartPrompt(true)}>SAVE FIXED W/ PART</button>
+     <button type="submit" className="save-log-middle" disabled={staleDecision||(Boolean(recentDuplicate)&&!returnSelected)}>{returnSelected?"SAVE & CLOSE":saveLabel}</button>
+     <button type="button" className="save-fixed-middle" disabled={staleDecision||Boolean(recentDuplicate)} onClick={()=>validateAndSave(true)}>SAVE AS FIXED</button>
+     <button type="button" className="save-fixed-part-middle" disabled={staleDecision||Boolean(recentDuplicate)} onClick={()=>setPartPrompt(true)}>SAVE FIXED W/ PART</button>
      <button type="button" className="close-log-middle" onClick={close}>CLOSE</button>
     </div>
     {!hiddenInLite(editorMode,"diagnosisFields")&&<details className="advanced-defect-details" open={advancedOpen} onToggle={event=>setAdvancedOpen(event.currentTarget.open)}><summary><span><b>ADVANCED DETAILS</b><small>Diagnosis, repair, parts and initials</small></span><em>{advancedOpen?"COLLAPSE":"TAP TO EXPAND"}</em></summary><div className="advanced-defect-grid">
@@ -880,7 +895,7 @@ function DefectEditor({draft,fleet,defaultInitials,requireInitials,coachOn,parts
        tested, 360 through 1180: one of five steps pointing at something
        nobody could see. This footer sits OUTSIDE `.log-form`, so it is on
        screen whatever the form is scrolled to. */}
-   <footer className="log-editor-actions" data-add-another={draft.isNew?"true":undefined} data-coach="save"><button type="submit" className="save-log" disabled={Boolean(recentDuplicate)}>{saveLabel}</button>{draft.isNew&&<button type="submit" value="add-another" className="save-log-another" disabled={!canAddAnother||Boolean(recentDuplicate)}>SAVE &amp; ADD ANOTHER</button>}<button type="button" className="save-fixed-bottom" disabled={Boolean(recentDuplicate)} onClick={()=>validateAndSave(true)}>SAVE AS FIXED</button><button type="button" className="save-fixed-part-bottom" disabled={Boolean(recentDuplicate)} onClick={()=>setPartPrompt(true)}>SAVE FIXED W/ PART</button><button type="button" onClick={close}>CLOSE</button></footer>
+   <footer className="log-editor-actions" data-add-another={draft.isNew?"true":undefined} data-coach="save"><button type="submit" className="save-log" disabled={staleDecision||(Boolean(recentDuplicate)&&!returnSelected)}>{returnSelected?"SAVE & CLOSE":saveLabel}</button>{draft.isNew&&<button type="submit" value="add-another" className="save-log-another" disabled={staleDecision||!canAddAnother||Boolean(recentDuplicate)||returnSelected}>SAVE &amp; ADD ANOTHER</button>}<button type="button" className="save-fixed-bottom" disabled={staleDecision||Boolean(recentDuplicate)} onClick={()=>validateAndSave(true)}>SAVE AS FIXED</button><button type="button" className="save-fixed-part-bottom" disabled={staleDecision||Boolean(recentDuplicate)} onClick={()=>setPartPrompt(true)}>SAVE FIXED W/ PART</button><button type="button" onClick={close}>CLOSE</button></footer>
   </form>
  </div>;
 }
@@ -1672,7 +1687,7 @@ export default function DefectLog(){
    alert("The Down Sheet could not be read. Nothing was saved. Your draft is still open.");
    return;
   }
-  const now=new Date().toISOString(),latestFleet=readFleet(localStorage.getItem(FLEET_KEY)),latestDown=storedDown.valid?storedDown.entries:[],result=saveDefectLogRecord(latestFleet,latestDown,draft.busId,draft.defect,draft.onDownSheet,now,editing?.defect);if(result.error){alert(result.error==="stale-damage-map"?"The damage map changed on another device or tab. Your draft was not saved. Reopen the defect to see the latest marks before editing.":result.error==="damage-map-revision-unavailable"?"This damage map could not be safely saved. Your draft is still open.":result.error==="recent-duplicate"?"This same unresolved defect was logged within the last "+RECENT_DUPLICATE_WINDOW_LABEL+". Use the existing defect instead.":"That bus is no longer available. Refresh and try again.");return}const busNumber=fleet.find(bus=>bus.id===draft.busId)?.n||"selected";/* THE FIRST NUMBERED PART IS LEARNED, and only one. This reduced `learnPart` over every numbered part and the change called that "learns every part" - which a reviewer disproved: the memory keeps ONE entry per scope+category+issue and replaces it, so reducing over two parts taught the shop the LAST one with `uses:2`. Teaching it more than one needs more than one slot per key, which is a change to `pace-parts-memory-v1` itself. A part with only a name teaches nothing the memory could suggest, so `partToLearn` skips it. */const learnable=draft.defect.partsUsed?partToLearn(normalizeDefectParts(draft.defect.parts,draft.defect)):null;if(learnable)setPartsMemory(current=>{const next=learnPart(current,{category:draft.defect.category,issue:draft.defect.issue,partNumber:learnable.partNumber,partName:learnable.partName,scope:draft.rememberScope},now);writePartsMemory(localStorage,next);return next});/* Learned on any save that carries a finding, not only on one marked Diagnosed. Typing a cause is the diagnosis; making the checkbox the trigger would mean a mechanic writes the finding, sees nothing remembered, and never learns why. */if(normalizeFinding(draft.defect.finding))setFindingsMemory(current=>{const next=learnFinding(current,{category:draft.defect.category,issue:draft.defect.issue,finding:draft.defect.finding},now);writeFindingsMemory(localStorage,next);return next});const previous=findFleetDefect(latestFleet,draft.defect.id),saved=findFleetDefect(result.fleet,draft.defect.id);const written=persist(hideCompleted?hideDefectLogRecords(result.fleet,[{busId:draft.busId,defectId:draft.defect.id}],now):result.fleet,result.downEntries);if(!written.ok)return;
+  const now=new Date().toISOString(),latestFleet=readFleet(localStorage.getItem(FLEET_KEY)),latestDown=storedDown.valid?storedDown.entries:[],result=saveDefectLogRecord(latestFleet,latestDown,draft.busId,draft.defect,draft.onDownSheet,now,editing?.defect,draft.separateReportOverride);if(result.error){alert(result.error==="stale-damage-map"?"The damage map changed on another device or tab. Your draft was not saved. Reopen the defect to see the latest marks before editing.":result.error==="damage-map-revision-unavailable"?"This damage map could not be safely saved. Your draft is still open.":result.error==="recent-duplicate"?"This same unresolved defect was logged within the last "+RECENT_DUPLICATE_WINDOW_LABEL+". Use the existing defect instead.":"That bus is no longer available. Refresh and try again.");return}const busNumber=fleet.find(bus=>bus.id===draft.busId)?.n||"selected";/* THE FIRST NUMBERED PART IS LEARNED, and only one. This reduced `learnPart` over every numbered part and the change called that "learns every part" - which a reviewer disproved: the memory keeps ONE entry per scope+category+issue and replaces it, so reducing over two parts taught the shop the LAST one with `uses:2`. Teaching it more than one needs more than one slot per key, which is a change to `pace-parts-memory-v1` itself. A part with only a name teaches nothing the memory could suggest, so `partToLearn` skips it. */const learnable=draft.defect.partsUsed?partToLearn(normalizeDefectParts(draft.defect.parts,draft.defect)):null;if(learnable)setPartsMemory(current=>{const next=learnPart(current,{category:draft.defect.category,issue:draft.defect.issue,partNumber:learnable.partNumber,partName:learnable.partName,scope:draft.rememberScope},now);writePartsMemory(localStorage,next);return next});/* Learned on any save that carries a finding, not only on one marked Diagnosed. Typing a cause is the diagnosis; making the checkbox the trigger would mean a mechanic writes the finding, sees nothing remembered, and never learns why. */if(normalizeFinding(draft.defect.finding))setFindingsMemory(current=>{const next=learnFinding(current,{category:draft.defect.category,issue:draft.defect.issue,finding:draft.defect.finding},now);writeFindingsMemory(localStorage,next);return next});const previous=findFleetDefect(latestFleet,draft.defect.id),saved=findFleetDefect(result.fleet,draft.defect.id);const written=persist(hideCompleted?hideDefectLogRecords(result.fleet,[{busId:draft.busId,defectId:draft.defect.id}],now):result.fleet,result.downEntries);if(!written.ok)return;
   if(addAnother&&!written.downSheetSaved){
    // Fleet committed, but the companion write did not. Do not replay a
    // retained draft or offer Undo from a half-written state.
@@ -1997,21 +2012,23 @@ export default function DefectLog(){
     that cites it. The snapshot moved below the write for the same reason: UNDO
     must not offer to reverse something nobody managed to do. */
  const countReturn=(busId:string,defect:StructuredDefect):ReportReturnResult=>{
-  const {fleet:nextFleet,result}=applyReportReturn(fleet,busId,defect.id,new Date().toISOString(),settings.defaultInitials);
-  if(!result.counted)return result;
-  const written=persist(nextFleet,downEntries);
+  const board=readFleetPayload<DefectLogFleetBus>(localStorage.getItem(FLEET_KEY)),sheet=readDownSheetPayload<DefectLogDownEntry>(localStorage.getItem(DOWN_KEY));
+  if(!board.valid||!board.supported||!sheet.valid||!sheet.supported)return {counted:false,returns:reportAttemptCount(defect),at:null,reason:"not-saved"};
+  const latestFleet=board.buses.map(bus=>({...bus,defects:normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id)})),latestDown=sheet.entries;
+  const {fleet:nextFleet,result}=applyReportReturn(latestFleet,busId,defect.id,new Date().toISOString(),settings.defaultInitials);
+  if(!result.counted){setFleet(latestFleet);setDownEntries(latestDown);return result}
+  const written=persist(nextFleet,latestDown);
   if(!written.ok)return {counted:false,returns:result.returns-1,at:null,reason:"not-saved"};
-  setUndoSnapshot({fleet,downEntries,label:"Counted a return for Bus "+(fleet.find(item=>item.id===busId)?.n||busId)});
+  setUndoSnapshot({fleet:latestFleet,downEntries:latestDown,label:"Counted a return for Bus "+(latestFleet.find(item=>item.id===busId)?.n||busId)});
   return result;
  };
  const showExistingDefect=(busId:string,defect:StructuredDefect)=>{
-  const bus=fleet.find(item=>item.id===busId);
+  const latestFleet=readFleet(localStorage.getItem(FLEET_KEY)),latestDown=readDown(localStorage.getItem(DOWN_KEY));
+  const bus=latestFleet.find(item=>item.id===busId);
   if(!bus){alert("That bus is no longer available. Refresh and try again.");return}
-  const revealed=fleet.map(item=>item.id!==busId?item:{...item,defects:normalizeDefects(item.defects,item.pendingRepair||"",item.id).map(entry=>entry.id!==defect.id?entry:{...entry,defectLogHiddenAt:undefined})});
-  const written=persist(revealed,downEntries);
-  if(!written.ok)return;
-  const record=defectLogRecords(revealed,downEntries).find(item=>item.bus.id===busId&&item.defect.id===defect.id);
-  if(!record){alert("That defect is on Bus "+bus.n+" but the log cannot open it. Check the bus on the Facility Map.");return}
+  const record=activeDefectLogRecords(defectLogRecords(latestFleet,latestDown)).find(item=>item.bus.id===busId&&item.defect.id===defect.id&&isUnresolved(item.defect));
+  if(!record){const current=normalizeDefects(bus.defects,bus.pendingRepair||"",bus.id).find(item=>item.id===defect.id);setFleet(latestFleet);setDownEntries(latestDown);alert(current&&isUnresolved(current)&&!current.defectLogHiddenAt&&current.source!=="defect-log"?"That active defect is on Bus "+bus.n+". Open it from the Facility Map or Down Sheet.":"That defect was fixed or removed. Log a new defect instead.");return}
+  setFleet(latestFleet);setDownEntries(latestDown);
   setSearch("");
   setEditing(recordDraft(record));
  };

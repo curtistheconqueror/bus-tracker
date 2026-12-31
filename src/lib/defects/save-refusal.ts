@@ -89,6 +89,6 @@ export function saveRefusal(draft:SaveRefusalDraft,options:SaveRefusalOptions):S
  /* LAST, as it always was: a duplicate is only worth raising once everything
     else about the record is sayable. */
  if(options.duplicateAt)return {key:"duplicate",field:"duplicate",title:"THIS ONE IS ALREADY LOGGED",
-  message:"This same defect was already logged "+(options.duplicateWhen||"")+". Use the existing defect instead. A new report can be logged after "+(options.duplicateWindow||"")+"."};
+  message:"This same defect was already logged "+(options.duplicateWhen||"")+". Use the existing defect, count a return, or choose Log as new defect."};
  return null;
 }

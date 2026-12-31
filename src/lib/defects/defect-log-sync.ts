@@ -167,8 +167,8 @@ export function activeDefectLogCount(fleet:DefectLogFleetBus[],now=Date.now()){
    week is not.
 
    Widening is safe because the guard only ever matches a record that is STILL
-   UNRESOLVED. A repair that was finished and came back does not match - the
-   finished one is resolved - so a genuine recurrence still gets its own record
+   UNRESOLVED and visible in the Defect Log. A finished or removed repair does
+   not match, so a genuine recurrence still gets its own record
    no matter how soon it returns.
 
    The label is exported beside the number so the wording a mechanic reads
@@ -186,6 +186,8 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
  // Reviewing an expired handoff must not collide with a fresh recurrence.
  if(isServiceHandoff(incoming)&&current.some(defect=>defect.id===incoming.id&&sameRepairIdentity(defect,incoming)))return null;
  const locations=storedDamageMarks(incoming);
+ const sameExisting=current.find(defect=>defect.id===incoming.id&&sameRepairIdentity(defect,incoming));
+ if(sameExisting&&(incoming.state==="completed"||!showExteriorDamageMap(incoming.category,incoming.issue)))return null;
  // A report already filed on this bus can be edited or lose its optional
  // marker. This is not a new report, a bus move, or a change to a known zone.
  if(showExteriorDamageMap(incoming.category,incoming.issue)&&current.some(defect=>{
@@ -194,15 +196,18 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
   const previous=storedDamageMarks(defect);
   return locations.every(mark=>previous.some(old=>exactDamageMark(old,mark)));
  }))return null;
- return current.find(defect=>{
-  if(defect.id===incoming.id||!isUnresolved(defect)||!sameRepairIdentity(defect,incoming)||isExpiredServiceHandoff(defect,currentTime))return false;
+ return current.filter(defect=>{
+  if(defect.id===incoming.id||!isUnresolved(defect)||defect.defectLogHiddenAt||!sameRepairIdentity(defect,incoming)||isExpiredServiceHandoff(defect,currentTime))return false;
   const loggedTime=Date.parse(defect.createdAt||defect.updatedAt||""),age=currentTime-loggedTime;
   if(!Number.isFinite(loggedTime)||age<0||age>=RECENT_DUPLICATE_WINDOW_MS)return false;
   if(!locations.length)return true;
   const existingLocations=storedDamageMarks(defect);
   return !existingLocations.length||locations.every(mark=>existingLocations.some(old=>sameDamageMark(mark,old)));
- })||null;
+ }).sort((a,b)=>Date.parse(b.createdAt||b.updatedAt||"")-Date.parse(a.createdAt||a.updatedAt||""))[0]||null;
 }
+/* A new-report decision is scoped to the draft and matching active record.
+   Selection alone does not write it and an unexpected new match refuses save. */
+export type SeparateReportOverride={busId:string;draftId:string;duplicateId:string};
 /* Every defect an active sheet entry is writing to, and the entry doing it.
 
    It used to read only the entry's STATED defectId, which named at most one
@@ -320,6 +325,7 @@ export function saveDefectLogRecord(
  onDownSheet:boolean,
  now=new Date().toISOString(),
  original?:StructuredDefect,
+ separateReportOverride?:SeparateReportOverride,
 ){
  const bus=fleet.find(item=>item.id===busId);
  if(!bus)return {fleet,downEntries,error:"missing-bus" as const};
@@ -340,7 +346,10 @@ export function saveDefectLogRecord(
   incoming=withAcceptedDamageMap(prior,incoming);
  }
  const duplicate=incoming.issue==="Manual entry"||incoming.issue==="Unspecified issue"?null:recentDefectDuplicate(bus,incoming,now);
- if(duplicate)return {fleet,downEntries,error:"recent-duplicate" as const,duplicate};
+ const deliberateNew=Boolean(duplicate&&!prior&&separateReportOverride
+  &&separateReportOverride.busId===bus.id&&separateReportOverride.draftId===incoming.id
+  &&separateReportOverride.duplicateId===duplicate.id);
+ if(duplicate&&!deliberateNew)return {fleet,downEntries,error:"recent-duplicate" as const,duplicate};
  const state=incoming.state;
  /* THE TWO FIELDS THAT ARE DELETED RATHER THAN SET TO UNDEFINED are taken from
    the incoming record instead of being left to the spread.
@@ -379,7 +388,7 @@ export function saveDefectLogRecord(
  // tag. A deliberate false is different from an absent field on a legacy record.
  const diagnosisFlag=original?.id===incoming.id&&original.furtherDiagnosisRequired===incoming.furtherDiagnosisRequired
   ?prior?.furtherDiagnosisRequired:typeof incoming.furtherDiagnosisRequired==="boolean"?incoming.furtherDiagnosisRequired:prior?.furtherDiagnosisRequired;
- const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,furtherDiagnosisRequired:diagnosisFlag,damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),createdAt:isServiceHandoff(incoming)?prior?.createdAt||now:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
+ const defect:StructuredDefect={...existing,...incoming,workStates:incoming.workStates,downSheetRecommendation:incoming.downSheetRecommendation,parts:incoming.parts,furtherDiagnosisRequired:diagnosisFlag,damageLocation:location||undefined,damageMark:marks.at(-1),damageMarks:marks.length>1?marks:undefined,damageMapEditedAt,...attemptsPatch(existing,incoming),...(deliberateNew||prior?.intentionalSeparateReport===true?{intentionalSeparateReport:true as const}:{}),createdAt:isServiceHandoff(incoming)?prior?.createdAt||now:existing?.createdAt||incoming.createdAt||now,updatedAt:now,completedAt:state==="completed"?(incoming.completedAt||now):"",reportedLocation:existing?.reportedLocation||incoming.reportedLocation||bus.l,source:incoming.source||existing?.source||"defect-log",...(leaving?{movedFromBusNumber:leaving.n,movedAt:now}:{})},supportingDetails=defectSupportingDetails(defect);
  const defects=existing?current.map(item=>item.id===defect.id?defect:item):[...current,defect];
  const existingDown=downEntries.find(entry=>entry.defectId===defect.id);
  let nextDown=downEntries;
