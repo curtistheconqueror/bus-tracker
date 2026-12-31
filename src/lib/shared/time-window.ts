@@ -13,15 +13,12 @@
    one; a filter that tidies the screen and then pastes all twenty anyway is
    worse than no filter, because it lies at the only moment that matters.
 
-   BOTH LISTS AND ONLY THESE TWO. DEFERRED and RECOMMENDED FOR DOWN SHEET are
-   the two that accumulate — each row carries a stamp of when somebody made a
-   decision, and both can run for days. Curtis: "only as it relates to these two
-   fields." The other quick filters answer "what is true right now" (down,
-   mystery, parts on order), where the age of the record is not what is being
-   asked, and offering a window there would invite somebody to hide a bus that
-   is down today because it went down on Monday. */
+   The decision-stamp windows for Deferred and Recommended are unchanged.
+   Repair-specific Quick Lists additionally offer original-log windows for
+   handing off recent matching defects; ALL remains the safe default. Other
+   operational board filters do not acquire new date controls. */
 
-export type TimeWindowKey="all"|"shift"|"1h"|"4h"|"8h"|"24h"|"3d"|"7d";
+export type TimeWindowKey="all"|"shift"|"1h"|"4h"|"8h"|"24h"|"48h"|"3d"|"7d";
 
 /* Short enough to sit in one row on a 360px phone, and spaced the way a shift
    is actually thought about: the last hour, half a shift, a shift, a day, then
@@ -61,8 +58,13 @@ export const SHIFT_TIME_WINDOW:{key:TimeWindowKey;label:string;minutes:number}={
    expects it. */
 export const TIME_WINDOWS_WITH_SHIFT=[TIME_WINDOWS[0],SHIFT_TIME_WINDOW,...TIME_WINDOWS.slice(1)];
 
+/* Repair-list handoffs also need a two-day rolling span. Keep the existing
+   choices used by the Down Sheet and Defects Logged unchanged. */
+const TWO_DAY_WINDOW:{key:TimeWindowKey;label:string;minutes:number}={key:"48h",label:"48H",minutes:48*60};
+export const REPAIR_TIME_WINDOWS=[...TIME_WINDOWS.slice(0,5),TWO_DAY_WINDOW,...TIME_WINDOWS.slice(5)];
+export const REPAIR_TIME_WINDOWS_WITH_SHIFT=[REPAIR_TIME_WINDOWS[0],SHIFT_TIME_WINDOW,...REPAIR_TIME_WINDOWS.slice(1)];
 export function timeWindowMinutes(key:TimeWindowKey){
- return TIME_WINDOWS.find(item=>item.key===key)?.minutes||0;
+ return REPAIR_TIME_WINDOWS.find(item=>item.key===key)?.minutes||0;
 }
 
 /* AN UNDATED ROW FALLS OUT OF EVERY NARROWED WINDOW, and stays in ALL.
@@ -107,6 +109,6 @@ export function timeWindowLabel(key:TimeWindowKey,shiftText=""){
     "" when there is no shift to name, in step with `withinTimeWindow` keeping
     everything on the same input. */
  if(key==="shift")return shiftText;
- const found=TIME_WINDOWS.find(item=>item.key===key);
+ const found=REPAIR_TIME_WINDOWS.find(item=>item.key===key);
  return !found||!found.minutes?"":"LAST "+found.label;
 }

@@ -7184,7 +7184,7 @@ test("the window narrows the shared list, not just the drawn one",async()=>{
  /* The three lists that carry a window. The first two accumulate decisions —
     Curtis: "only as it relates to these two fields" — and LOGGED was added
     beside them because its whole question is when. */
- assert.match(page,/quickFilterWindowed=quickFilter==="deferred"\|\|quickFilter==="down-sheet-recommended"\|\|quickFilter==="logged"/);
+ assert.match(page,/quickFilterWindowed=quickFilter==="deferred"\|\|quickFilter==="down-sheet-recommended"\|\|quickFilter==="logged"\|\|quickFilterRepairWindow/);
  /* Reset on open, and never written to storage — a window restored from
     yesterday would open the drawer already hiding buses.
 
@@ -7496,7 +7496,7 @@ test("the drawer resolves the shift itself, and only offers the chip when it did
  /* The chip is offered only where a shift resolved. Both halves asserted: the
     opt-in list when it did, the plain row when it did not. */
  assert.match(page,/quickFilterWindowChoices=shiftNow\?TIME_WINDOWS_WITH_SHIFT:TIME_WINDOWS/);
- assert.match(page,/windows=\{quickFilterWindowChoices\}/);
+ assert.match(page,/windows=\{quickFilterRepairWindow\?repairWindowChoices:quickFilterWindowChoices\}/);
  /* The resolved limit reaches the filter, or SHIFT would read as ALL. */
  assert.match(page,/withinTimeWindow\(quickFilterAgeMinutes\(bus\),quickFilterWindow,shiftWindowMinutes\)/);
  /* LOGGED opens on the span its own drop-down is quoting, which starts at THIS
@@ -7509,7 +7509,7 @@ test("the drawer resolves the shift itself, and only offers the chip when it did
   "and it still starts on THIS SHIFT, which is where the drawer already opened");
  /* And the line window is LOGGED's alone — the other filters answer "what is
     true now", where the age of the record is not the question. */
- assert.match(page,/quickFilterLineMaxAge=quickFilter!=="logged"\|\|quickFilterWindow==="all"\?null:quickFilterWindow==="shift"\?shiftWindowMinutes:timeWindowMinutes\(quickFilterWindow\)/);
+ assert.match(page,/quickFilterLineMaxAge=\(quickFilter!=="logged"&&!quickFilterRepairWindow\)\|\|quickFilterWindow==="all"\?null:quickFilterWindow==="shift"\?shiftWindowMinutes:timeWindowMinutes\(quickFilterWindow\)/);
 
  /* The two Down Sheet boards cannot draw the shift chip: they pass no window
     list, so they get the rolling spans they already had. */

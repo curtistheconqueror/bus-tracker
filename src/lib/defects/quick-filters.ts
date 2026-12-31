@@ -10,7 +10,7 @@ export type QuickFilterBus={
 
 export const QUICK_FILTERS:{key:QuickFilterKey;label:string;shortLabel:string}[]=[
  {key:"ac",label:"A/C Buses",shortLabel:"A/C"},
- {key:"check-engine",label:"Check Engine",shortLabel:"Engine"},
+ {key:"check-engine",label:"Check Engine Light",shortLabel:"Engine"},
  {key:"bad-ramp",label:"Ramp / Kneeler (ADA)",shortLabel:"ADA"},
  {key:"no-horn",label:"No Horn",shortLabel:"Horn"},
  {key:"farebox",label:"Farebox",shortLabel:"Farebox"},
@@ -48,9 +48,8 @@ export const QUICK_FILTERS:{key:QuickFilterKey;label:string;shortLabel:string}[]
     Curtis: "I just need a snapshot of things that are deferred, recommended for
     the down sheet, or any defects that I logged." Those first two already had
     the window chips; this is the one that did not exist. It is the only filter
-    here whose question is WHEN rather than WHAT, which is why the drawer opens
-    it on SHIFT instead of ALL — every other filter names a fault and this one
-    names a stretch of time.
+    here whose primary question is WHEN rather than WHAT, which is why the
+    drawer opens it on SHIFT instead of ALL; repair categories open on ALL.
 
     OPEN WORK ONLY. Curtis: "anything fixed, I don't need a record of that." A
     defect logged and closed on the same shift is a thing that happened, not a
@@ -266,11 +265,20 @@ function loggedBy(defect:StructuredDefect,initials:string){
  return String(defect.reportedBy||"").trim().toUpperCase()===want;
 }
 
-/* How a `logged` list is narrowed. An object rather than two more positional
-   arguments: these are both optional, both only mean anything for one filter,
-   and `quickFilterDefects(bus,key,now,null,"")` says nothing to anybody
-   reading it. */
+/* The age limit applies to logged and repair-category lists; initials apply
+   only to Defects Logged. */
 export type QuickFilterNarrow={maxAgeMinutes?:number|null;initials?:string};
+
+/* Repair categories are still current-status lists on ALL. A selected date
+   window asks when the matching open repair was originally logged, not when
+   the bus was last touched. Decision and event lists keep their own clocks. */
+const REPAIR_DATE_FILTERS:ReadonlySet<QuickFilterKey>=new Set(["ac","check-engine","bad-ramp","no-horn","farebox","ibs-ventra","leak","add-oil","no-cabin-heat"]);
+export function quickFilterUsesRepairDate(key:QuickFilterKey|null|undefined):boolean{
+ return !!key&&REPAIR_DATE_FILTERS.has(key);
+}
+function repairDateRestricted(key:QuickFilterKey,narrow:QuickFilterNarrow){
+ return quickFilterUsesRepairDate(key)&&narrow.maxAgeMinutes!=null;
+}
 
 /* THE NEWEST FIRST, for `logged` only.
 
@@ -308,13 +316,14 @@ export function quickFilterDefects(bus:QuickFilterBus,key:QuickFilterKey,now=new
      the window. The window reaches the LINES here, not only the bus: a bus
      picked for something logged this shift that then printed Monday's defect
      underneath it would put the exact rows Curtis is trying not to send into a
-     list headed 2ND SHIFT. The other filters ignore the window on purpose —
-     they answer "what is true now", where the age of the record is not the
-     question being asked. */
+     list headed 2ND SHIFT. Repair categories now apply the same logged-date
+     boundary to their own matching open lines without changing reporter or
+     source eligibility. */
   :key==="logged"?isUnresolved(defect)&&!isExpiredServiceHandoff(defect,Date.parse(now))&&loggedByHand(defect)&&loggedWithin(defect,now,narrow.maxAgeMinutes??null)&&loggedBy(defect,narrow.initials||"")
-  :isUnresolved(defect)&&quickFilterTextMatch(key==="no-cabin-heat"?repairIdentityText(defect):defectText(defect),key)),legacy=(bus.pendingRepair||"").trim();
+  :isUnresolved(defect)&&quickFilterTextMatch(key==="no-cabin-heat"?repairIdentityText(defect):defectText(defect),key)
+   &&(!repairDateRestricted(key,narrow)||loggedWithin(defect,now,narrow.maxAgeMinutes??null))),legacy=(bus.pendingRepair||"").trim();
  if(key==="logged")matches.sort((a,b)=>loggedFirst(a,b,now));
- if(matches.length||normalized.length||!legacy||!quickFilterTextMatch(legacy,key))return matches;
+ if(matches.length||normalized.length||!legacy||!quickFilterTextMatch(legacy,key)||repairDateRestricted(key,narrow))return matches;
  return [{id:bus.id+"-quick-filter-legacy",category:"Miscellaneous",issue:"Manual entry",details:legacy,operability:"service",state:"open"} as StructuredDefect];
 }
 
@@ -370,7 +379,7 @@ export function busLoggedMinutes(defects:StructuredDefect[],now=new Date()){
 }
 
 export function quickFilterMatch(bus:QuickFilterBus,key:QuickFilterKey,now=new Date().toISOString(),narrow:QuickFilterNarrow={}){
- return quickFilterFlagMatch(bus,key,now)||quickFilterDefects(bus,key,now,narrow).length>0;
+ return (!repairDateRestricted(key,narrow)&&quickFilterFlagMatch(bus,key,now))||quickFilterDefects(bus,key,now,narrow).length>0;
 }
 
 export function quickFilterBusIds<T extends QuickFilterBus>(fleet:T[],key:QuickFilterKey,now=new Date().toISOString(),narrow:QuickFilterNarrow={}){return fleet.filter(bus=>quickFilterMatch(bus,key,now,narrow)).map(bus=>bus.id)}

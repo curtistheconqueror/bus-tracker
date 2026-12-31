@@ -765,6 +765,62 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await evalPage(`{const settings=${q(settingsBefore)};if(settings===null)localStorage.removeItem("pace-defect-log-settings-v1");else localStorage.setItem("pace-defect-log-settings-v1",settings)}`);
   });
 
+  await t.test("Repair Quick Lists: last 48 hours and week exclude old matching faults from every share format",async()=>{
+   const at=hours=>new Date(Date.now()-hours*3600000).toISOString();
+   const d=(id,issue,hours,extra={})=>({...fixture,id,category:"Engine",issue,details:id,createdAt:at(hours),updatedAt:at(0),operability:"down",...extra});
+   const payload=serializeFleetPayload([
+    {id:"date-mixed",n:"99501",s:"cng",l:"garage-12",defects:[d("RECENT-ENGINE","Check engine light",12),d("OLD-ENGINE","Check engine light",250),d("RECENT-OTHER","Air leak",1,{category:"Pneumatic System"})]},
+    {id:"date-week",n:"99502",s:"cng",l:"cng-east",defects:[d("WEEK-ENGINE","Stop engine light",120)]},
+    {id:"date-old",n:"99503",s:"cng",l:"cng-east",checkEngine:true,defects:[d("OLD-ONLY","Check engine light",1000),d("NEW-BRAKES","Brake pull",1,{category:"Brakes"})]},
+    {id:"date-fixed",n:"99504",s:"cng",l:"cng-east",defects:[d("FIXED-ENGINE","Check engine light",1,{state:"completed",completedAt:at(0)})]},
+    {id:"date-fare",n:"99505",s:"cng",l:"cng-east",defects:[d("RECENT-FARE","Farebox - Unlocked / won't lock",4,{category:"Tech Services"}),d("OLD-FARE","Farebox - No power",1000,{category:"Tech Services"})]},
+   ]);
+   await seed(payload);
+   await wait(exists('.log-card-group:has(button[title="Focus bus 99501"])'));
+   const original=await evalPage('localStorage.getItem("pace-board-v1")');
+   const drawer=".quick-filter-drawer";
+   const rows=()=>evalPage(`[...document.querySelectorAll("${drawer} .quick-filter-bus-card:not(.left-out) .quick-filter-bus>span:first-child>b")].map(x=>x.textContent)`);
+   await viewport(320,844,true);
+   await click('.quick-filter-trigger');
+   await pick('.quick-filter-popover [role="menuitemcheckbox"]',"Check Engine Light");
+   await wait(exists(drawer+' .time-window-chip'));
+   assert.deepEqual(await rows(),["99501","99502","99503"],"ALL preserves older open repairs");
+   for(const width of [320,390]){
+    await viewport(width,844,true);
+    for(const label of ["48H","7D"]){
+     const hit=await evalPage(`{const b=[...document.querySelectorAll("${drawer} .time-window-chip")].find(x=>x.textContent===${q(label)});const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);({ok:!!hit&&b.contains(hit),h:r.height})}`);
+     assert.ok(hit.ok&&hit.h>=38,label+" visible and reachable at "+width);
+    }
+   }
+   await pick(drawer+" .time-window-chip","48H");
+   assert.deepEqual(await rows(),["99501"]);
+   await click(drawer+" .quick-filter-bus");
+   const visible=await evalPage(`document.querySelector("${drawer} .quick-filter-results").textContent`);
+   assert.match(visible,/RECENT-ENGINE/);
+   assert.doesNotMatch(visible,/OLD-ENGINE|RECENT-OTHER/);
+   await evalPage(`{window.repairWindowCopy=window.repairWindowText=window.repairWindowPage=null;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.repairWindowCopy=text}}});Object.defineProperty(navigator,"share",{configurable:true,value:async value=>{if(value.text)window.repairWindowText=value.text;if(value.files)window.repairWindowPage=await value.files[0].text()}});Object.defineProperty(navigator,"canShare",{configurable:true,value:()=>true})}`);
+   for(const [label,target] of [["Copy filtered bus list","repairWindowCopy"],["Share filtered bus list as text","repairWindowText"],["Share filtered bus list as a page","repairWindowPage"]]){
+    await click(drawer+' button[aria-label="'+label+'"]');
+    await wait("!!window."+target);
+    const out=await evalPage("window."+target);
+    assert.match(out,/LAST 48H/);
+    assert.match(out,/RECENT-ENGINE/);
+    assert.doesNotMatch(out,/OLD-ENGINE|RECENT-OTHER|99502|99503|99504|99505/);
+   }
+   await pick(drawer+" .time-window-chip","7D");
+   assert.deepEqual(await rows(),["99501","99502"]);
+   await click(drawer+" .quick-filter-close");
+   await click('.quick-filter-trigger');
+   await pick('.quick-filter-popover [role="menuitemcheckbox"]',"Farebox");
+   await pick(drawer+" .time-window-chip","48H");
+   assert.deepEqual(await rows(),["99505"]);
+   await click(drawer+" .quick-filter-bus");
+   assert.match(await evalPage(`document.querySelector("${drawer} .quick-filter-results").textContent`),/RECENT-FARE/);
+   assert.doesNotMatch(await evalPage(`document.querySelector("${drawer} .quick-filter-results").textContent`),/OLD-FARE/);
+   assert.equal(await evalPage('localStorage.getItem("pace-board-v1")'),original,"date windows never modify fleet records");
+   await click(drawer+" .quick-filter-close");
+  });
+
   await t.test("Fixed Repairs: selected parts share as text and Undo only changes the confirmed repair",async()=>{
    const finished=(id,issue,source,parts)=>({...fixture,id,issue,source,parts,state:"completed",completedAt:now,actionTaken:"Repaired "+issue});
    const repairA=finished("repair-a","Test Door","defect-log",[{id:"a",partNumber:"AA-778",partName:"Latch"},{id:"b",partNumber:"BB-779"}]);
