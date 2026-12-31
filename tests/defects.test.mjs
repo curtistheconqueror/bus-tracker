@@ -607,7 +607,7 @@ test("Defect Log groups multiple repairs per bus and streamlines phone entry", a
   assert.match(picker,/<ComboField label="BUS" className="wide bus-combo" coach=\{coach\} browseFirst typeAs="numeric"/);
   assert.doesNotMatch(picker,/autoFocus/);
   assert.match(page,/<BusSelector /,"and the Defect Log uses it rather than its own copy");
-  assert.match(page,/className="save-log-middle" disabled=\{Boolean\(recentDuplicate\)\}>\{saveLabel\}/);
+  assert.match(page,/className="save-log-middle" disabled=\{staleDecision\|\|\(Boolean\(recentDuplicate\)&&!returnSelected\)\}>\{returnSelected\?"SAVE & CLOSE":saveLabel\}/);
   assert.match(page,/className="close-log-middle" onClick=\{close\}>CLOSE/);
   assert.doesNotMatch(page,/className="log-header-save/);
   /* Curtis's E: the Down Sheet decision is asked under the defect it is about,
@@ -3309,7 +3309,9 @@ test("saving fixed with a part asks for the number and flags it when left for la
  // The patch is passed INTO the save rather than set on state first. Setting it
  // and then saving would write the defect as it was a render earlier, dropping
  // the number on the very save that asked for it.
- assert.match(logPage,/const validateAndSave=\(complete:boolean,patch:Partial<StructuredDefect>=\{\},parts\?:\{rows:DefectPart\[\];used:boolean\},addAnother=false\)=>\{const patched=\{\.\.\.value\.defect,\.\.\.patch\};const defect=parts\?withDefectParts\(patched,parts\.rows,parts\.used\):patched/,
+ const validateStart=logPage.indexOf("const validateAndSave="),validateEnd=logPage.indexOf("const submit=",validateStart);
+ assert.ok(validateStart>=0&&validateEnd>validateStart);
+ assert.match(logPage.slice(validateStart,validateEnd),/const patched=\{\.\.\.value\.defect,\.\.\.patch\};const defect=parts\?withDefectParts\(patched,parts\.rows,parts\.used\):patched/,
   "the spread happens first and the assembler last, so a deleted key stays deleted");
  /* DRIVEN, because the gate above is a shape and this is the behaviour: the
     assembled record spread over the stored one brings the array back. */
@@ -7102,7 +7104,7 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
  const body=page.slice(start,page.indexOf("\n };",start));
  assert.equal(body.includes("saveDefectLogRecord"),false,
   "counting a return must not go through the save path that closes Down Sheet entries");
- assert.match(body,/persist\(nextFleet,downEntries\)/,"the Down Sheet entries are passed through untouched");
+ assert.match(body,/persist\(nextFleet,latestDown\)/,"the current Down Sheet entries are passed through untouched");
  /* The stamp goes on the STORED defect, not the copy the banner is holding, so
     a form left open cannot write back a tally it read before somebody added to
     it. */
@@ -7112,7 +7114,7 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
     the suite. applyReportReturn re-reads the defect out of the fleet it is
     given, which is what "the stored one" means here, and its own test proves
     it touches that defect and no other. */
- assert.match(body,/applyReportReturn\(fleet,busId,defect\.id,new Date\(\)\.toISOString\(\),settings\.defaultInitials\)/);
+ assert.match(body,/applyReportReturn\(latestFleet,busId,defect\.id,new Date\(\)\.toISOString\(\),settings\.defaultInitials,reportReturnIdentity\(defect\)\)/);
  /* A press the debounce refused writes nothing and takes no undo snapshot — an
     UNDO offering to reverse a change nobody made is worse than the fumbled tap. */
  /* THE RULE, not the statement. A press the debounce refused must not write
@@ -7122,10 +7124,11 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
     indexOf("if(!counted)return;"), which returns -1 once the spelling moves,
     and -1 is less than any real index: it passed for the wrong reason rather
     than failing. */
- const guardAt=body.search(/if\(!result\.counted\)return result;/);
+ const guardAt=body.search(/if\(!result\.counted\)\{setFleet\(latestFleet\);setDownEntries\(latestDown\);return result\}/);
  assert.ok(guardAt>=0,"a refused press returns before anything is written");
  assert.ok(guardAt<body.indexOf("persist("),"and before the write");
  assert.ok(guardAt<body.indexOf("setUndoSnapshot"),"and before the snapshot");
+ assert.ok(body.includes('setUndoSnapshot(written.downSheetSaved?{fleet:latestFleet,downEntries:latestDown,expectedFleet:localStorage.getItem(FLEET_KEY),expectedDown:localStorage.getItem(DOWN_KEY)'),"return undo pins both successful writes and is not offered on partial saves");
 
  /* THE BUTTON IS DELIBERATE, NOT AUTOMATIC. Counting the moment the ALREADY
     LOGGED banner appears would count a foreman scrolling the picker and every
@@ -7137,10 +7140,11 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
     and records which of the four outcomes happened so the banner can say it.
     Matched on the call, not on the whole handler body, which has now been
     re-pinned three times for no behavioural reason. */
- assert.match(page,/className="count-return" onClick=\{\(\)=>\{const result=countReturn\(value\.busId,recentDuplicate\);/);
+ assert.match(page,/className="count-return" aria-pressed=\{returnSelected\} onClick=\{\(\)=>\{setDuplicateDecision/);
+ assert.match(page,/if\(returnSelected&&duplicateMatch\)\{if\(complete\|\|addAnother\)return;const result=countReturn\(value\.busId,duplicateMatch\);if\(result\.counted\)\{close\(\);return\}/);
  /* And the banner still refuses the duplicate — this adds a way to record the
     return, it does not re-open the door to a second record. */
- assert.match(page,/<button type="submit" className="save-log-middle" disabled=\{Boolean\(recentDuplicate\)\}/);
+ assert.match(page,/<button type="submit" className="save-log-middle" disabled=\{staleDecision\|\|\(Boolean\(recentDuplicate\)&&!returnSelected\)\}/);
 });
 
 test("one location table, not five",async()=>{
@@ -7184,7 +7188,7 @@ test("the window narrows the shared list, not just the drawn one",async()=>{
  /* The three lists that carry a window. The first two accumulate decisions —
     Curtis: "only as it relates to these two fields" — and LOGGED was added
     beside them because its whole question is when. */
- assert.match(page,/quickFilterWindowed=quickFilter==="deferred"\|\|quickFilter==="down-sheet-recommended"\|\|quickFilter==="logged"/);
+ assert.match(page,/quickFilterWindowed=quickFilter==="deferred"\|\|quickFilter==="down-sheet-recommended"\|\|quickFilter==="logged"\|\|quickFilterRepairWindow/);
  /* Reset on open, and never written to storage — a window restored from
     yesterday would open the drawer already hiding buses.
 
@@ -7496,7 +7500,7 @@ test("the drawer resolves the shift itself, and only offers the chip when it did
  /* The chip is offered only where a shift resolved. Both halves asserted: the
     opt-in list when it did, the plain row when it did not. */
  assert.match(page,/quickFilterWindowChoices=shiftNow\?TIME_WINDOWS_WITH_SHIFT:TIME_WINDOWS/);
- assert.match(page,/windows=\{quickFilterWindowChoices\}/);
+ assert.match(page,/windows=\{quickFilterRepairWindow\?repairWindowChoices:quickFilterWindowChoices\}/);
  /* The resolved limit reaches the filter, or SHIFT would read as ALL. */
  assert.match(page,/withinTimeWindow\(quickFilterAgeMinutes\(bus\),quickFilterWindow,shiftWindowMinutes\)/);
  /* LOGGED opens on the span its own drop-down is quoting, which starts at THIS
@@ -7509,7 +7513,7 @@ test("the drawer resolves the shift itself, and only offers the chip when it did
   "and it still starts on THIS SHIFT, which is where the drawer already opened");
  /* And the line window is LOGGED's alone — the other filters answer "what is
     true now", where the age of the record is not the question. */
- assert.match(page,/quickFilterLineMaxAge=quickFilter!=="logged"\|\|quickFilterWindow==="all"\?null:quickFilterWindow==="shift"\?shiftWindowMinutes:timeWindowMinutes\(quickFilterWindow\)/);
+ assert.match(page,/quickFilterLineMaxAge=\(quickFilter!=="logged"&&!quickFilterRepairWindow\)\|\|quickFilterWindow==="all"\?null:quickFilterWindow==="shift"\?shiftWindowMinutes:timeWindowMinutes\(quickFilterWindow\)/);
 
  /* The two Down Sheet boards cannot draw the shift chip: they pass no window
     list, so they get the rolling spans they already had. */
@@ -9088,7 +9092,7 @@ test("a re-report is visible where it happens, and the count it claims is one it
     whose result it discarded, so an unwritable board still produced
     "COUNTED - reported x3" beside a chip reading x2. */
  const handler=logPage.slice(logPage.indexOf("const countReturn="),logPage.indexOf("const showExistingDefect="));
- assert.match(handler,/const written=persist\(nextFleet,downEntries\);/);
+ assert.match(handler,/const written=persist\(nextFleet,latestDown\);/);
  assert.match(handler,/if\(!written\.ok\)return \{counted:false[^}]*reason:"not-saved"\}/,"a refused write is reported as one");
  assert.ok(handler.indexOf("persist(nextFleet")<handler.indexOf("setUndoSnapshot"),
   "and UNDO is not offered for a change nobody managed to make");
@@ -10160,8 +10164,9 @@ test("the Settings switch and the Defect Log read one key, and the form cannot g
   const at=page.indexOf('className="'+button+'"');
   assert.ok(at>0,button+" is still drawn under exactly that class");
   const tag=page.slice(at,page.indexOf(">",at));
-  assert.match(tag,/disabled=\{Boolean\(recentDuplicate\)\}/,
-   button+"'s disabled condition is the duplicate check alone");
+  const normal=button==="save-log-middle"||button==="save-log";
+  assert.match(tag,normal?/disabled=\{staleDecision\|\|\(Boolean\(recentDuplicate\)&&!returnSelected\)\}/:/disabled=\{staleDecision\|\|Boolean\(recentDuplicate\)\}/,
+   button+"'s disabled condition comes from the duplicate decision, never the coach");
  }
 });
 

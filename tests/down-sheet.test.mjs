@@ -957,7 +957,7 @@ test("phone layouts expose large primary controls and category-only defect entry
     "the Down Sheet ticks moved up under the symptom (Curtis's E)");
   assert.ok(defectPage.indexOf('className="advanced-defect-details"')<defectPage.indexOf('className="wide downsheet-check deferred-check"'));
   assert.match(defectCss, /\.advanced-defect-details summary\{[^}]*min-height:46px/);
-  assert.match(defectPage, /save-log-middle-actions[\s\S]*\{saveLabel\}[\s\S]*>CLOSE</);
+  assert.match(defectPage, /save-log-middle-actions[\s\S]*\{returnSelected\?"SAVE & CLOSE":saveLabel\}[\s\S]*>CLOSE</);
   assert.match(defectPage, /draft\.isNew\?"SAVE & CLOSE":"SAVE UPDATE"/);
 });
 

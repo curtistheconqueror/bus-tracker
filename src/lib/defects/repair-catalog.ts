@@ -170,6 +170,9 @@ export type StructuredDefect={
  alarmCode?:string;
  reportedLocation?:string;
  defectLogHiddenAt?:string;
+ /* Explicit choice to log a distinct report despite a matching open repair.
+    This is permanent history, not a flag for the editor's pending choice. */
+ intentionalSeparateReport?:true;
  /* Where this record came from when its bus number was changed, and when. Kept
     because a repair arriving on a bus with no history of how it got there is
     the thing that makes a move look like a mistake. Read-only trail - nothing

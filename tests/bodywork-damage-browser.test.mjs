@@ -765,6 +765,170 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    await evalPage(`{const settings=${q(settingsBefore)};if(settings===null)localStorage.removeItem("pace-defect-log-settings-v1");else localStorage.setItem("pace-defect-log-settings-v1",settings)}`);
   });
 
+  await t.test("Repair Quick Lists: last 48 hours and week exclude old matching faults from every share format",async()=>{
+   const at=hours=>new Date(Date.now()-hours*3600000).toISOString();
+   const d=(id,issue,hours,extra={})=>({...fixture,id,category:"Engine",issue,details:id,createdAt:at(hours),updatedAt:at(0),operability:"down",...extra});
+   const payload=serializeFleetPayload([
+    {id:"date-mixed",n:"99501",s:"cng",l:"garage-12",defects:[d("RECENT-ENGINE","Check engine light",12),d("OLD-ENGINE","Check engine light",250),d("RECENT-OTHER","Air leak",1,{category:"Pneumatic System"})]},
+    {id:"date-week",n:"99502",s:"cng",l:"cng-east",defects:[d("WEEK-ENGINE","Stop engine light",120)]},
+    {id:"date-old",n:"99503",s:"cng",l:"cng-east",checkEngine:true,defects:[d("OLD-ONLY","Check engine light",1000),d("NEW-BRAKES","Brake pull",1,{category:"Brakes"})]},
+    {id:"date-fixed",n:"99504",s:"cng",l:"cng-east",defects:[d("FIXED-ENGINE","Check engine light",1,{state:"completed",completedAt:at(0)})]},
+    {id:"date-fare",n:"99505",s:"cng",l:"cng-east",defects:[d("RECENT-FARE","Farebox - Unlocked / won't lock",4,{category:"Tech Services"}),d("OLD-FARE","Farebox - No power",1000,{category:"Tech Services"})]},
+   ]);
+   await seed(payload);
+   await wait(exists('.log-card-group:has(button[title="Focus bus 99501"])'));
+   const original=await evalPage('localStorage.getItem("pace-board-v1")');
+   const drawer=".quick-filter-drawer";
+   const rows=()=>evalPage(`[...document.querySelectorAll("${drawer} .quick-filter-bus-card:not(.left-out) .quick-filter-bus>span:first-child>b")].map(x=>x.textContent)`);
+   await viewport(320,844,true);
+   await click('.quick-filter-trigger');
+   await pick('.quick-filter-popover [role="menuitemcheckbox"]',"Check Engine Light");
+   await wait(exists(drawer+' .time-window-chip'));
+   assert.deepEqual(await rows(),["99501","99502","99503"],"ALL preserves older open repairs");
+   for(const width of [320,390]){
+    await viewport(width,844,true);
+    for(const label of ["48H","7D"]){
+     const hit=await evalPage(`{const b=[...document.querySelectorAll("${drawer} .time-window-chip")].find(x=>x.textContent===${q(label)});const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);({ok:!!hit&&b.contains(hit),h:r.height})}`);
+     assert.ok(hit.ok&&hit.h>=38,label+" visible and reachable at "+width);
+    }
+   }
+   await pick(drawer+" .time-window-chip","48H");
+   assert.deepEqual(await rows(),["99501"]);
+   await click(drawer+" .quick-filter-bus");
+   const visible=await evalPage(`document.querySelector("${drawer} .quick-filter-results").textContent`);
+   assert.match(visible,/RECENT-ENGINE/);
+   assert.doesNotMatch(visible,/OLD-ENGINE|RECENT-OTHER/);
+   await evalPage(`{window.repairWindowCopy=window.repairWindowText=window.repairWindowPage=null;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.repairWindowCopy=text}}});Object.defineProperty(navigator,"share",{configurable:true,value:async value=>{if(value.text)window.repairWindowText=value.text;if(value.files)window.repairWindowPage=await value.files[0].text()}});Object.defineProperty(navigator,"canShare",{configurable:true,value:()=>true})}`);
+   for(const [label,target] of [["Copy filtered bus list","repairWindowCopy"],["Share filtered bus list as text","repairWindowText"],["Share filtered bus list as a page","repairWindowPage"]]){
+    await click(drawer+' button[aria-label="'+label+'"]');
+    await wait("!!window."+target);
+    const out=await evalPage("window."+target);
+    assert.match(out,/LAST 48H/);
+    assert.match(out,/RECENT-ENGINE/);
+    assert.doesNotMatch(out,/OLD-ENGINE|RECENT-OTHER|99502|99503|99504|99505/);
+   }
+   await pick(drawer+" .time-window-chip","7D");
+   assert.deepEqual(await rows(),["99501","99502"]);
+   await click(drawer+" .quick-filter-close");
+   await click('.quick-filter-trigger');
+   await pick('.quick-filter-popover [role="menuitemcheckbox"]',"Farebox");
+   await pick(drawer+" .time-window-chip","48H");
+   assert.deepEqual(await rows(),["99505"]);
+   await click(drawer+" .quick-filter-bus");
+   assert.match(await evalPage(`document.querySelector("${drawer} .quick-filter-results").textContent`),/RECENT-FARE/);
+   assert.doesNotMatch(await evalPage(`document.querySelector("${drawer} .quick-filter-results").textContent`),/OLD-FARE/);
+   assert.equal(await evalPage('localStorage.getItem("pace-board-v1")'),original,"date windows never modify fleet records");
+   await click(drawer+" .quick-filter-close");
+  });
+
+  await t.test("Duplicate editor: removed/fixed recur as new; active duplicate can count with save or log separately",async()=>{
+   const at=hours=>new Date(Date.now()-hours*3600000).toISOString();
+   const brake={...fixture,id:"old-brake",category:"Brakes",issue:"Brakes sticking / dragging",details:"Same complaint",operability:"down",state:"open",createdAt:at(48),updatedAt:at(48)};
+   const unrelated={...fixture,id:"unrelated",category:"Engine",issue:"Coolant leak",details:"Different complaint"};
+   const seedBus=async defects=>{
+    await seed(serializeFleetPayload([{id:"recurrence-test",n:"99615",s:"out",l:"garage-12",defects}]));
+    await viewport(390,844,true);
+    await wait(exists('.log-card-group:has(button[title="Focus bus 99615"])'));
+   };
+   const add=async()=>{
+    if(!await evalPage(exists(".grouped-defect-head")))await click(".log-card-group .log-group-header");
+    await click(".grouped-defect-head button:last-child");
+    await choose(category,"Brakes");
+    await option(issue,"Brakes sticking / dragging");
+    await note("Same complaint");
+   };
+   for(const old of [{...brake,defectLogHiddenAt:at(0)},{...brake,state:"completed",completedAt:at(0)}]){
+    await seedBus([old,unrelated]);
+    await add();
+    assert.equal(await evalPage(exists(".duplicate-defect-warning")),false,"removed/fixed reports must not prompt a return");
+    assert.equal(await evalPage('document.querySelector(".save-log").disabled'),false);
+    await click(".save-log");
+    await wait(`!document.querySelector(${q(editor)})`);
+    const saved=await reports();
+    assert.equal(saved.length,3);
+    assert.equal(saved.find(r=>r.id==="old-brake").state,old.state);
+    assert.equal(saved.find(r=>r.id!=="old-brake"&&r.category==="Brakes").reportAttempts,undefined);
+   }
+   await seedBus([brake,unrelated]);
+   await add();
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true);
+   await click(".count-return");
+   assert.equal((await reports())[0].reportAttempts,undefined,"selecting return is not a write");
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),false);
+   assert.equal(await evalPage('document.querySelector(".save-fixed-bottom").disabled'),true);
+   assert.equal(await evalPage('document.querySelector(".save-log-another").disabled'),true);
+   await click(".save-log");
+   await wait(`!document.querySelector(${q(editor)})`);
+   assert.equal((await reports()).length,2);
+   assert.equal((await reports())[0].reportAttempts.length,1);
+   await add();
+   await click(".log-as-new");
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),false);
+   await click(".save-log");
+   await wait(`!document.querySelector(${q(editor)})`);
+   const separate=await reports();
+   const fresh=separate.find(r=>r.category==="Brakes"&&r.id!=="old-brake");
+   assert.equal(fresh.intentionalSeparateReport,true);
+   assert.equal(fresh.reportAttempts,undefined);
+   assert.equal(separate.find(r=>r.id==="old-brake").reportAttempts.length,1);
+
+   // The user cannot accidentally write a return to a record that became
+   // fixed in another tab after the prompt, nor silently create a new one.
+   await add();
+   await click(".count-return");
+   await evalPage(`{const stored=JSON.parse(localStorage.getItem("pace-board-v1"));const r=stored.buses[0].defects.find(r=>r.id===${q(fresh.id)});r.state="completed";r.completedAt=new Date().toISOString();localStorage.setItem("pace-board-v1",JSON.stringify(stored));}`);
+   await click(".save-log");
+   await wait(exists(".log-editor"));
+   assert.equal((await reports()).length,3);
+   assert.equal((await reports()).find(r=>r.id===fresh.id).reportAttempts,undefined);
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true,"stale choice requires a new deliberate selection");
+   await click(".close-log-middle");
+
+   // Bypass the storage event on purpose: the fresh read inside Save must
+   // detect a changed identity even when the form still shows the old choice.
+   await seedBus([brake,unrelated]);
+   await add();
+   await click(".count-return");
+   await evalPage(`{const stored=JSON.parse(localStorage.getItem("pace-board-v1"));const r=stored.buses[0].defects.find(r=>r.id==="old-brake");r.category="Engine";r.issue="Check engine light";localStorage.setItem("pace-board-v1",JSON.stringify(stored));}`);
+   await click(".save-log");
+   await wait(exists(".log-editor"));
+   assert.equal((await reports()).find(r=>r.id==="old-brake").reportAttempts,undefined);
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true);
+   await click(".close-log-middle");
+
+   await seedBus([brake,unrelated]);
+   await add();
+   await click(".log-as-new");
+   await evalPage(`{window.staleSaveAlert="";window.alert=message=>{window.staleSaveAlert=message};const stored=JSON.parse(localStorage.getItem("pace-board-v1"));const r=stored.buses[0].defects.find(r=>r.id==="old-brake");r.state="completed";r.completedAt=new Date().toISOString();localStorage.setItem("pace-board-v1",JSON.stringify(stored));}`);
+   await click(".save-log");
+   await wait(exists(".log-editor"));
+   assert.equal((await reports()).length,2);
+   assert.match(await evalPage("window.staleSaveAlert"),/draft was not saved/);
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true);
+   await click(".close-log-middle");
+
+   // A successful return can be undone normally, but restoring its old board
+   // must not remove a later fleet or Down Sheet write from another tab.
+   const countOnce=async()=>{
+    await seedBus([brake,unrelated]);
+    await add();await click(".count-return");await click(".save-log");
+    await wait(`!document.querySelector(${q(editor)})`);
+    assert.equal((await reports()).find(r=>r.id==="old-brake").reportAttempts.length,1);
+    await wait(exists(".feed-undo"));
+   };
+   await countOnce();
+   await click(".feed-undo");
+   assert.equal((await reports()).find(r=>r.id==="old-brake").reportAttempts,undefined,"ordinary undo reverses only the return when nothing else changed");
+   for(const changed of ["pace-board-v1","pace-down-sheet-v1"]){
+    await countOnce();
+    const later=await evalPage(`{window.undoRefusal="";window.alert=message=>{window.undoRefusal=message};const key=${q(changed)},stored=JSON.parse(localStorage.getItem(key));if(key==="pace-board-v1")stored.buses[0].defects.push(${q({...unrelated,id:"later-repair",details:"Saved in another tab"})});else stored.entries.push({id:"later-sheet-row",busId:"recurrence-test",defectId:"unrelated",workflow:"Scheduled",reason:"Later sheet update"});const raw=JSON.stringify(stored);localStorage.setItem(key,raw);raw}`);
+    await click(".feed-undo");
+    assert.match(await evalPage("window.undoRefusal"),/Another update arrived after your save/);
+    assert.equal(await evalPage(`localStorage.getItem(${q(changed)})`),later,"undo must preserve the intervening "+changed+" save");
+    assert.equal((await reports()).find(r=>r.id==="old-brake").reportAttempts.length,1);
+   }
+  });
+
   await t.test("Fixed Repairs: selected parts share as text and Undo only changes the confirmed repair",async()=>{
    const finished=(id,issue,source,parts)=>({...fixture,id,issue,source,parts,state:"completed",completedAt:now,actionTaken:"Repaired "+issue});
    const repairA=finished("repair-a","Test Door","defect-log",[{id:"a",partNumber:"AA-778",partName:"Latch"},{id:"b",partNumber:"BB-779"}]);

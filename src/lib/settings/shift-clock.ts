@@ -165,6 +165,20 @@ export function activeShift(at:string|Date,settings:ShiftSettings=DEFAULT_SHIFT_
  return activeShiftAt(at,settings);
 }
 
+/* Exact elapsed real minutes for comparing timestamp ages against a local
+   shift boundary. Keep activeShift.since's wall-clock minute contract for
+   forecasts and older displays. Construct the actual start instant so an
+   overnight shift and a daylight-saving change use elapsed, not wall time. */
+export function exactShiftElapsedMinutes(at:string|Date,shift:ActiveShift|null){
+ if(!shift)return null;
+ const now=new Date(at instanceof Date?at.getTime():at),startMinute=clockMinutes(shift.start);
+ if(!Number.isFinite(now.getTime())||startMinute===null)return null;
+ const start=new Date(now);
+ if(now.getHours()*60+now.getMinutes()<startMinute)start.setDate(start.getDate()-1);
+ start.setHours(Math.floor(startMinute/60),startMinute%60,0,0);
+ return Math.max(0,(now.getTime()-start.getTime())/60000);
+}
+
 export function shiftAt(at:string|Date,settings:ShiftSettings=DEFAULT_SHIFT_SETTINGS):ShiftKey|null{
  return activeShiftAt(at,settings)?.key||null;
 }
