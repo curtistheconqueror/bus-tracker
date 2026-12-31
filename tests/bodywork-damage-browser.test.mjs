@@ -906,6 +906,27 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    assert.match(await evalPage("window.staleSaveAlert"),/draft was not saved/);
    assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true);
    await click(".close-log-middle");
+
+   // A successful return can be undone normally, but restoring its old board
+   // must not remove a later fleet or Down Sheet write from another tab.
+   const countOnce=async()=>{
+    await seedBus([brake,unrelated]);
+    await add();await click(".count-return");await click(".save-log");
+    await wait(`!document.querySelector(${q(editor)})`);
+    assert.equal((await reports()).find(r=>r.id==="old-brake").reportAttempts.length,1);
+    await wait(exists(".feed-undo"));
+   };
+   await countOnce();
+   await click(".feed-undo");
+   assert.equal((await reports()).find(r=>r.id==="old-brake").reportAttempts,undefined,"ordinary undo reverses only the return when nothing else changed");
+   for(const changed of ["pace-board-v1","pace-down-sheet-v1"]){
+    await countOnce();
+    const later=await evalPage(`{window.undoRefusal="";window.alert=message=>{window.undoRefusal=message};const key=${q(changed)},stored=JSON.parse(localStorage.getItem(key));if(key==="pace-board-v1")stored.buses[0].defects.push(${q({...unrelated,id:"later-repair",details:"Saved in another tab"})});else stored.entries.push({id:"later-sheet-row",busId:"recurrence-test",defectId:"unrelated",workflow:"Scheduled",reason:"Later sheet update"});const raw=JSON.stringify(stored);localStorage.setItem(key,raw);raw}`);
+    await click(".feed-undo");
+    assert.match(await evalPage("window.undoRefusal"),/Another update arrived after your save/);
+    assert.equal(await evalPage(`localStorage.getItem(${q(changed)})`),later,"undo must preserve the intervening "+changed+" save");
+    assert.equal((await reports()).find(r=>r.id==="old-brake").reportAttempts.length,1);
+   }
   });
 
   await t.test("Fixed Repairs: selected parts share as text and Undo only changes the confirmed repair",async()=>{

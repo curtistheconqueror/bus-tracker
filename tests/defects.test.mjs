@@ -7128,6 +7128,7 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
  assert.ok(guardAt>=0,"a refused press returns before anything is written");
  assert.ok(guardAt<body.indexOf("persist("),"and before the write");
  assert.ok(guardAt<body.indexOf("setUndoSnapshot"),"and before the snapshot");
+ assert.ok(body.includes('setUndoSnapshot(written.downSheetSaved?{fleet:latestFleet,downEntries:latestDown,expectedFleet:localStorage.getItem(FLEET_KEY),expectedDown:localStorage.getItem(DOWN_KEY)'),"return undo pins both successful writes and is not offered on partial saves");
 
  /* THE BUTTON IS DELIBERATE, NOT AUTOMATIC. Counting the moment the ALREADY
     LOGGED banner appears would count a foreman scrolling the picker and every

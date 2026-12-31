@@ -2019,7 +2019,8 @@ export default function DefectLog(){
   if(!result.counted){setFleet(latestFleet);setDownEntries(latestDown);return result}
   const written=persist(nextFleet,latestDown);
   if(!written.ok)return {counted:false,returns:result.returns-1,at:null,reason:"not-saved"};
-  setUndoSnapshot({fleet:latestFleet,downEntries:latestDown,label:"Counted a return for Bus "+(latestFleet.find(item=>item.id===busId)?.n||busId)});
+  // An intervening tab or cloud write must never be erased by return undo.
+  setUndoSnapshot(written.downSheetSaved?{fleet:latestFleet,downEntries:latestDown,expectedFleet:localStorage.getItem(FLEET_KEY),expectedDown:localStorage.getItem(DOWN_KEY),label:"Counted a return for Bus "+(latestFleet.find(item=>item.id===busId)?.n||busId)}:null);
   return result;
  };
  const showExistingDefect=(busId:string,defect:StructuredDefect)=>{
