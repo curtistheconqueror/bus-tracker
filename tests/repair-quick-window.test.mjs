@@ -57,3 +57,21 @@ test("48H is exact, available only in the extended repair choices, and shares na
  assert.deepEqual(REPAIR_TIME_WINDOWS_WITH_SHIFT.map(x=>x.key),["all","shift","1h","4h","8h","24h","48h","3d","7d"]);
  for(const key of ["logged","road-call","servicing","not-duplicated","deferred","down-sheet-recommended",null])assert.equal(quickFilterUsesRepairDate(key),false,key);
 });
+
+
+test("repair shift windows include the exact first millisecond and exclude the last millisecond before handover",async()=>{
+ const {activeShift,exactShiftElapsedMinutes}=await import("../src/lib/settings/shift-clock.ts");
+ for(const [clock,start] of [[new Date(2026,11,30,14,5,30,457),new Date(2026,11,30,14,0,0,0)], [new Date(2026,11,31,0,5,30,457),new Date(2026,11,30,22,0,0,0)]]){
+  const shift=activeShift(clock);
+  const maxAgeMinutes=exactShiftElapsedMinutes(clock,shift);
+  assert.equal(maxAgeMinutes,(clock.getTime()-start.getTime())/60000);
+  const opts={now:clock.toISOString(),maxAgeMinutes};
+  const bus={id:"shift",n:"99088",defects:[make("check-engine","SHIFT-START",0,{createdAt:start.toISOString()}),make("check-engine","SHIFT-PLUS",0,{createdAt:new Date(start.getTime()+1).toISOString()}),make("check-engine","SHIFT-BEFORE",0,{createdAt:new Date(start.getTime()-1).toISOString()})]};
+  assert.deepEqual(quickFilterDefects(bus,"check-engine",opts.now,opts).map(d=>d.id),["SHIFT-START","SHIFT-PLUS"]);
+  for(const output of [quickFilterShareText("Shift",[bus],"check-engine",opts),quickFilterShareHtml("Shift",[bus],"check-engine",opts.now,opts)]){
+   assert.match(output,/SHIFT-START/);
+   assert.match(output,/SHIFT-PLUS/);
+   assert.doesNotMatch(output,/SHIFT-BEFORE/);
+  }
+ }
+});

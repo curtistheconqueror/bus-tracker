@@ -1,3 +1,4 @@
+import {reportReturnIdentity} from "./report-returns.ts";
 import {isExpiredServiceHandoff,isServiceHandoff} from "./service-handoff.ts";
 import {damageMapRevision,exactDamageMark,nextDamageMapRevision,sameDamageMap,withAcceptedDamageMap,recordedDamageLocation,sameDamageMark,storedDamageMarks,showExteriorDamageMap} from "./bodywork-location.ts";
 import {defectSupportingDetails,defectSummary,hasWorkState,isUnresolved,mergeReportAttempts,normalizeDefects,ROAD_CALL_KEY,type DefectState,type StructuredDefect} from "./repair-catalog.ts";
@@ -194,7 +195,7 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
   if(defect.id!==incoming.id||!sameRepairIdentity(defect,incoming))return false;
   if(!locations.length)return true;
   const previous=storedDamageMarks(defect);
-  return locations.every(mark=>previous.some(old=>exactDamageMark(old,mark)));
+  return locations.every(mark=>previous.some(old=>defect.intentionalSeparateReport===true?sameDamageMark(old,mark):exactDamageMark(old,mark)));
  }))return null;
  return current.filter(defect=>{
   if(defect.id===incoming.id||!isUnresolved(defect)||defect.defectLogHiddenAt||!sameRepairIdentity(defect,incoming)||isExpiredServiceHandoff(defect,currentTime))return false;
@@ -207,7 +208,7 @@ export function recentDefectDuplicate(bus:DefectLogFleetBus,incoming:StructuredD
 }
 /* A new-report decision is scoped to the draft and matching active record.
    Selection alone does not write it and an unexpected new match refuses save. */
-export type SeparateReportOverride={busId:string;draftId:string;duplicateId:string};
+export type SeparateReportOverride={busId:string;draftId:string;duplicateId:string;duplicateIdentity:string};
 /* Every defect an active sheet entry is writing to, and the entry doing it.
 
    It used to read only the entry's STATED defectId, which named at most one
@@ -348,7 +349,9 @@ export function saveDefectLogRecord(
  const duplicate=incoming.issue==="Manual entry"||incoming.issue==="Unspecified issue"?null:recentDefectDuplicate(bus,incoming,now);
  const deliberateNew=Boolean(duplicate&&!prior&&separateReportOverride
   &&separateReportOverride.busId===bus.id&&separateReportOverride.draftId===incoming.id
-  &&separateReportOverride.duplicateId===duplicate.id);
+  &&separateReportOverride.duplicateId===duplicate.id
+  &&separateReportOverride.duplicateIdentity===reportReturnIdentity(duplicate));
+ if(separateReportOverride&&!deliberateNew)return {fleet,downEntries,error:"stale-duplicate-choice" as const,duplicate:duplicate??undefined};
  if(duplicate&&!deliberateNew)return {fleet,downEntries,error:"recent-duplicate" as const,duplicate};
  const state=incoming.state;
  /* THE TWO FIELDS THAT ARE DELETED RATHER THAN SET TO UNDEFINED are taken from

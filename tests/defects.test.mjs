@@ -7114,7 +7114,7 @@ test("counting a return must not take the bus off the Down Sheet",async()=>{
     the suite. applyReportReturn re-reads the defect out of the fleet it is
     given, which is what "the stored one" means here, and its own test proves
     it touches that defect and no other. */
- assert.match(body,/applyReportReturn\(latestFleet,busId,defect\.id,new Date\(\)\.toISOString\(\),settings\.defaultInitials\)/);
+ assert.match(body,/applyReportReturn\(latestFleet,busId,defect\.id,new Date\(\)\.toISOString\(\),settings\.defaultInitials,reportReturnIdentity\(defect\)\)/);
  /* A press the debounce refused writes nothing and takes no undo snapshot — an
     UNDO offering to reverse a change nobody made is worse than the fumbled tap. */
  /* THE RULE, not the statement. A press the debounce refused must not write

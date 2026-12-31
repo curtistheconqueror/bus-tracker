@@ -883,6 +883,29 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    assert.equal((await reports()).find(r=>r.id===fresh.id).reportAttempts,undefined);
    assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true,"stale choice requires a new deliberate selection");
    await click(".close-log-middle");
+
+   // Bypass the storage event on purpose: the fresh read inside Save must
+   // detect a changed identity even when the form still shows the old choice.
+   await seedBus([brake,unrelated]);
+   await add();
+   await click(".count-return");
+   await evalPage(`{const stored=JSON.parse(localStorage.getItem("pace-board-v1"));const r=stored.buses[0].defects.find(r=>r.id==="old-brake");r.category="Engine";r.issue="Check engine light";localStorage.setItem("pace-board-v1",JSON.stringify(stored));}`);
+   await click(".save-log");
+   await wait(exists(".log-editor"));
+   assert.equal((await reports()).find(r=>r.id==="old-brake").reportAttempts,undefined);
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true);
+   await click(".close-log-middle");
+
+   await seedBus([brake,unrelated]);
+   await add();
+   await click(".log-as-new");
+   await evalPage(`{window.staleSaveAlert="";window.alert=message=>{window.staleSaveAlert=message};const stored=JSON.parse(localStorage.getItem("pace-board-v1"));const r=stored.buses[0].defects.find(r=>r.id==="old-brake");r.state="completed";r.completedAt=new Date().toISOString();localStorage.setItem("pace-board-v1",JSON.stringify(stored));}`);
+   await click(".save-log");
+   await wait(exists(".log-editor"));
+   assert.equal((await reports()).length,2);
+   assert.match(await evalPage("window.staleSaveAlert"),/draft was not saved/);
+   assert.equal(await evalPage('document.querySelector(".save-log").disabled'),true);
+   await click(".close-log-middle");
   });
 
   await t.test("Fixed Repairs: selected parts share as text and Undo only changes the confirmed repair",async()=>{
