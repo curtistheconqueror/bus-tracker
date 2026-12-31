@@ -675,7 +675,7 @@ test("Chromium: the Defect Log preserves damage marks and saves successive defec
    // computed layout at the user's phone size and a narrow mobile width.
    for(const [width,height] of [[320,844],[390,844],[667,375],[1280,900]]){
     await viewport(width,height,width<761);
-    const layout=await evalPage(`{const box=document.querySelector("${drawer} .quick-filter-share-actions"), buttons=[...box.querySelectorAll("button")];return buttons.map(b=>{const r=b.getBoundingClientRect(),s=getComputedStyle(b);return {text:b.textContent,top:r.top,left:r.left,right:r.right,bottom:r.bottom,width:r.width,height:r.height,background:s.backgroundColor,color:s.color,border:s.border,borderRadius:s.borderRadius}})}`);
+    const layout=await evalPage(`{const box=document.querySelector("${drawer} .quick-filter-share-actions"), buttons=[...box.querySelectorAll("button")];buttons.map(b=>{const r=b.getBoundingClientRect(),s=getComputedStyle(b);return {text:b.textContent,top:r.top,left:r.left,right:r.right,bottom:r.bottom,width:r.width,height:r.height,background:s.backgroundColor,color:s.color,border:s.border,borderRadius:s.borderRadius}})}`);
     const [text,page,copy]=layout;
     assert.deepEqual(layout.map(b=>b.text),["SHARE TEXT","SHARE PAGE","COPY LIST"]);
     assert.ok(Math.abs(text.width-page.width)<1&&Math.abs(text.height-page.height)<1&&Math.abs(text.top-page.top)<1&&text.right<=page.left,"formats must share a row with equal dimensions at "+width+": "+JSON.stringify(layout));
